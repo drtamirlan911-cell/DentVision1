@@ -30,11 +30,3 @@ export function canAccessFinanceScope(
   return assigned.has(resource.branchId);
 }
 
-export function assertFinanceScope(
-  user: Pick<AuthUser, 'role' | 'organizationId' | 'assignedBranchId' | 'branchIds'>,
-  resource: FinanceScope,
-): void {
-  if (!canAccessFinanceScope(user, resource)) {
-    throw new Error('FINANCE_SCOPE_FORBIDDEN');
-  }
-}

@@ -16,6 +16,7 @@ import { compensateDeterministicCheckoutFailure } from './checkout.compensation.
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
 import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, marketplacePromotionVisibilityWhere, verifiedSupplierRelationWhere, resolveAdminProductOwnership } from './supplierIntegrity.js';
+import { requireSupplierWorkspacePermission } from '../supplier-workspace/supplierPermission.middleware.js';
 import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
@@ -82,6 +83,17 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
         ],
       };
     }
+
+    // Supplier storefront filtering is additive to the verified-public-catalogue
+    // boundary below; a URL parameter must never make pending or suspended
+    // supplier products visible.
+    const supplierIdFilter = typeof req.query.supplierId === 'string'
+      ? req.query.supplierId.trim()
+      : '';
+    if (supplierIdFilter.length > 128) {
+      return res.status(400).json({ ok: false, error: 'Некорректный идентификатор поставщика' });
+    }
+    if (supplierIdFilter) where.supplierId = supplierIdFilter;
 
     // Public, patient and professional catalogues share the same supplier
     // verification boundary; own platform catalogue rows have no supplierId.
@@ -1115,15 +1127,20 @@ shopRouter.get('/categories', async (_req, res) => {
 shopRouter.get('/suppliers', async (req, res) => {
   try {
     const cityFilter = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+    const searchFilter = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    if (searchFilter.length > 100) {
+      return res.status(400).json({ ok: false, error: 'Поисковый запрос слишком длинный' });
+    }
     const suppliers = await prisma.supplier.findMany({
       where: {
         isActive: true,
         status: { in: ['verified', 'official_partner'] },
+        ...(searchFilter ? { name: { contains: searchFilter, mode: 'insensitive' as const } } : {}),
         ...(cityFilter && cityFilter !== 'all'
           ? {
               OR: [
-                { city: { equals: cityFilter, mode: 'insensitive' } },
-                { legalAddress: { contains: cityFilter, mode: 'insensitive' } },
+                { city: { equals: cityFilter, mode: 'insensitive' as const } },
+                { legalAddress: { contains: cityFilter, mode: 'insensitive' as const } },
               ],
             }
           : {}),
@@ -1139,6 +1156,12 @@ shopRouter.get('/suppliers', async (req, res) => {
       ...publicRatingFields(s),
       product_count: s._count.products,
       city: resolveSupplierCity(s),
+      phone: s.phone || null,
+      email: s.email || null,
+      logo: s.logo || null,
+      description: s.description || null,
+      return_policy: s.returnPolicy || null,
+      min_order_price: s.minOrderPrice,
       delivery_zones: s.deliveryZones.map((zone) => ({
         name: zone.name,
         cities: Array.isArray(zone.cities)
@@ -1186,7 +1209,7 @@ shopRouter.get('/product-presets', async (req, res) => {
   }
 });
 
-shopRouter.post('/product-presets/quick-add', authenticate, async (req: AuthRequest, res) => {
+shopRouter.post('/product-presets/quick-add', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user?.supplierId;
     if (!supplierId) {
@@ -1466,7 +1489,7 @@ shopRouter.get('/products/:id/offers', optionalAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load offers' }); }
 });
 
-shopRouter.post('/products', authenticate, async (req: AuthRequest, res) => {
+shopRouter.post('/products', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     if (!req.user?.supplierId) { res.status(403).json({ ok: false, error: 'Только поставщик' }); return; }
     // Whitelist parse: previously `data: { supplierId: req.user.supplierId, ...req.body }`
@@ -1507,7 +1530,7 @@ shopRouter.post('/products', authenticate, async (req: AuthRequest, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to create product' }); }
 });
 
-shopRouter.patch('/products/:id', authenticate, async (req: AuthRequest, res) => {
+shopRouter.patch('/products/:id', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     const id = req.params.id as string;
     const product = await prisma.product.findUnique({ where: { id } });
@@ -1525,7 +1548,7 @@ shopRouter.patch('/products/:id', authenticate, async (req: AuthRequest, res) =>
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to update product' }); }
 });
 
-shopRouter.delete('/products/:id', authenticate, async (req: AuthRequest, res) => {
+shopRouter.delete('/products/:id', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     const id = req.params.id as string;
     const product = await prisma.product.findUnique({ where: { id } });

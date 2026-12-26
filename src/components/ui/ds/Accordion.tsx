@@ -1,7 +1,7 @@
-import React, { useState, createContext, useContext } from 'react'
+import React, { useState, createContext, useContext, useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { ChevronDown } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 
 interface AccordionContextValue {
   expanded: Set<string>
@@ -47,9 +47,12 @@ interface AccordionItemProps {
   className?: string
 }
 
-function AccordionItem({ id: _id, children, className }: AccordionItemProps) {
+function AccordionItem({ id, children, className }: AccordionItemProps) {
   return (
-    <div className={cn('rounded-xl border border-bdr-subtle bg-surface-raised overflow-hidden', className)}>
+    <div
+      data-accordion-item={id}
+      className={cn('rounded-xl border border-bdr-subtle bg-surface-raised overflow-hidden', className)}
+    >
       {children}
     </div>
   )
@@ -65,20 +68,28 @@ function AccordionTrigger({ id, children, className }: AccordionTriggerProps) {
   const ctx = useContext(AccordionContext)
   if (!ctx) throw new Error('AccordionTrigger must be used within Accordion')
   const isOpen = ctx.expanded.has(id)
+  const prefersReducedMotion = useReducedMotion()
 
   return (
     <button
+      type="button"
+      id={id + '-trigger'}
+      aria-expanded={isOpen}
+      aria-controls={id}
+      data-state={isOpen ? 'open' : 'closed'}
       onClick={() => ctx.toggle(id)}
       className={cn(
-        'flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-txt-primary transition-colors hover:bg-surface-raised',
-        className
+        'flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-txt-primary transition-colors hover:bg-surface-raised',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dv-gold/40',
+        className,
       )}
     >
-      {children}
+      <span className="min-w-0 text-left">{children}</span>
       <motion.span
+        aria-hidden="true"
         animate={{ rotate: isOpen ? 180 : 0 }}
-        transition={{ duration: 0.2 }}
-        className="text-txt-muted shrink-0"
+        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
+        className="shrink-0 text-txt-muted"
       >
         <ChevronDown size={16} />
       </motion.span>
@@ -96,23 +107,34 @@ function AccordionContent({ id, children, className }: AccordionContentProps) {
   const ctx = useContext(AccordionContext)
   if (!ctx) throw new Error('AccordionContent must be used within Accordion')
   const isOpen = ctx.expanded.has(id)
+  const prefersReducedMotion = useReducedMotion()
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+
+    if (isOpen) panel.removeAttribute('inert')
+    else panel.setAttribute('inert', '')
+  }, [isOpen])
 
   return (
-    <AnimatePresence initial={false}>
-      {isOpen && (
-        <motion.div
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.2, ease: 'easeInOut' }}
-          className="overflow-hidden"
-        >
-          <div className={cn('px-4 pb-3 text-sm text-txt-secondary', className)}>
-            {children}
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <motion.div
+      ref={panelRef}
+      id={id}
+      role="region"
+      aria-labelledby={id + '-trigger'}
+      aria-hidden={!isOpen}
+      data-state={isOpen ? 'open' : 'closed'}
+      initial={prefersReducedMotion ? false : { height: 0, opacity: 0 }}
+      animate={{ height: isOpen ? 'auto' : 0, opacity: isOpen ? 1 : 0 }}
+      transition={prefersReducedMotion ? { duration: 0 } : { height: { duration: 0.2, ease: 'easeInOut' }, opacity: { duration: 0.15 } }}
+      className="overflow-hidden"
+    >
+      <div className={cn('px-4 pb-3 text-sm text-txt-secondary', className)}>
+        {children}
+      </div>
+    </motion.div>
   )
 }
 

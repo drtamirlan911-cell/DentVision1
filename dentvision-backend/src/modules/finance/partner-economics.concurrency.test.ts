@@ -5,6 +5,7 @@ const state = vi.hoisted(() => {
   let findFirstBarrier: Promise<void> | null = null;
   let releaseFindFirst: (() => void) | null = null;
   let waitingFindFirst = 0;
+  let transactionQueue: Promise<unknown> = Promise.resolve();
 
   const ruleRow = {
     domain: 'DIAGNOSTIC_3D',
@@ -18,8 +19,14 @@ const state = vi.hoisted(() => {
     },
   };
 
-  const db = {
+  const db: any = {
     $executeRaw: vi.fn(async () => 0),
+    $transaction: vi.fn((callback: (tx: any) => Promise<unknown>) => {
+      const run = transactionQueue.then(() => callback(db));
+      transactionQueue = run.then(() => undefined, () => undefined);
+      return run;
+    }),
+    payment: { findUnique: vi.fn(async ({ where }: any) => ({ amount: 1_000_000n, status: 'paid', sellerId: 'center-1', sellerType: 'DIAGNOSTIC_CENTER', domain: 'diagnostics', currency: 'KZT', refType: 'diagnostic_booking', refId: String(where.id).replace(/^payment-/, '') })) },
     commissionRule: {
       findFirst: vi.fn(async () => ruleRow),
       create: vi.fn(async () => ruleRow),
@@ -51,6 +58,7 @@ const state = vi.hoisted(() => {
       waitingFindFirst = 0;
       findFirstBarrier = new Promise<void>((resolve) => { releaseFindFirst = resolve; });
     },
+    resetTransactionQueue() { transactionQueue = Promise.resolve(); },
     disableFindFirstRace() {
       findFirstBarrier = null;
       releaseFindFirst = null;
@@ -68,24 +76,25 @@ describe('partner economics ledger concurrency', () => {
     state.transactions.clear();
     state.ruleRow.percentBps = 700;
     state.disableFindFirstRace();
+    state.resetTransactionQueue();
     vi.clearAllMocks();
   });
 
   it('returns one durable transaction when the same operation races concurrently', async () => {
-    state.enableFindFirstRace();
-
     const [first, second] = await Promise.all([
       recordPartnerEconomics({
         vertical: 'DIAGNOSTIC_3D',
         partnerId: 'center-1',
         grossMinor: 1_000_000n,
         operationId: 'referral-race-1',
+        paymentId: 'payment-referral-race-1',
       }, state.db as any),
       recordPartnerEconomics({
         vertical: 'DIAGNOSTIC_3D',
         partnerId: 'center-1',
         grossMinor: 1_000_000n,
         operationId: 'referral-race-1',
+        paymentId: 'payment-referral-race-1',
       }, state.db as any),
     ]);
 
@@ -105,6 +114,7 @@ describe('partner economics ledger concurrency', () => {
       partnerId: 'center-1',
       grossMinor: 1_000_000n,
       operationId: 'referral-version-1',
+      paymentId: 'payment-referral-version-1',
     }, state.db as any);
 
     state.ruleRow.percentBps = 900;
@@ -114,6 +124,7 @@ describe('partner economics ledger concurrency', () => {
       partnerId: 'center-1',
       grossMinor: 1_000_000n,
       operationId: 'referral-version-2',
+      paymentId: 'payment-referral-version-2',
     }, state.db as any);
 
     expect((first.meta as any).rule.percentBps).toBe(700);

@@ -217,6 +217,9 @@ export const PERMISSIONS = {
   JOBS_READ: 'jobs.read',
   JOBS_WRITE: 'jobs.write',
   JOBS_MANAGE: 'jobs.manage',
+  SHOP_WRITE: 'shop.write',
+  SUPPLIER_ORDERS_READ: 'orders.read',
+  SUPPLIER_ORDERS_MANAGE: 'orders.manage',
 } as const;
 
 /**
@@ -233,6 +236,13 @@ const ACTION_SATISFIED_BY: Record<string, string[]> = {
   delete: ['delete', 'manage'],
   manage: ['manage'],
 };
+
+/** Permission keys removed by an explicit DENY, including higher actions that imply the denied action. */
+export function permissionKeysBlockedBy(permissionKey: string): string[] {
+  const [domain, action, extra] = permissionKey.split('.');
+  if (!domain || !action || extra) return [permissionKey];
+  return (ACTION_SATISFIED_BY[action] || [action]).map((candidate) => `${domain}.${candidate}`);
+}
 
 /** Does a resolved permission set satisfy a required key? */
 export function permissionsSatisfy(granted: Set<string>, required: string): boolean {

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics } from './partner-economics.service.js';
+import { describe, expect, it, vi } from 'vitest';
+import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics, monthlyPartnerGmv, validatePartnerEconomicsPolicyOverrides, commissionRuleScopeMatchesOperation } from './partner-economics.service.js';
 
 const [diagnostic, analysis, dentalLab] = canonicalPartnerEconomicsRules();
 
@@ -22,6 +22,251 @@ const base = {
   taxMinor: 0n,
 };
 
+describe('commission policy override validation', () => {
+  it('accepts non-negative fee limits and strictly increasing tier thresholds', () => {
+    const result = validatePartnerEconomicsPolicyOverrides({
+      minFeeMinor: '50000',
+      maxFeeMinor: '1500000',
+      subscriptionMinor: '2990000',
+      volumeTiers: [
+        { upToMinor: '100000000', percentBps: 1000 },
+        { upToMinor: '500000000', percentBps: 800 },
+        { upToMinor: null, percentBps: 500 },
+      ],
+      economicsVersion: 999,
+      history: [{ forged: true }],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.volumeTiers).toHaveLength(3);
+      expect('economicsVersion' in result.value).toBe(false);
+      expect('history' in result.value).toBe(false);
+    }
+  });
+
+  it('rejects out-of-range commission rates and unordered volume tiers', () => {
+    expect(validatePartnerEconomicsPolicyOverrides({
+      volumeTiers: [{ upToMinor: null, percentBps: 10001 }],
+    }).ok).toBe(false);
+    expect(validatePartnerEconomicsPolicyOverrides({
+      volumeTiers: [
+        { upToMinor: '500000000', percentBps: 800 },
+        { upToMinor: '100000000', percentBps: 1000 },
+      ],
+    }).ok).toBe(false);
+    expect(validatePartnerEconomicsPolicyOverrides({ minFeeMinor: '-1' }).ok).toBe(false);
+    expect(validatePartnerEconomicsPolicyOverrides({ minFeeMinor: '100', maxFeeMinor: '99' }).ok).toBe(false);
+  });
+});
+
+describe('commission rule snapshot branch integrity', () => {
+  it('accepts global inherited rules and only the exact branch override', () => {
+    expect(commissionRuleScopeMatchesOperation(null, 'branch-a')).toBe(true);
+    expect(commissionRuleScopeMatchesOperation(undefined, null)).toBe(true);
+    expect(commissionRuleScopeMatchesOperation('branch-a', 'branch-a')).toBe(true);
+    expect(commissionRuleScopeMatchesOperation('branch-a', 'branch-b')).toBe(false);
+    expect(commissionRuleScopeMatchesOperation('branch-a', null)).toBe(false);
+  });
+});
+
+describe('branch-specific partner commission rules', () => {
+  it('prefers a scoped branch rule and preserves canonical defaults when fields are absent', async () => {
+    const db = {
+      $executeRaw: async () => undefined,
+      commissionRule: {
+        findFirst: async ({ where }: any) => where.scopeId === 'branch-a'
+          ? { domain: 'DENTAL_LAB', scopeId: 'branch-a', percentBps: 650, splitJson: { economicsVersion: 3, effectiveFrom: '2026-12-01T00:00:00.000Z' } }
+          : null,
+        create: async () => { throw new Error('A branch override must not create a global rule'); },
+      },
+    } as any;
+    const { getPartnerEconomicsRule } = await import('./partner-economics.service.js');
+    const rule = await getPartnerEconomicsRule('DENTAL_LAB', db, 'branch-a');
+    expect(rule.scopeId).toBe('branch-a');
+    expect(rule.percentBps).toBe(650);
+    expect(rule.volumeTiers).toEqual(dentalLab.volumeTiers);
+    expect(rule.minFeeMinor).toBe(dentalLab.minFeeMinor);
+  });
+
+  it('preserves an explicit null max fee as an uncapped commission rule', async () => {
+    const db = {
+      $executeRaw: async () => undefined,
+      commissionRule: {
+        findFirst: async ({ where }: any) => where.scopeId === 'branch-a'
+          ? { domain: 'DENTAL_LAB', scopeId: 'branch-a', percentBps: 700, splitJson: {
+              economicsVersion: 5, effectiveFrom: '2026-12-01T00:00:00.000Z',
+              minFeeMinor: '1000', maxFeeMinor: null, subscriptionMinor: '0',
+              volumeTiers: [],
+            } }
+          : null,
+        create: async () => { throw new Error('Scoped override exists'); },
+      },
+    } as any;
+    const { getPartnerEconomicsRule } = await import('./partner-economics.service.js');
+    const rule = await getPartnerEconomicsRule('DENTAL_LAB', db, 'branch-a');
+    expect(rule.maxFeeMinor).toBeNull();
+    expect(rule.volumeTiers).toEqual([]);
+  });
+
+  it('falls back to the global rule when the branch has no override', async () => {
+    const db = {
+      $executeRaw: async () => undefined,
+      commissionRule: {
+        findFirst: async ({ where }: any) => where.scopeId === null
+          ? { domain: 'DENTAL_LAB', scopeId: null, percentBps: 800, splitJson: {
+              economicsVersion: 4, effectiveFrom: '2026-12-01T00:00:00.000Z',
+              minFeeMinor: '50000', maxFeeMinor: '1500000', subscriptionMinor: '2990000',
+              volumeTiers: [{ upToMinor: '100000000', percentBps: 1000 }, { upToMinor: null, percentBps: 500 }],
+            } }
+          : null,
+        create: async () => { throw new Error('The global rule fixture already exists'); },
+      },
+    } as any;
+    const { getPartnerEconomicsRule } = await import('./partner-economics.service.js');
+    const rule = await getPartnerEconomicsRule('DENTAL_LAB', db, 'branch-b');
+    expect(rule.scopeId).toBeNull();
+    expect(rule.percentBps).toBe(800);
+    expect(rule.volumeTiers).toHaveLength(2);
+  });
+});
+
+describe('monthly partner GMV after refunds', () => {
+  it('subtracts current-month refund reversals before the next tier is selected', async () => {
+    const tx = {
+      transaction: {
+        findMany: async () => [
+          { type: 'partner_economics', amount: 100_000_000n, meta: { partnerId: 'lab-1' } },
+          { type: 'partner_refund', amount: 20_000_000n, meta: { partnerId: 'lab-1' } },
+          { type: 'partner_economics', amount: 10_000_000n, meta: { partnerId: 'lab-2' } },
+        ],
+      },
+    } as any;
+
+    const result = await monthlyPartnerGmv('DENTAL_LAB', 'lab-1', new Date('2026-12-21T00:00:00.000Z'), tx);
+    expect(result).toBe(80_000_000n);
+  });
+
+  it('does not allow net GMV to become negative after refunds', async () => {
+    const tx = {
+      transaction: {
+        findMany: async () => [
+          { type: 'partner_economics', amount: 10_000n, meta: { partnerId: 'lab-1' } },
+          { type: 'partner_refund', amount: 20_000n, meta: { partnerId: 'lab-1' } },
+        ],
+      },
+    } as any;
+
+    const result = await monthlyPartnerGmv('MEDICAL_ANALYSIS', 'lab-1', new Date('2026-12-21T00:00:00.000Z'), tx);
+    expect(result).toBe(0n);
+  });
+});
+
+describe('partner economics operation idempotency', () => {
+  const input = {
+    vertical: 'MEDICAL_ANALYSIS' as const,
+    partnerId: 'lab-1',
+    grossMinor: 100_000n,
+    operationId: 'order-retry-1',
+    paymentId: 'payment-retry-1',
+  };
+
+  it('takes an operation lock before looking up and returning the committed operation', async () => {
+    const existing = {
+      id: 'economics-existing',
+      amount: 100_000n,
+      meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', branchId: null, paymentId: 'payment-retry-1' },
+    };
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => existing) },
+    } as any;
+
+    const result = await recordPartnerEconomics(input, tx);
+
+    expect(result).toBe(existing);
+    expect(tx.$executeRaw).toHaveBeenCalledOnce();
+    expect(tx.$executeRaw.mock.invocationCallOrder[0])
+      .toBeLessThan(tx.transaction.findFirst.mock.invocationCallOrder[0]);
+  });
+
+  it('requires a source payment id for every new partner credit', async () => {
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => null), create: vi.fn() },
+      payment: { findUnique: vi.fn() },
+    } as any;
+
+    await expect(recordPartnerEconomics({ ...input, paymentId: undefined }, tx))
+      .rejects.toMatchObject({ code: 'INVALID_OPERATION' });
+    expect(tx.payment.findUnique).not.toHaveBeenCalled();
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses partner credit when the source payment is not paid', async () => {
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => null), create: vi.fn() },
+      payment: {
+        findUnique: vi.fn(async () => ({
+          amount: 100_000n,
+          status: 'pending',
+          sellerId: 'lab-1',
+          sellerType: 'LABORATORY',
+          domain: 'medical_lab',
+          currency: 'KZT',
+          refType: 'medical_lab_order',
+          refId: 'order-retry-1',
+        })),
+      },
+    } as any;
+
+    await expect(recordPartnerEconomics(input, tx))
+      .rejects.toMatchObject({ code: 'INVALID_OPERATION' });
+    expect(tx.payment.findUnique).toHaveBeenCalledOnce();
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses partner credit when a paid source payment has the wrong owner or amount', async () => {
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => null) },
+      payment: {
+        findUnique: vi.fn(async () => ({
+          amount: 99_999n,
+          status: 'paid',
+          sellerId: 'another-lab',
+          sellerType: 'LABORATORY',
+          domain: 'medical_lab',
+          currency: 'KZT',
+          refType: 'medical_lab_order',
+          refId: 'order-retry-1',
+        })),
+      },
+    } as any;
+
+    await expect(recordPartnerEconomics(input, tx))
+      .rejects.toMatchObject({ code: 'INVALID_OPERATION' });
+    expect(tx.payment.findUnique).toHaveBeenCalledOnce();
+  });
+
+  it('rejects reuse of an operation id with a different amount or owner', async () => {
+    const existing = {
+      id: 'economics-existing',
+      amount: 100_000n,
+      meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', branchId: null, paymentId: 'payment-retry-1' },
+    };
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => existing) },
+    } as any;
+
+    await expect(recordPartnerEconomics({ ...input, grossMinor: 110_000n }, tx))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    await expect(recordPartnerEconomics({ ...input, partnerId: 'lab-other' }, tx))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+  });
+});
+
 describe('dental laboratory monthly GMV tier resolution at settlement', () => {
   it('includes the current case before selecting its commission tier', async () => {
     const tx = {
@@ -37,6 +282,18 @@ describe('dental laboratory monthly GMV tier resolution at settlement', () => {
       commissionRule: {
         findFirst: async () => null,
         create: async ({ data }: any) => ({ domain: data.domain, percentBps: data.percentBps, splitJson: data.splitJson }),
+      },
+      payment: {
+        findUnique: async () => ({
+          amount: 2_000_000n,
+          status: 'paid',
+          sellerId: 'lab-1',
+          sellerType: 'LABORATORY',
+          domain: 'dental_lab',
+          currency: 'KZT',
+          refType: 'dental_lab_order',
+          refId: 'case-crosses-gmv-tier',
+        }),
       },
       wallet: {
         findUnique: async () => null,
@@ -155,11 +412,16 @@ describe('partner economics reconciliation', () => {
       transaction: {
         findMany: async () => [{
           id: 'tx-rule-missing',
+          type: 'partner_economics',
+          status: 'completed',
+          currency: 'KZT',
           amount: 100_000n,
           refType: 'DIAGNOSTIC_3D',
           refId: 'operation-rule-missing',
           meta: {
             partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-rule-missing',
             economicsVersion: 1,
             commissionMinor: '7000',
             partnerRevenueMinor: '93000',
@@ -179,20 +441,43 @@ describe('partner economics reconciliation', () => {
     expect(result.discrepancies).toBe(1);
   });
 
+  it('intersects partner and branch filters instead of allowing one JSON filter to overwrite the other', async () => {
+    const findMany = vi.fn(async (_args: any) => [
+      { id: 'wanted', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wanted', meta: { partnerId: 'lab-1', branchId: 'branch-2', vertical: 'DENTAL_LAB', operationId: 'wanted', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
+      { id: 'wrong-branch', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wrong-branch', meta: { partnerId: 'lab-1', branchId: 'branch-1', vertical: 'DENTAL_LAB', operationId: 'wrong-branch', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
+      { id: 'wrong-partner', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wrong-partner', meta: { partnerId: 'lab-2', branchId: 'branch-2', vertical: 'DENTAL_LAB', operationId: 'wrong-partner', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
+    ]);
+    const db = { payout: { findMany: vi.fn(async () => []) }, transaction: { findMany } } as any;
+    const result = await reconcilePartnerEconomics({ partnerId: 'lab-1', branchId: 'branch-2' }, db);
+
+    expect(result.rows.map((row) => row.transactionId)).toEqual(['wanted']);
+    expect(findMany.mock.calls[0][0].where.AND).toEqual([
+      { meta: { path: ['partnerId'], equals: 'lab-1' } },
+      { meta: { path: ['branchId'], equals: 'branch-2' } },
+    ]);
+  });
+
   it('accepts a complete immutable economics rule snapshot at the ledger boundary', async () => {
     const db = {
       payout: { findMany: async () => [] },
       transaction: {
         findMany: async () => [{
           id: 'tx-rule-ok',
+          type: 'partner_economics',
+          status: 'completed',
+          currency: 'KZT',
           amount: 100_000n,
           refType: 'DIAGNOSTIC_3D',
           refId: 'operation-rule-ok',
           meta: {
             partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-rule-ok',
             economicsVersion: 1,
+            policyVersion: 'DENTVISION_PARTNER_ECONOMICS_V1',
             commissionMinor: '7000',
             partnerRevenueMinor: '93000',
+            costs: { payment: '0', ai: '0', storage: '0', support: '0', refundReserve: '0', tax: '0' },
             rule: {
               percentBps: 700,
               minFeeMinor: '50000',
@@ -211,7 +496,97 @@ describe('partner economics reconciliation', () => {
     } as any;
     const result = await reconcilePartnerEconomics({}, db);
     expect(result.rows[0].ruleSnapshotIntact).toBe(true);
+    expect(result.rows[0].ledgerRoutingIntact).toBe(true);
+    expect(result.rows[0].transactionMetadataIntact).toBe(true);
     expect(result.discrepancies).toBe(0);
+  });
+
+  it('detects balanced totals that were routed to the wrong partner wallet', async () => {
+    const db = {
+      payout: { findMany: async () => [] },
+      transaction: {
+        findMany: async () => [{
+          id: 'tx-wrong-wallet',
+          type: 'partner_economics',
+          status: 'completed',
+          currency: 'KZT',
+          amount: 100_000n,
+          refType: 'DIAGNOSTIC_3D',
+          refId: 'operation-wrong-wallet',
+          meta: {
+            partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-wrong-wallet',
+            economicsVersion: 1,
+            policyVersion: 'DENTVISION_PARTNER_ECONOMICS_V1',
+            commissionMinor: '7000',
+            partnerRevenueMinor: '93000',
+            costs: { payment: '0', ai: '0', storage: '0', support: '0', refundReserve: '0', tax: '0' },
+            rule: {
+              percentBps: 700,
+              minFeeMinor: '50000',
+              maxFeeMinor: '300000',
+              subscriptionMinor: '4990000',
+              effectiveFrom: '2026-09-11T00:00:00.000Z',
+            },
+          },
+          ledgerEntries: [
+            { direction: 'debit', amount: 100_000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+            { direction: 'credit', amount: 93_000n, wallet: { ownerType: 'PARTNER', ownerId: 'another-center' } },
+            { direction: 'credit', amount: 7_000n, wallet: { ownerType: 'PLATFORM', ownerId: 'system' } },
+          ],
+        }],
+      },
+    } as any;
+
+    const result = await reconcilePartnerEconomics({}, db);
+    expect(result.rows[0].balanced).toBe(true);
+    expect(result.rows[0].amountsMatchSnapshot).toBe(true);
+    expect(result.rows[0].ledgerRoutingIntact).toBe(false);
+    expect(result.discrepancies).toBe(1);
+  });
+
+  it('detects invalid currency or lifecycle state on an otherwise balanced record', async () => {
+    const db = {
+      payout: { findMany: async () => [] },
+      transaction: {
+        findMany: async () => [{
+          id: 'tx-wrong-currency',
+          type: 'partner_economics',
+          status: 'pending',
+          currency: 'USD',
+          amount: 100_000n,
+          refType: 'DIAGNOSTIC_3D',
+          refId: 'operation-wrong-currency',
+          meta: {
+            partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-wrong-currency',
+            economicsVersion: 1,
+            policyVersion: 'DENTVISION_PARTNER_ECONOMICS_V1',
+            commissionMinor: '7000',
+            partnerRevenueMinor: '93000',
+            costs: { payment: '0', ai: '0', storage: '0', support: '0', refundReserve: '0', tax: '0' },
+            rule: {
+              percentBps: 700,
+              minFeeMinor: '50000',
+              maxFeeMinor: '300000',
+              subscriptionMinor: '4990000',
+              effectiveFrom: '2026-09-11T00:00:00.000Z',
+            },
+          },
+          ledgerEntries: [
+            { direction: 'debit', amount: 100_000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+            { direction: 'credit', amount: 93_000n, wallet: { ownerType: 'PARTNER', ownerId: 'center-1' } },
+            { direction: 'credit', amount: 7_000n, wallet: { ownerType: 'PLATFORM', ownerId: 'system' } },
+          ],
+        }],
+      },
+    } as any;
+    const result = await reconcilePartnerEconomics({}, db);
+    expect(result.rows[0].ledgerRoutingIntact).toBe(true);
+    expect(result.rows[0].transactionMetadataIntact).toBe(false);
+    expect(result.discrepancies).toBe(1);
   });
 
 });
@@ -254,8 +629,30 @@ describe('partner economics transparency read model', () => {
     expect(result.totals.contributionMarginMinor).toBe(65_000n);
     expect(result.rows[0].economicsVersion).toBe(1);
     expect(result.rows[0].branchId).toBe('branch-1');
-    expect(result.rows[0].payoutStatus).toBe('approved');
-    expect(result.rows[0].payoutAmountMinor).toBe(930_000n);
+    // Organization-level payouts are deliberately suppressed in branch reports.
+    expect(result.rows[0].payoutStatus).toBeNull();
+    expect(result.rows[0].payoutAmountMinor).toBeNull();
+  });
+
+  it('intersects partner and branch filters and suppresses organization-level payouts in branch reports', async () => {
+    const findMany = vi.fn(async (_args: any) => [
+      { id: 'wanted', amount: 100n, refType: 'DENTAL_LAB', refId: 'wanted', meta: { partnerId: 'lab-1', branchId: 'branch-2', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
+      { id: 'wrong-branch', amount: 100n, refType: 'DENTAL_LAB', refId: 'wrong-branch', meta: { partnerId: 'lab-1', branchId: 'branch-1', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
+      { id: 'wrong-partner', amount: 100n, refType: 'DENTAL_LAB', refId: 'wrong-partner', meta: { partnerId: 'lab-2', branchId: 'branch-2', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
+    ]);
+    const payoutFindMany = vi.fn(async () => [{ id: 'payout-org', amount: 90n, status: 'paid', wallet: { ownerId: 'lab-1' }, createdAt: new Date() }]);
+    const db = { payout: { findMany: payoutFindMany }, transaction: { findMany } } as any;
+    const result = await getPartnerEconomicsTransparency({ partnerId: 'lab-1', branchId: 'branch-2' }, db);
+
+    expect(result.rows.map((row) => row.transactionId)).toEqual(['wanted']);
+    expect(result.rows[0].payoutId).toBeNull();
+    expect(result.rows[0].payoutAmountMinor).toBeNull();
+    expect(result.totals.operations).toBe(1);
+    expect(payoutFindMany).not.toHaveBeenCalled();
+    expect(findMany.mock.calls[0][0].where.AND).toEqual([
+      { meta: { path: ['partnerId'], equals: 'lab-1' } },
+      { meta: { path: ['branchId'], equals: 'branch-2' } },
+    ]);
   });
 
   it('filters branch without recomputing historical economics', async () => {
@@ -272,5 +669,46 @@ describe('partner economics transparency read model', () => {
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0].transactionId).toBe('b');
     expect(result.totals.grossMinor).toBe(200n);
+  });
+});
+
+describe('signed partner-agreement commission', () => {
+  it('uses the exact agreed BPS instead of global minimums or volume tiers', () => {
+    const result = calculatePartnerEconomics({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 10_000n,
+      agreementCommissionBps: 125,
+    }, diagnostic);
+    expect(result.commissionMinor).toBe(125n);
+    expect(result.partnerRevenueMinor).toBe(9_875n);
+  });
+
+  it('honours an explicit zero-commission agreement', () => {
+    const result = calculatePartnerEconomics({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      grossMinor: 25_000n,
+      agreementCommissionBps: 0,
+    }, analysis);
+    expect(result.commissionMinor).toBe(0n);
+    expect(result.partnerRevenueMinor).toBe(25_000n);
+  });
+});
+
+describe('bilateral commission override bounds', () => {
+  it('rejects fractional, negative and out-of-range BPS values', () => {
+    expect(() => calculatePartnerEconomics({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 10_000n,
+      agreementCommissionBps: 1.5,
+    }, diagnostic)).toThrow(/between 0 and 10000/);
+    expect(() => calculatePartnerEconomics({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 10_000n,
+      agreementCommissionBps: 10_001,
+    }, diagnostic)).toThrow(/between 0 and 10000/);
   });
 });

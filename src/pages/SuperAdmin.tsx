@@ -1,12 +1,12 @@
 ﻿import { useState, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Building2, CheckCircle, Ban, AlertTriangle, Users, Banknote, Pencil, ArrowRight,
   KeyRound, Trash2, Plus, Shield, UserPlus, Eye, EyeOff, Copy, RefreshCw,
   Search, LifeBuoy, Headphones, UserCheck, Activity, ShoppingCart, GraduationCap, LogOut,
-  Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge, ClipboardList, Bot, ShieldCheck,
+  Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge, ClipboardList, Bot, ShieldCheck, FlaskConical,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/ds/Toast';
 import { Button } from '../components/ui/ds/Button';
@@ -15,13 +15,13 @@ import { Input, Select } from '../components/ui/ds/Input';
 import { Badge } from '../components/ui/ds/Badge';
 import { Modal, ConfirmModal } from '../components/ui/ds/Modal';
 import { StatCard, PageHeader } from '../components/ui/ds/StatCard';
-import { GlassCard } from '../components/ui/ds/GlassCard';
 import { QueryError } from '../components/ui/ds/QueryError';
 import { Skeleton } from '../components/ui/ds/Skeleton';
 import { tg, fd } from '../utils/constants';
 import * as api from '@/utils/api';
 import { queryKeys } from '@/queries/keys';
 import { useAuth } from '@/store/auth.store';
+import { DV_INSTANT_TRANSITION, DV_PAGE_ENTER_TRANSITION, DV_ROW_ENTER_TRANSITION } from '@/lib/motion';
 
 const DiagnosticsTab = lazy(() => import('./superadmin/DiagnosticsTab'));
 const MarketplaceTab = lazy(() => import('./superadmin/MarketplaceTab'));
@@ -103,6 +103,7 @@ const TabLoader = () => (
 );
 
 export default function SuperAdmin() {
+  const reduceMotion = useReducedMotion();
   const toast = useToast();
   const { showToast } = toast;
   const qc = useQueryClient();
@@ -310,13 +311,107 @@ export default function SuperAdmin() {
           .sort((a: AttnRow, b: AttnRow) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999))
           .slice(0, 8);
 
-        const Stat = ({ label, value, icon, tab }: { label: string; value: string | number; icon: ReactNode; tab: Tab }) => (
-          isPlatformOwner && !PLATFORM_OWNER_TABS.has(tab)
-            ? <div><StatCard label={label} value={value} icon={icon} /></div>
-            : <button type="button" onClick={() => handleTabChange(tab)} className="text-left transition-transform hover:-translate-y-0.5 focus:outline-none">
-                <StatCard label={label} value={value} icon={icon} />
-              </button>
-        );
+        const Stat = ({ label, value, icon, tab }: { label: string; value: string | number; icon: ReactNode; tab: Tab }) => {
+          const canNavigate = !isPlatformOwner || PLATFORM_OWNER_TABS.has(tab)
+          return (
+            <StatCard
+              label={label}
+              value={value}
+              icon={icon}
+              onClick={canNavigate ? () => handleTabChange(tab) : undefined}
+              className={canNavigate ? 'h-full text-left' : 'h-full'}
+            />
+          )
+        };
+
+        if (isPlatformOwner) {
+          return (
+            <div data-testid="platform-owner-dashboard" className="space-y-5">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-semibold text-txt-primary">Сводка платформы</h2>
+                  <p className="mt-1 text-sm text-txt-muted">Агрегированные показатели экосистемы и контроль привилегированного доступа.</p>
+                </div>
+                <Badge variant="info">Надзор владельца</Badge>
+              </div>
+
+              {s ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 sm:gap-3">
+                  <StatCard label="Активные организации" value={s.activeOrganizations ?? '—'} hint="Не архивированы" icon={<Building2 size={17} />} />
+                  <StatCard label="Диагностические центры" value={s.activeDiagnosticCenters ?? '—'} hint="Активные" icon={<Microscope size={17} />} />
+                  <StatCard label="Медицинские лаборатории" value={s.activeMedicalLabs ?? '—'} hint="Активные" icon={<FlaskConical size={17} />} />
+                  <StatCard label="Поставщики" value={s.activeSuppliers ?? '—'} hint="Проверены и допущены" icon={<ShoppingCart size={17} />} />
+                  <StatCard label="Академии" value={s.academies ?? '—'} hint="Зарегистрированные" icon={<GraduationCap size={17} />} />
+                  <StatCard label="Super Admin операторы" value={`${s.activeSuperAdmins ?? '—'} / ${s.totalSuperAdmins ?? '—'}`} hint="Активные / всего" icon={<ShieldCheck size={17} />} />
+                </div>
+              ) : (
+                <Card><p className="py-5 text-sm text-txt-muted">Агрегированная сводка платформы пока недоступна.</p></Card>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <ShieldCheck size={18} />
+                    <h3 className="text-sm font-semibold">Привилегированные операторы</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Создание отдельных учётных записей Super Admin, отзыв сессий и сброс доступа. Роль владельца нельзя назначить из этого списка.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('platform-admins')}>Управление Super Admin</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <ClipboardList size={18} />
+                    <h3 className="text-sm font-semibold">Аудит платформы</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Проверка административных изменений, действий с привилегированными аккаунтами и истории операций.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('audit')}>Открыть аудит</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <Accessibility size={18} />
+                    <h3 className="text-sm font-semibold">Качество и устойчивость</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Агрегированное состояние системы, доступность, производительность и результаты контрольных проверок.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('quality')}>Quality Center</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <BarChart3 size={18} />
+                    <h3 className="text-sm font-semibold">Экономика экосистемы</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Платформенные агрегаты, динамика и юнит-экономика без доступа к клиническим рабочим спискам.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('bi')}>Открыть BI</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <Bot size={18} />
+                    <h3 className="text-sm font-semibold">Активность ИИ</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Контроль событий и активности AI-агентов на уровне платформы.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('agent-activity')}>Открыть активность</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <Shield size={18} />
+                    <h3 className="text-sm font-semibold">Безопасность аккаунта</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Проверка защиты текущего аккаунта владельца и его активных сессий.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('security')}>Проверить безопасность</Button>
+                </Card>
+              </div>
+
+              <Card padding="lg" className="space-y-2">
+                <h3 className="text-sm font-semibold text-txt-primary">Разделение полномочий</h3>
+                <p className="text-sm leading-6 text-txt-muted">Владелец платформы отвечает за надзор, привилегированный доступ, аудит и агрегированную аналитику. Ежедневная работа с клиниками, партнёрами, пользователями и обращениями остаётся в отдельных кабинетах назначенных Super Admin операторов. Эти роли не объединяются.</p>
+                <p className="text-xs leading-5 text-txt-muted">Оценочный MRR клиник считается по активным тарифам и не является суммой полученных платежей или бухгалтерской выручкой.</p>
+              </Card>
+            </div>
+          );
+        }
 
         return (
           <div className="space-y-6">
@@ -367,64 +462,24 @@ export default function SuperAdmin() {
               )}
             </Card>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Записи сегодня</h3>
-                <p className="text-2xl font-bold text-dv-gold">{s?.todayAppointments ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">по календарной дате платформы</p>
-              </GlassCard>
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Новые клиники</h3>
-                <p className="text-2xl font-bold text-success">{s?.newClinicsThisMonth ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">с начала месяца</p>
-              </GlassCard>
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Сотрудники поддержки</h3>
-                <p className="text-2xl font-bold text-txt-primary">{s?.supportActive ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">активных учётных записей</p>
-              </GlassCard>
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Открытые обращения</h3>
-                <p className="text-2xl font-bold text-txt-primary">{s?.openSupportTickets ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">все статусы кроме закрытых</p>
-              </GlassCard>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+              <StatCard label="Записи сегодня" value={s?.todayAppointments ?? '—'} hint="По календарной дате платформы" icon={<Activity size={16} />} />
+              <StatCard label="Новые клиники" value={s?.newClinicsThisMonth ?? '—'} hint="С начала месяца" icon={<Building2 size={16} />} />
+              <StatCard label="Сотрудники поддержки" value={s?.supportActive ?? '—'} hint="Активных учётных записей" icon={<Headphones size={16} />} />
+              <StatCard label="Открытые обращения" value={s?.openSupportTickets ?? '—'} hint="Все статусы кроме закрытых" icon={<LifeBuoy size={16} />} tone="warning" />
             </div>
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-txt-primary">Состояние экосистемы</h3>
                 <span className="text-xs text-txt-muted">Часовой пояс метрик: {s?.platformTimeZone || 'Asia/Almaty'}</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Активные организации</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeOrganizations ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">не архивированы</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Диагностические центры</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeDiagnosticCenters ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">активные</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Медицинские лаборатории</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeMedicalLabs ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">активные</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Поставщики</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuppliers ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">проверены и допущены к работе</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Академии</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.academies ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">зарегистрированные</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Super Admin операторы</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuperAdmins ?? '—'} / {s?.totalSuperAdmins ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">активные / всего</p>
-                </GlassCard>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                <StatCard label="Активные организации" value={s?.activeOrganizations ?? '—'} hint="Не архивированы" icon={<Building2 size={16} />} />
+                <StatCard label="Диагностические центры" value={s?.activeDiagnosticCenters ?? '—'} hint="Активные" icon={<Microscope size={16} />} />
+                <StatCard label="Медицинские лаборатории" value={s?.activeMedicalLabs ?? '—'} hint="Активные" icon={<FlaskConical size={16} />} />
+                <StatCard label="Поставщики" value={s?.activeSuppliers ?? '—'} hint="Проверены и допущены к работе" icon={<ShoppingCart size={16} />} />
+                <StatCard label="Академии" value={s?.academies ?? '—'} hint="Зарегистрированные" icon={<GraduationCap size={16} />} />
+                <StatCard label="Super Admin операторы" value={`${s?.activeSuperAdmins ?? '—'} / ${s?.totalSuperAdmins ?? '—'}`} hint="Активные / всего" icon={<ShieldCheck size={16} />} />
               </div>
             </div>
             <p className="text-xs leading-5 text-txt-muted">Оценочный MRR рассчитывается по текущим активным тарифам клиник и прайс-листу платформы. Это не сумма фактически полученных платежей и не бухгалтерская выручка.</p>
@@ -444,12 +499,12 @@ export default function SuperAdmin() {
             </div>
           </div>
           <Card padding="none">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl overscroll-x-contain">
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
                     {['Клиника', 'Контакты', 'Тариф', 'Подписка', 'Статус', 'Действия'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                      <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -462,7 +517,15 @@ export default function SuperAdmin() {
                       const isExpiring = daysLeft !== null && daysLeft <= 7 && daysLeft >= 0;
                       const isExpired = daysLeft !== null && daysLeft < 0;
                       return (
-                        <motion.tr key={c.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="border-b border-bdr-subtle/50">
+                        <motion.tr
+                          key={c.id}
+                          layout={!reduceMotion}
+                          initial={reduceMotion ? false : { opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={reduceMotion ? undefined : { opacity: 0 }}
+                          transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_ROW_ENTER_TRANSITION}
+                          className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70"
+                        >
                           <td className="px-4 py-3">
                             <div className="text-sm font-semibold text-txt-primary">{c.name}</div>
                             <div className="text-xs text-txt-muted">{c.city || '—'} · {c._count?.memberships ?? 0} сотр. · {c._count?.patients ?? 0} пациен.</div>
@@ -526,18 +589,18 @@ export default function SuperAdmin() {
             </div>
           </div>
           <Card padding="none">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl overscroll-x-contain">
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
                     {['Пользователь', 'Логин', 'Роль', 'Клиника', 'Действия'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider">{h}</th>
+                      <th key={h} scope="col" className="sticky top-0 z-[1] border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {filterBySearch(userList, ['name', 'login', 'email']).map((u: any) => (
-                    <tr key={u.id} className="border-b border-bdr-subtle/50">
+                    <tr key={u.id} className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70">
                       <td className="px-4 py-3">
                         <div className="text-sm font-semibold text-txt-primary">{u.name}</div>
                         <div className="text-xs text-txt-muted">{u.email || '—'}</div>
@@ -572,18 +635,18 @@ export default function SuperAdmin() {
             </div>
           </div>
           <Card padding="none">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl overscroll-x-contain">
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
                     {['Сотрудник', 'Email / логин', 'Роль', 'Создан', 'Действия'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider">{h}</th>
+                      <th key={h} scope="col" className="sticky top-0 z-[1] border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {supportList.map((u: any) => (
-                    <tr key={u.id} className="border-b border-bdr-subtle/50">
+                    <tr key={u.id} className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <div className="w-8 h-8 rounded-full bg-dv-gold/10 flex items-center justify-center text-dv-gold"><Headphones size={14} /></div>
@@ -616,8 +679,14 @@ export default function SuperAdmin() {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="p-4 sm:p-6 space-y-6 max-w-full overflow-x-hidden">
+    <motion.div
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_PAGE_ENTER_TRANSITION}
+      className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6"
+    >
       <PageHeader
+        eyebrow={isPlatformOwner ? 'ВЛАДЕЛЕЦ ПЛАТФОРМЫ' : 'СИСТЕМНОЕ УПРАВЛЕНИЕ'}
         title={isPlatformOwner ? 'Управление DentVision' : 'Управление платформой'}
         subtitle={isPlatformOwner ? 'PLATFORM_OWNER · Владелец платформы' : 'SUPERADMIN · Операционное администрирование'}
         icon={<Shield size={20} />}
@@ -650,14 +719,16 @@ export default function SuperAdmin() {
         const groupTabs = TABS.filter((t) => activeGroup.tabs.includes(t.id));
         return (
           <div className="space-y-2">
-            <div className="flex gap-1 bg-surface-2 rounded-lg p-1 overflow-x-auto">
+            <div role="group" aria-label="Группы разделов платформы" className="flex gap-1 overflow-x-auto rounded-2xl border border-bdr-subtle bg-surface-2/65 p-1.5 shadow-elev-1">
               {visibleGroups.map((g) => {
                 const active = g.id === activeGroup.id;
                 return (
                   <button
                     key={g.id}
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => { handleTabChange(g.tabs.includes(tab) ? tab : g.tabs[0]); setSearch(''); }}
-                    className={`px-3.5 py-1.5 min-h-11 rounded-md text-sm font-semibold whitespace-nowrap transition-colors ${active ? 'bg-surface-1 text-txt-primary shadow-sm' : 'text-txt-muted hover:text-txt-secondary'}`}
+                    className={`min-h-11 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 ${active ? 'bg-surface-raised text-txt-primary shadow-elev-1' : 'text-txt-muted hover:bg-surface-raised/60 hover:text-txt-secondary'}`}
                   >
                     {g.label}
                   </button>
@@ -665,12 +736,14 @@ export default function SuperAdmin() {
               })}
             </div>
             {groupTabs.length > 1 && (
-              <div className="flex gap-1 overflow-x-auto px-0.5">
+              <div role="group" aria-label={`Разделы группы: ${activeGroup.label}`} className="flex min-w-0 gap-1 overflow-x-auto rounded-2xl border border-bdr-subtle bg-surface-raised/55 p-1.5 px-2">
                 {groupTabs.map((t) => (
                   <button
                     key={t.id}
+                    type="button"
+                    aria-pressed={tab === t.id}
                     onClick={() => { handleTabChange(t.id); setSearch(''); }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 min-h-11 rounded-md text-sm whitespace-nowrap transition-colors ${tab === t.id ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:text-txt-secondary'}`}
+                    className={`flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 ${tab === t.id ? 'bg-dv-gold/10 font-semibold text-dv-gold' : 'text-txt-muted hover:bg-surface-2/70 hover:text-txt-secondary'}`}
                   >
                     {t.icon}{t.label}
                   </button>

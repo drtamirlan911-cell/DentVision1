@@ -12,6 +12,16 @@ describe('diagnostics referral branch enforcement', () => {
     expect(source).toContain('referralBranchAllowed');
   });
 
+  it('hides out-of-branch assignment targets before checking staff write grants', () => {
+    const start = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'");
+    const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'", start);
+    const route = source.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(route.indexOf('resolveDiagnosticCenterReferralIds')).toBeGreaterThanOrEqual(0);
+    expect(route.indexOf('resolveDiagnosticCenterReferralIds')).toBeLessThan(route.indexOf('hasCenterBookingStaffWriteAccess'));
+    expect(route).toContain("return res.status(404).json({ ok: false, error: 'Исследование не найдено в активном филиале центра' })");
+  });
+
   it('does not allow unauthenticated laboratory creation', () => {
     expect(source).toContain("diagnosticsRouter.post('/laboratories', requireSuperadmin");
   });

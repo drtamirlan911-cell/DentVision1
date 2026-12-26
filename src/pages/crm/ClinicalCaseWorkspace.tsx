@@ -81,13 +81,14 @@ export default function ClinicalCaseWorkspace() {
   return (
     <div className="dv-page max-w-6xl mx-auto space-y-6 py-4 md:py-6">
       <PageHeader
+        eyebrow="КЛИНИКА · КЛИНИЧЕСКИЙ ПРОЦЕСС"
         title="Клинический кейс"
         subtitle="Единая рабочая точка для пациента, диагностики, лечения, лаборатории и финансов"
         icon={<ClipboardList size={20} />}
         actions={<Button size="sm" onClick={() => go('/ai')} icon={<BrainCircuit size={14} />}>Спросить AI</Button>}
       />
 
-      <Card className="overflow-hidden border-dv-gold/20 bg-surface-1">
+      <Card className="overflow-hidden border-dv-gold/25 bg-gradient-to-br from-dv-gold/[0.06] via-surface-1 to-surface-1 shadow-sm">
         <CardContent className="p-5 md:p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="min-w-0">
@@ -122,7 +123,7 @@ export default function ClinicalCaseWorkspace() {
       )}
 
       {hasCase && caseData?.counts && (
-        <Card className="border-bdr-subtle bg-surface-1">
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle>Связанный клинический граф</CardTitle>
           </CardHeader>
@@ -138,7 +139,7 @@ export default function ClinicalCaseWorkspace() {
       )}
 
       {context.patientId && (
-        <Card>
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle>Текущий статус кейса</CardTitle>
           </CardHeader>
@@ -158,7 +159,7 @@ export default function ClinicalCaseWorkspace() {
               key={item.id}
               type="button"
               onClick={() => go(item.route)}
-              className="group text-left rounded-2xl border border-bdr-subtle bg-surface-1 p-4 hover:border-dv-gold/30 hover:bg-surface-2 transition-all"
+              className="group text-left rounded-2xl border border-bdr-subtle bg-surface-1 p-4 shadow-sm transition-all hover:border-dv-gold/30 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1 active:scale-[0.99]"
             >
               <div className="flex items-center justify-between gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-2 border border-bdr-subtle text-dv-gold group-hover:border-dv-gold/30">
@@ -173,7 +174,7 @@ export default function ClinicalCaseWorkspace() {
         })}
       </div>
 
-      <Card>
+      <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
         <CardHeader>
           <CardTitle>Контекст, который переносится дальше</CardTitle>
         </CardHeader>
@@ -189,9 +190,9 @@ export default function ClinicalCaseWorkspace() {
 
 function CaseMetric({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: React.ReactNode; hint?: string }) {
   return (
-    <Card padding="md" className="border-bdr-subtle bg-surface-1">
+    <Card padding="md" className="border-bdr-subtle bg-surface-1 shadow-sm">
       <div className="flex items-center gap-2 text-txt-muted">{icon}<span className="text-[11px] uppercase tracking-wider">{label}</span></div>
-      <div className="mt-2 text-lg font-semibold text-txt-primary">{value}</div>
+      <div className="mt-2 text-lg font-semibold tabular-nums text-txt-primary">{value}</div>
       {hint && <div className="mt-0.5 text-[11px] text-txt-muted">{hint}</div>}
     </Card>
   );
@@ -201,7 +202,7 @@ function GraphCount({ icon, label, value }: { icon: React.ReactNode; label: stri
   return (
     <div className="rounded-xl border border-bdr-subtle bg-surface-2/60 px-3 py-3">
       <div className="flex items-center gap-1.5 text-[11px] text-txt-muted">{icon}{label}</div>
-      <div className="mt-1 text-base font-semibold text-txt-primary">{value}</div>
+      <div className="mt-1 text-base font-semibold tabular-nums text-txt-primary">{value}</div>
     </div>
   );
 }
@@ -210,7 +211,7 @@ function StatusItem({ icon, label, value }: { icon: React.ReactNode; label: stri
   return (
     <div className="rounded-xl border border-bdr-subtle bg-surface-2/60 px-3 py-3">
       <div className="flex items-center gap-2 text-[11px] text-txt-muted">{icon}{label}</div>
-      <div className="mt-1.5 text-sm text-txt-secondary">{value}</div>
+      <div className="mt-1.5 text-sm leading-relaxed text-txt-secondary">{value}</div>
     </div>
   );
 }
@@ -219,7 +220,7 @@ function ContextValue({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-bdr-subtle bg-surface-2/60 px-3 py-2.5">
       <div className="text-[11px] text-txt-muted">{label}</div>
-      <div className="mt-1 text-xs text-txt-secondary truncate">{value}</div>
+      <div className="mt-1 truncate font-mono text-xs text-txt-secondary">{value}</div>
     </div>
   );
 }

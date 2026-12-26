@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { sumPlatformFeeMinor, referralOwner, referralPartnerVertical } from './settlement.service.js'
+import { sumPlatformFeeMinor, referralOwner, referralPartnerVertical, referralGrossMinor } from './settlement.service.js'
 import { PARTNER_VERTICALS } from '../finance/partner-economics.service.js'
+
+describe('referralGrossMinor', () => {
+  it('converts persisted decimal strings exactly, without floating-point rounding', () => {
+    expect(referralGrossMinor('0.29')).toBe(29n);
+    expect(referralGrossMinor('1.01')).toBe(101n);
+    expect(referralGrossMinor('1250.50')).toBe(125050n);
+    expect(referralGrossMinor(null)).toBe(0n);
+  });
+
+  it('rejects persisted money values with sub-tiyn precision', () => {
+    expect(() => referralGrossMinor('1250.001')).toThrow();
+  });
+});
 
 describe('sumPlatformFeeMinor', () => {
   it('sums platformFee (tenge) into minor units (тиын)', () => {

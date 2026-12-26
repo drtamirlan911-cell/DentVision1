@@ -21,9 +21,6 @@ export function paginatedResponse<T>(data: T[], total: number, page: number, lim
   };
 }
 
-export function sanitizeString(s: string | undefined | null): string {
-  return (s || '').trim();
-}
 
 /**
  * Strips HTML tags from a plain-text field (names, titles, short labels —

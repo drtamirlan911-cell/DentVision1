@@ -3,44 +3,86 @@ import { buildSupplierOrderCandidatesQuery } from './supplierOrderLookup.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor } from '../finance/payout.service.js';
 import { projectSupplierFulfillmentDelivery } from './supplierOrderDeliveryProjection.js';
+import type { ScopedPermissionOverrides } from '../../lib/resolvePermissions.js';
+import { canSupplierWorkspacePermission } from './supplierAccessPolicy.js';
 
 /**
  * Supplier finance is an owner/manager capability. Operational supplier staff
  * may read their orders, stock, returns and product analytics, but never
  * balances, seller earnings, turnover or payout records.
  */
-export function canViewSupplierFinance(role?: string | null): boolean {
-  const normalized = String(role || '').trim().toLowerCase();
-  return normalized === 'owner' || normalized === 'manager';
+export function canViewSupplierFinance(
+  role?: string | null,
+  overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
+): boolean {
+  return canSupplierWorkspacePermission(role, 'billing.read', overrides);
 }
 
 /** Project the shared dashboard to the finance visibility of the active member. */
-export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown }>(
+export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown; orders?: unknown; returns?: unknown; demandTop?: unknown; insights?: SupplierInsight[] }>(
   dashboard: T,
   role?: string | null,
+  overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
 ) {
-  if (canViewSupplierFinance(role)) return dashboard;
+  const safeDashboard = { ...dashboard } as T & {
+    payouts?: unknown;
+    orders?: unknown;
+    returns?: unknown;
+    insights?: SupplierInsight[];
+    kpis: Record<string, unknown>;
+  };
 
-  const safeDashboard = { ...dashboard } as T & { payouts?: unknown; kpis: Record<string, unknown> };
-  const safeKpis = { ...(dashboard.kpis as Record<string, unknown>) };
-  for (const key of ['balanceMinor', 'accountingBalanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
-    delete safeKpis[key];
+  if (!canViewSupplierFinance(role, overrides)) {
+    const safeKpis = { ...(dashboard.kpis as Record<string, unknown>) };
+    for (const key of ['balanceMinor', 'accountingBalanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
+      delete safeKpis[key];
+    }
+    delete safeDashboard.payouts;
+    safeDashboard.kpis = safeKpis;
   }
-  delete safeDashboard.payouts;
-  return { ...safeDashboard, kpis: safeKpis };
+
+  // Order rows include buyer name, clinic and delivery-address information.
+  // Aggregated order counters remain available, but identifiable order and
+  // return records require the dedicated orders.read capability.
+  if (!canSupplierWorkspacePermission(role, 'orders.read', overrides)) {
+    delete safeDashboard.orders;
+    delete safeDashboard.returns;
+    // This duplicated top-level aggregate is also derived from order activity;
+    // filtering only `insights` would leave a second disclosure path.
+    delete safeDashboard.demandTop;
+  }
+
+  if (Array.isArray(safeDashboard.insights)) {
+    safeDashboard.insights = projectSupplierInsightsForRole(safeDashboard.insights, role, overrides);
+  }
+
+  return safeDashboard;
 }
 
 /** Project standalone analytics with the same deny-by-default finance boundary. */
 export function projectSupplierAnalyticsForRole<T extends Record<string, unknown>>(
   analytics: T,
   role?: string | null,
+  overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
 ) {
-  if (canViewSupplierFinance(role)) return analytics;
+  const safeAnalytics = { ...analytics } as T & { insights?: SupplierInsight[] };
 
-  const safeAnalytics = { ...analytics };
-  for (const key of ['balanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
-    delete safeAnalytics[key];
+  if (!canViewSupplierFinance(role, overrides)) {
+    for (const key of ['balanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
+      delete safeAnalytics[key];
+    }
   }
+
+  // The standalone analytics endpoint carries the same order-derived signals
+  // as the dashboard. Apply the identical orders.read boundary here as well.
+  if (Array.isArray(safeAnalytics.insights)) {
+    safeAnalytics.insights = projectSupplierInsightsForRole(
+      safeAnalytics.insights as SupplierInsight[],
+      role,
+      overrides,
+    );
+  }
+
   return safeAnalytics;
 }
 
@@ -53,6 +95,20 @@ export interface SupplierInsight {
   productId?: string;
   productName?: string;
   metric?: number;
+}
+
+/**
+ * Demand and open-return signals are derived from commercial order activity.
+ * Keep those aggregates behind orders.read; catalogue-only staff can still see
+ * stock, public-market price, rating and promotion recommendations.
+ */
+export function projectSupplierInsightsForRole(
+  insights: readonly SupplierInsight[],
+  role?: string | null,
+  overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
+): SupplierInsight[] {
+  if (canSupplierWorkspacePermission(role, 'orders.read', overrides)) return [...insights];
+  return insights.filter((insight) => insight.type !== 'demand' && insight.type !== 'return');
 }
 
 function parseOrderItems(raw: unknown): Array<{ productId?: string; product_id?: string; supplierId?: string; supplier_id?: string; name?: string; qty?: number; price?: number; quantity?: number }> {
@@ -200,40 +256,59 @@ export async function buildSupplierInsights(supplierId: string): Promise<Supplie
     }
   }
 
-  // Demand: compare recent 14d order mentions vs previous 14d for same product
+  // Demand compares only this supplier's order lines. The SQL candidate query
+  // applies the persisted line seller snapshot first (with the existing legacy
+  // fallback) and returns IDs only; the ORM then selects no buyer/clinic fields.
   const now = Date.now();
+  const nowDate = new Date(now);
   const day = 24 * 60 * 60 * 1000;
   const recentFrom = new Date(now - 14 * day);
   const prevFrom = new Date(now - 28 * day);
-  const prevTo = recentFrom;
+  const myIds = new Set(products.map((p) => p.id));
+  const productIds = [...myIds];
+  const demandCandidates = productIds.length
+    ? await prisma.$queryRaw<Array<{ id: string }>>(
+        buildSupplierOrderCandidatesQuery(supplierId, productIds, {
+          createdAtFrom: prevFrom,
+          createdAtBefore: nowDate,
+          limit: null,
+        }),
+      )
+    : [];
+  const demandOrderIds = demandCandidates.map((candidate) => candidate.id);
+  const demandOrders = demandOrderIds.length
+    ? await prisma.order.findMany({
+        where: { id: { in: demandOrderIds }, createdAt: { gte: prevFrom, lt: nowDate } },
+        select: { items: true, createdAt: true, supplierId: true },
+      })
+    : [];
 
-  const recentOrders = await prisma.order.findMany({
-    where: { createdAt: { gte: recentFrom } },
-    select: { items: true },
-  });
-  const prevOrders = await prisma.order.findMany({
-    where: { createdAt: { gte: prevFrom, lt: prevTo } },
-    select: { items: true },
-  });
-
-  const countByProduct = (rows: Array<{ items: unknown }>) => {
+  const countByProduct = (rows: Array<{ items: unknown; supplierId: string | null }>) => {
     const map = new Map<string, number>();
     for (const row of rows) {
       for (const it of parseOrderItems(row.items)) {
         const pid = itemProductId(it);
-        if (!pid) continue;
+        if (!pid || !myIds.has(pid)) continue;
+        const lineSupplierId = String(it.supplier_id ?? it.supplierId ?? '').trim();
+        // Explicit line ownership wins; legacy lines inherit the order owner,
+        // and only ownerless historical rows fall back to the live product list.
+        if (lineSupplierId) {
+          if (lineSupplierId !== supplierId) continue;
+        } else if (row.supplierId) {
+          if (row.supplierId !== supplierId) continue;
+        }
         map.set(pid, (map.get(pid) || 0) + Number(it.qty || it.quantity || 1));
       }
     }
     return map;
   };
 
+  const recentOrders = demandOrders.filter((order) => new Date(order.createdAt).getTime() >= recentFrom.getTime());
+  const prevOrders = demandOrders.filter((order) => new Date(order.createdAt).getTime() < recentFrom.getTime());
   const recentMap = countByProduct(recentOrders);
   const prevMap = countByProduct(prevOrders);
-  const myIds = new Set(products.map((p) => p.id));
 
   for (const p of products) {
-    if (!myIds.has(p.id)) continue;
     const recent = recentMap.get(p.id) || 0;
     const prev = prevMap.get(p.id) || 0;
     if (recent >= 3 && prev > 0) {
@@ -337,7 +412,7 @@ export async function buildSupplierInsights(supplierId: string): Promise<Supplie
     }
   }
 
-  // Open returns/disputes referencing supplier orders
+  // Open returns/disputes are also scoped through the supplier-order candidate query.
   const myOrderIds = (await getSupplierOrders(supplierId)).map((o: any) => o.id);
   if (myOrderIds.length) {
     const openDisputes = await prisma.dispute.count({

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, CalendarClock, DollarSign, FileText, FlaskConical, TrendingUp, Users, Wallet } from 'lucide-react'
+import { Building2, CalendarClock, FileText, FlaskConical, Handshake, MapPin, TrendingUp, Users, Wallet } from 'lucide-react'
 
+import { DV_INSTANT_TRANSITION, DV_PAGE_ENTER_TRANSITION } from '@/lib/motion'
 import { Card } from '@/components/ui/ds/Card'
 import { HeroStat, PageHeader } from '@/components/ui/ds/StatCard'
 import { QueryError } from '@/components/ui/ds/QueryError'
+import { Skeleton } from '@/components/ui/ds/Skeleton'
 import { Badge } from '@/components/ui/ds/Badge'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { countAwaitingAction, countByPhase, type PhaseId } from '@/lib/referralStatus'
@@ -29,8 +31,12 @@ import { ServicesTab } from './ServicesTab'
 import { PaymentsTab } from './PaymentsTab'
 import { CashierTab } from './CashierTab'
 import DiagnosticSettlements from '@/pages/diagnostics/DiagnosticSettlements'
+import { DiagnosticCenterPayouts } from './DiagnosticCenterPayouts'
+import { PartnerFinanceControls } from './PartnerFinanceControls'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling'
 import { TeamTab } from './TeamTab'
+import { PartnerLocationsTab } from './PartnerLocationsTab'
+import { PartnerNetworkPanel } from '@/components/partner-network/PartnerNetworkPanel'
 import { WorklistTab } from './WorklistTab'
 import { ModalitiesTab } from './ModalitiesTab'
 import { canManageDiagnosticEquipmentCatalog } from './branchManagementAccess'
@@ -45,6 +51,7 @@ import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
  * sidebar items still work; only the implementation is shared.
  */
 export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
+  const reduceMotion = useReducedMotion()
   const { user, activeWorkspace, workspaceContexts } = useAuth()
   const iam = useIam()
   const ecosystem = useEcosystemUrlContext()
@@ -101,7 +108,20 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canReadFinance = isSuperadmin || iam.hasPermission('billing.read')
   const canManageBilling = isSuperadmin || iam.hasPermission('billing.manage')
   const canReadPartnerBilling = isSuperadmin || canReadFinance || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
+  const organizationFinanceAccessQuery = useQuery({
+    queryKey: ['diagnostics', 'organization-finance-access', kind, orgId],
+    queryFn: () => api.getDiagnosticsPartnerFinanceAccess(kind, orgId),
+    enabled: Boolean(orgId) && canReadPartnerBilling,
+  })
+  const canReadOrganizationFinance = isSuperadmin || organizationFinanceAccessQuery.data?.canReadOrganizationFinance === true
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
+  const partnerCashRegisterCacheScope = [
+    user?.id || 'anonymous',
+    activeWorkspace?.id || 'platform',
+    activeWorkspace?.organizationId || '',
+    String((activeWorkspace as any)?.branchId || ''),
+    roleKey,
+  ].join(':')
   const canManageCatalog = kind === 'CENTER'
     ? canManageDiagnosticEquipmentCatalog(activeWorkspace?.roleKey, iam.hasPermission('diagnostics.manage'), isSuperadmin)
     : isSuperadmin || iam.hasPermission('lab.manage')
@@ -132,6 +152,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       }))
     : []
   const selectedCatalogWorkspace = pickable.find((org: any) => org.id === orgId)
+  const workspaceDisplayName = isOwnOrg ? activeWorkspace?.name : selectedCatalogWorkspace?.name
   const teamOrganizationId = activeWorkspace && isOwnOrg
     ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
     : String(selectedCatalogWorkspace?.organizationId || orgId)
@@ -223,14 +244,18 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ...(canReadPartnerBilling ? [
       { id: 'finance', label: 'Финансы', icon: <TrendingUp size={14} /> },
     ] : []),
-    ...(canReadFinance && canReadOperations ? [
-      { id: 'payments', label: 'Оплаты', icon: <DollarSign size={14} /> },
+    ...(canReadFinance ? [
+      { id: 'payments', label: 'Кассовый журнал', icon: <Wallet size={14} /> },
     ] : []),
     ...(canManageCatalog ? [
       { id: 'services', label: config.servicesLabel, icon: <FlaskConical size={14} /> },
     ] : []),
     ...(canReadTeam ? [
       { id: 'team', label: 'Сотрудники', icon: <Users size={14} /> },
+    ] : []),
+    ...(canReadTeam && isOwnOrg ? [
+      { id: 'locations', label: 'Филиалы и география', icon: <MapPin size={14} /> },
+      { id: 'partners', label: 'Партнёрская сеть', icon: <Handshake size={14} /> },
     ] : []),
   ]
 
@@ -280,16 +305,47 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="max-w-full space-y-6 overflow-x-hidden p-4 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-6 sm:pb-6"
+      transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_PAGE_ENTER_TRANSITION}
+      className="mx-auto w-full max-w-[1680px] space-y-5 overflow-x-hidden p-3 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-5 sm:pb-6 xl:p-6"
     >
       <PageHeader
+        eyebrow={kind === 'CENTER' ? 'ПАРТНЁРСКИЙ КАБИНЕТ · ДИАГНОСТИКА' : 'ПАРТНЁРСКИЙ КАБИНЕТ · ЛАБОРАТОРИЯ'}
         title={config.title}
         subtitle={config.subtitle}
         icon={<FlaskConical size={22} />}
-        actions={<Badge variant="outline">{kind === 'CENTER' ? 'Центр' : 'Лаборатория'}</Badge>}
+        actions={
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge variant="outline">{kind === 'CENTER' ? 'Центр' : 'Лаборатория'}</Badge>
+            {workspaceDisplayName && (
+              <Badge variant="default" className="max-w-[240px] whitespace-normal break-words leading-4">
+                {workspaceDisplayName}
+              </Badge>
+            )}
+          </div>
+        }
       />
+
+      {!isOwnOrg && !isSuperadmin && contextsLoading && (
+        <Card
+          role="status"
+          aria-label="Загрузка доступных диагностических организаций"
+          aria-busy="true"
+          padding="md"
+          className="space-y-3"
+        >
+          <div className="flex items-center gap-3">
+            <Skeleton variant="circular" width={36} height={36} />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton variant="text" width="44%" />
+              <Skeleton variant="text" width="72%" />
+            </div>
+          </div>
+          <Skeleton variant="rectangular" className="h-11 w-full rounded-lg" />
+          <Skeleton variant="text" width="58%" />
+        </Card>
+      )}
 
       {orgId && hasDiagnosticAccess && (canReadOperations || canReadPartnerBilling || canManageBilling) && (
         <WorkspaceRoleStart
@@ -356,8 +412,8 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       {orgId && hasDiagnosticAccess && (
         <>
           {canReadOperations && (
-            <Card padding="lg">
-              <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <Card padding="lg" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
                 <HeroStat
                   value={awaiting}
                   label="Ждут вашего действия"
@@ -380,7 +436,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           {(primaryTabs.length > 0 || secondaryTabs.length > 0) && (
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               {primaryTabs.length > 0 && (
-                <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
+                <div className="-mx-4 min-w-0 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 sm:mx-0">
                   <Tabs
                     tabs={primaryTabs}
                     active={primaryTabs.some((tab) => tab.id === activeTab) ? activeTab : ''}
@@ -396,7 +452,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                     aria-label="Дополнительные разделы"
                     value={activeSecondaryTab?.id || ''}
                     onChange={(event) => setActiveTab(event.target.value)}
-                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary focus:outline-none focus:ring-1 focus:ring-dv-gold"
+                    className="min-h-11 min-w-0 flex-1 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm transition-colors focus-visible:border-dv-gold/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40"
                   >
                     <option value="" disabled>Другие разделы</option>
                     {secondaryTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
@@ -416,11 +472,26 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
               )}
               {activeTab === 'finance' && <div className="space-y-4">
-                <DiagnosticSettlements />
-                {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
+                {kind === 'CENTER' && (
+                  <PartnerFinanceControls
+                    cacheKey={`diagnostic-center:${orgId}`}
+                    title="Финансовая модель диагностического центра"
+                    canManage={canManageBilling}
+                    branchId={canReadOrganizationFinance ? undefined : String((activeWorkspace as any)?.branchId || '') || undefined}
+                    loadLedger={(branchId, period) => api.getDiagnosticsCenterFinanceLedger(orgId, { ...period, branchId: branchId || undefined })}
+                    loadPeriodCloses={(branchId) => api.getDiagnosticsCenterFinancePeriodCloses(orgId, branchId || undefined)}
+                    recordRefund={(payload) => api.recordDiagnosticsCenterFinanceRefund(orgId, payload)}
+                    closePeriod={(payload) => api.closeDiagnosticsCenterFinancePeriod(orgId, payload)}
+                  />
+                )}
+                {kind === 'CENTER' && canReadOrganizationFinance && <DiagnosticCenterPayouts centerId={orgId} />}
+                {canReadOrganizationFinance ? <DiagnosticSettlements /> : <p className="text-xs text-txt-muted">Общие расчёты и выплаты доступны в организационном финансовом контексте. Филиальные сотрудники работают с кассовым журналом своего филиала.</p>}
+                {partnerBillingOrganizationId && canReadOrganizationFinance && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
               </div>}
               {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
-              {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
+              {activeTab === 'locations' && isOwnOrg && <PartnerLocationsTab organizationId={teamOrganizationId} />}
+              {activeTab === 'partners' && isOwnOrg && <PartnerNetworkPanel organizationId={teamOrganizationId} mode="PARTNER" />}
+              {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} cacheScope={partnerCashRegisterCacheScope} />}
               {activeTab === 'team' && (
                 <TeamTab
                   config={config}

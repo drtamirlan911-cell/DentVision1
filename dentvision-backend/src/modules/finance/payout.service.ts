@@ -39,6 +39,8 @@ import type { Prisma, WalletOwnerType } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { getOrCreateWallet } from './finance.service.js';
 import { uid } from '../../lib/helpers.js';
+import { canSupplierWorkspacePermission } from '../supplier-workspace/supplierAccessPolicy.js';
+import { permissionKeysBlockedBy, permissionsSatisfy } from '../../lib/permissions.js';
 
 export const PAYOUT_STATUSES = ['requested', 'approved', 'paid', 'rejected'] as const;
 export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
@@ -92,8 +94,75 @@ async function resolvePayoutRequesterUserIds(
     return lecturer ? [lecturer.userId] : [];
   }
   if (ownerType === 'SUPPLIER') {
-    const members = await db.supplierMember.findMany({ where: { supplierId: ownerId }, select: { userId: true } });
-    return members.map((m) => m.userId);
+    const members = await db.supplierMember.findMany({
+      where: { supplierId: ownerId },
+      select: { id: true, userId: true, role: true },
+    });
+    if (members.length === 0) return [];
+
+    const organization = await db.organization.findFirst({
+      where: {
+        type: 'SUPPLIER_COMPANY',
+        originalType: 'Supplier',
+        originalId: ownerId,
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+
+    const people = organization
+      ? await db.person.findMany({
+          where: {
+            organizationId: organization.id,
+            originalType: 'SupplierMember',
+            originalId: { in: members.map((member) => member.id) },
+          },
+          select: { id: true, originalId: true, userId: true },
+        })
+      : [];
+
+    const memberById = new Map(members.map((member) => [member.id, member]));
+    const activePeople = people.filter((person) => {
+      const member = memberById.get(person.originalId);
+      return Boolean(member && member.userId === person.userId);
+    });
+    const personIds = activePeople.map((person) => person.id);
+    const overrides = organization && personIds.length > 0
+      ? await db.personPermissionOverride.findMany({
+          where: {
+            personId: { in: personIds },
+            scopeType: 'organization',
+            scopeId: organization.id,
+            scopeKey: `organization:${organization.id}`,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+          include: { permission: { select: { key: true } } },
+        })
+      : [];
+
+    const overridesByPerson = new Map<string, { allowed: string[]; denied: string[] }>();
+    for (const person of activePeople) {
+      overridesByPerson.set(person.id, { allowed: [], denied: [] });
+    }
+    for (const override of overrides) {
+      const key = String(override.permission?.key || '').trim();
+      if (!key) continue;
+      const policy = overridesByPerson.get(override.personId);
+      if (!policy) continue;
+      if (String(override.effect).toUpperCase() === 'ALLOW') policy.allowed.push(key);
+      if (String(override.effect).toUpperCase() === 'DENY') policy.denied.push(key);
+    }
+
+    // Payout notifications include amounts and status. Treat them as finance
+    // data: only active supplier members with effective billing.read receive
+    // them; the same organization-scoped DENY policy used by /wallet applies.
+    return members
+      .filter((member) => {
+        const person = activePeople.find((candidate) => candidate.originalId === member.id);
+        const policy = person ? overridesByPerson.get(person.id) : undefined;
+        return canSupplierWorkspacePermission(member.role, 'billing.read', policy || { allowed: [], denied: [] });
+      })
+      .map((member) => member.userId);
   }
   if (ownerType === 'PARTNER') {
     const [legacyLabMembers, legacyDiagnosticMembers] = await Promise.all([
@@ -139,7 +208,54 @@ async function resolvePayoutRequesterUserIds(
       .filter((member) => canonicalRoles.has(String(member.role.key || '').trim().toLowerCase()))
       .map((member) => member.person.userId)
       .filter((userId): userId is string => Boolean(userId));
-    return [...new Set([...legacyLabMembers, ...legacyDiagnosticMembers].map((member) => member.userId).concat(canonicalUserIds))];
+    const candidateUserIds = [...new Set(
+      [...legacyLabMembers, ...legacyDiagnosticMembers].map((member) => member.userId).concat(canonicalUserIds),
+    )];
+    if (!organization || candidateUserIds.length === 0) return candidateUserIds;
+
+    // Payout notifications carry money amounts. Apply a current, organization-
+    // scoped DENY to legacy and canonical recipients alike so the notification
+    // channel cannot bypass the billing permission enforced by /wallet.
+    const people = await db.person.findMany({
+      where: { organizationId: organization.id, userId: { in: candidateUserIds } },
+      select: { id: true, userId: true },
+    });
+    if (people.length === 0) return candidateUserIds;
+    const overrides = await db.personPermissionOverride.findMany({
+      where: {
+        personId: { in: people.map((person) => person.id) },
+        scopeType: 'organization',
+        scopeId: organization.id,
+        scopeKey: `organization:${organization.id}`,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      include: { permission: { select: { key: true } } },
+    });
+    const overridesByPerson = new Map<string, { allowed: string[]; denied: string[] }>();
+    for (const person of people) overridesByPerson.set(person.id, { allowed: [], denied: [] });
+    for (const override of overrides) {
+      const key = String(override.permission?.key || '').trim();
+      if (!key) continue;
+      const policy = overridesByPerson.get(override.personId);
+      if (!policy) continue;
+      if (String(override.effect).toUpperCase() === 'ALLOW') policy.allowed.push(key);
+      if (String(override.effect).toUpperCase() === 'DENY') policy.denied.push(key);
+    }
+
+    const personByUserId = new Map(people.map((person) => [person.userId, person]));
+    return candidateUserIds.filter((userId) => {
+      const person = personByUserId.get(userId);
+      // A true legacy member without a canonical Person has no scoped override
+      // graph yet; preserve the existing role allow-list during migration.
+      if (!person) return true;
+      const policy = overridesByPerson.get(person.id);
+      const effective = new Set(['billing.read']);
+      for (const key of policy?.allowed || []) effective.add(key);
+      for (const key of policy?.denied || []) {
+        for (const blocked of permissionKeysBlockedBy(key)) effective.delete(blocked);
+      }
+      return permissionsSatisfy(effective, 'billing.read');
+    });
   }
   return [];
 }
@@ -165,7 +281,7 @@ async function notifyPayoutRequester(
 
 export class PayoutError extends Error {
   constructor(
-    public code: 'NOT_FOUND' | 'INSUFFICIENT_FUNDS' | 'BAD_TRANSITION' | 'INVALID_AMOUNT',
+    public code: 'NOT_FOUND' | 'INSUFFICIENT_FUNDS' | 'BAD_TRANSITION' | 'INVALID_AMOUNT' | 'INVALID_REFERENCE' | 'IDEMPOTENCY_CONFLICT',
     message: string,
   ) {
     super(message);
@@ -255,23 +371,49 @@ export interface RequestPayoutInput {
   ownerId: string;
   amountMinor: bigint;
   currency?: string;
+  /** Stable client key (Idempotency-Key header) for retry-safe request creation. */
+  idempotencyKey?: string;
 }
 
 /**
- * File a payout request against what is genuinely available.
- *
- * One function for both workspaces: the lecturer and supplier routes had the
- * same balance check copied into each, and each was wrong the same way.
+ * File a payout request against genuinely available funds. The owner-wallet
+ * lock serializes wallet initialization and monetary writers; wallet-funds
+ * then serializes balance/hold calculation with refunds and payout execution.
  */
 export async function requestPayout(input: RequestPayoutInput, db: Db = prisma) {
   if (input.amountMinor <= 0n) {
     throw new PayoutError('INVALID_AMOUNT', 'Сумма выплаты должна быть больше нуля');
   }
+  const currency = input.currency || 'KZT';
+  const idempotencyKey = input.idempotencyKey?.trim();
+  if (input.idempotencyKey !== undefined
+    && (!idempotencyKey || idempotencyKey.length < 12 || idempotencyKey.length > 120)) {
+    throw new PayoutError('INVALID_REFERENCE', 'Ключ идемпотентности должен содержать от 12 до 120 символов');
+  }
 
   const createRequest = async (tx: Prisma.TransactionClient) => {
-    const wallet = await getOrCreateWallet(input.ownerType, input.ownerId, input.currency || 'KZT', tx);
-    // Serialize requests for the same wallet so concurrent requests cannot
-    // both observe the same available balance.
+    if (idempotencyKey) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'payout-request:' + idempotencyKey}))`;
+      const existing = await tx.payout.findUnique({
+        where: { requestKey: idempotencyKey },
+        include: { wallet: { select: { ownerType: true, ownerId: true, currency: true } } },
+      });
+      if (existing) {
+        const sameRequest = existing.wallet.ownerType === input.ownerType
+          && existing.wallet.ownerId === input.ownerId
+          && existing.wallet.currency === currency
+          && existing.amount === input.amountMinor;
+        if (!sameRequest) {
+          throw new PayoutError('IDEMPOTENCY_CONFLICT', 'Ключ идемпотентности уже использован для другой выплаты');
+        }
+        return existing;
+      }
+    }
+
+    // Use the same owner lock as partner-economics and refund postings. It
+    // protects the read→create wallet path when the first payout arrives.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:${input.ownerType}:${input.ownerId}:${currency}`}))`;
+    const wallet = await getOrCreateWallet(input.ownerType, input.ownerId, currency, tx);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + wallet.id}))`;
     const available = await availableBalanceMinor(wallet.id, tx);
     if (available < input.amountMinor) {
@@ -281,12 +423,15 @@ export async function requestPayout(input: RequestPayoutInput, db: Db = prisma) 
       );
     }
     return tx.payout.create({
-      data: { walletId: wallet.id, amount: input.amountMinor, status: 'requested' },
+      data: {
+        walletId: wallet.id,
+        amount: input.amountMinor,
+        status: 'requested',
+        ...(idempotencyKey ? { requestKey: idempotencyKey } : {}),
+      },
     });
   };
 
-  // Routes may pass their transaction client to keep the payout row and its
-  // audit event atomic. Standalone callers retain the service-owned transaction.
   return db === prisma
     ? prisma.$transaction(createRequest)
     : createRequest(db as Prisma.TransactionClient);
@@ -327,7 +472,11 @@ export async function listPayouts(filters: PayoutFilters = {}) {
 export async function transitionPayout(
   payoutId: string,
   next: PayoutStatus,
-  opts: { actorUserId?: string | null } = {},
+  opts: {
+    actorUserId?: string | null;
+    /** Called in the same DB transaction as the status and ledger transition. */
+    onTransition?: (tx: Prisma.TransactionClient) => Promise<void>;
+  } = {},
 ) {
   return prisma.$transaction(async (tx) => {
     // Serialize every transition for this payout. Without a transaction-scoped
@@ -351,9 +500,14 @@ export async function transitionPayout(
     }
 
     if (next === 'paid') {
-      // Refunds and payouts share the same wallet-funds advisory lock. The
-      // conditional debit remains the final invariant even if another writer
-      // does not participate in that lock protocol.
+      // Every writer uses one global order: GATEWAY → owner → PLATFORM →
+      // wallet-funds. Refunds use this same sequence. Taking wallet-funds
+      // before wallet-owner locks would deadlock against a refund that already
+      // holds the GATEWAY lock and is waiting for wallet-funds.
+      const currency = payout.wallet.currency;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:GATEWAY:system:${currency}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:${payout.wallet.ownerType}:${payout.wallet.ownerId}:${currency}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:PLATFORM:system:${currency}`}))`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + payout.walletId}))`;
       const debited = await tx.wallet.updateMany({
         where: { id: payout.walletId, balance: { gte: payout.amount } },
@@ -392,6 +546,9 @@ export async function transitionPayout(
     }
 
     const updated = await tx.payout.update({ where: { id: payoutId }, data: { status: next } });
+    // Audit the status decision before commit so a failed audit rolls back the
+    // wallet debit, balanced ledger entries, status change and notification.
+    await opts.onTransition?.(tx);
     // Amount comes from the row fetched before the update, not from what
     // `.update()` returns — that call's `data` only carries `{ status }`.
     await notifyPayoutRequester(

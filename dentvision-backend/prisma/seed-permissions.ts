@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { PERMISSIONS, ROLE_PERMISSIONS } from '../src/lib/permissions.js';
 import { CLINIC_ROLE_DEFINITIONS } from '../src/lib/clinicRoleAccessRegistry.js';
 import { PARTNER_ROLE_DEFINITIONS } from '../src/lib/roleAccessRegistry.js';
+import { shouldSeedE2EFixtures } from '../src/lib/e2eSeedPolicy.js';
 
 const prisma = new PrismaClient();
 
@@ -658,7 +659,7 @@ export async function seedPermissions() {
 
   // E2E identities and organizations belong only to isolated test databases.
   // Production must never acquire test users or synthetic partner organizations.
-  if (process.env.NODE_ENV !== 'production' && process.env.SEED_E2E_FIXTURES === 'true') {
+  if (shouldSeedE2EFixtures(process.env.NODE_ENV, process.env.SEED_E2E_FIXTURES)) {
     await seedE2EClinicCanonicalContexts();
     await seedE2EClinicAccountantContext();
     await seedE2EPartnerFixtures();

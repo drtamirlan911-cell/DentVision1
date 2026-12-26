@@ -1,4 +1,11 @@
 import { PrismaClient } from '@prisma/client';
+import {
+  assessRlsPreflight,
+  type EffectiveTablePrivileges,
+  type RlsPolicyMetadata,
+  type RuntimePrincipalSnapshot,
+} from './rlsReadiness.js';
+export type { RuntimePrincipalSnapshot } from './rlsReadiness.js';
 
 type CatalogColumn = { name: string; dataType: string };
 type CatalogForeignKey = { name: string; columns: string[]; referencedTable: string; referencedColumns: string[] };
@@ -10,15 +17,12 @@ export type RlsInventoryRow = {
   policyCount: number;
   columns: CatalogColumn[];
   foreignKeys: CatalogForeignKey[];
-};
-
-export type RuntimePrincipalSnapshot = {
-  currentUser: string;
-  sessionUser: string;
-  isSuperuser: boolean;
-  bypassesRls: boolean;
-  canCreateRoles: boolean;
-  canCreateDatabases: boolean;
+  ownerRoleIsSuperuser?: boolean;
+  ownerRoleBypassesRls?: boolean;
+  isPartition?: boolean;
+  runtimeMemberOfOwnerRole?: boolean;
+  runtimePrivileges?: EffectiveTablePrivileges;
+  policies?: RlsPolicyMetadata[];
 };
 
 export type ScopeClassification =
@@ -97,14 +101,50 @@ const INVENTORY_SQL = `
 SELECT
   table_row.relname AS "tableName",
   pg_get_userbyid(table_row.relowner) AS "ownerRole",
+  owner_role.rolsuper AS "ownerRoleIsSuperuser",
+  owner_role.rolbypassrls AS "ownerRoleBypassesRls",
+  table_row.relispartition AS "isPartition",
+  pg_has_role(current_user, table_row.relowner, 'MEMBER') AS "runtimeMemberOfOwnerRole",
+  jsonb_build_object(
+    'select', has_table_privilege(current_user, table_row.oid, 'SELECT'),
+    'insert', has_table_privilege(current_user, table_row.oid, 'INSERT'),
+    'update', has_table_privilege(current_user, table_row.oid, 'UPDATE'),
+    'delete', has_table_privilege(current_user, table_row.oid, 'DELETE'),
+    'truncate', has_table_privilege(current_user, table_row.oid, 'TRUNCATE')
+  ) AS "runtimePrivileges",
   table_row.relrowsecurity AS "rowLevelSecurityEnabled",
   table_row.relforcerowsecurity AS "forceRowLevelSecurity",
   (
     SELECT count(*)::int
-    FROM pg_policies policy_row
-    WHERE policy_row.schemaname = 'public'
-      AND policy_row.tablename = table_row.relname
+    FROM pg_policy policy_row
+    WHERE policy_row.polrelid = table_row.oid
   ) AS "policyCount",
+  COALESCE((
+    SELECT jsonb_agg(
+      jsonb_build_object(
+        'name', policy_row.polname,
+        'command', CASE policy_row.polcmd
+          WHEN 'r' THEN 'SELECT'
+          WHEN 'a' THEN 'INSERT'
+          WHEN 'w' THEN 'UPDATE'
+          WHEN 'd' THEN 'DELETE'
+          WHEN '*' THEN 'ALL'
+          ELSE 'UNKNOWN'
+        END,
+        'permissive', policy_row.polpermissive,
+        'roles', ARRAY(
+          SELECT CASE WHEN role_entry.role_oid = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(role_entry.role_oid) END
+          FROM unnest(policy_row.polroles) AS role_entry(role_oid)
+          ORDER BY role_entry.role_oid
+        ),
+        'usingExpression', pg_get_expr(policy_row.polqual, policy_row.polrelid),
+        'checkExpression', pg_get_expr(policy_row.polwithcheck, policy_row.polrelid)
+      )
+      ORDER BY policy_row.polname
+    )
+    FROM pg_policy policy_row
+    WHERE policy_row.polrelid = table_row.oid
+  ), '[]'::jsonb) AS policies,
   COALESCE((
     SELECT jsonb_agg(
       jsonb_build_object('name', attribute.attname, 'dataType', format_type(attribute.atttypid, attribute.atttypmod))
@@ -137,6 +177,7 @@ SELECT
       AND constraint_row.contype = 'f'
   ), '[]'::jsonb) AS "foreignKeys"
 FROM pg_class table_row
+JOIN pg_roles owner_role ON owner_role.oid = table_row.relowner
 JOIN pg_namespace table_schema ON table_schema.oid = table_row.relnamespace
 WHERE table_schema.nspname = 'public'
   AND table_row.relkind IN ('r', 'p')
@@ -152,6 +193,12 @@ export async function readRlsInventory(client: PrismaClient): Promise<RlsInvento
     policyCount: number;
     columns: CatalogColumn[];
     foreignKeys: CatalogForeignKey[];
+    ownerRoleIsSuperuser: boolean;
+    ownerRoleBypassesRls: boolean;
+    isPartition: boolean;
+    runtimeMemberOfOwnerRole: boolean;
+    runtimePrivileges: EffectiveTablePrivileges;
+    policies: RlsPolicyMetadata[];
   }>>(INVENTORY_SQL);
 
   return rows.map((row) => ({
@@ -162,26 +209,47 @@ export async function readRlsInventory(client: PrismaClient): Promise<RlsInvento
     policyCount: Number(row.policyCount),
     columns: row.columns || [],
     foreignKeys: row.foreignKeys || [],
+    ownerRoleIsSuperuser: row.ownerRoleIsSuperuser,
+    ownerRoleBypassesRls: row.ownerRoleBypassesRls,
+    isPartition: row.isPartition,
+    runtimeMemberOfOwnerRole: row.runtimeMemberOfOwnerRole,
+    runtimePrivileges: row.runtimePrivileges,
+    policies: row.policies || [],
   }));
 }
 
 export async function readRuntimePrincipal(client: PrismaClient): Promise<RuntimePrincipalSnapshot> {
-  const [principal] = await client.$queryRaw<Array<{
-    currentUser: string;
-    sessionUser: string;
-    isSuperuser: boolean;
-    bypassesRls: boolean;
-    canCreateRoles: boolean;
-    canCreateDatabases: boolean;
-  }>>`SELECT
+  const [principal] = await client.$queryRaw<RuntimePrincipalSnapshot[]>`SELECT
     current_user AS "currentUser",
     session_user AS "sessionUser",
-    role_row.rolsuper AS "isSuperuser",
-    role_row.rolbypassrls AS "bypassesRls",
-    role_row.rolcreaterole AS "canCreateRoles",
-    role_row.rolcreatedb AS "canCreateDatabases"
-  FROM pg_roles role_row
-  WHERE role_row.rolname = current_user`;
+    current_role_row.rolsuper AS "isSuperuser",
+    current_role_row.rolbypassrls AS "bypassesRls",
+    current_role_row.rolcreaterole AS "canCreateRoles",
+    current_role_row.rolcreatedb AS "canCreateDatabases",
+    current_role_row.rolinherit AS "inheritsRoles",
+    EXISTS (
+      SELECT 1
+      FROM pg_roles elevated_role
+      WHERE elevated_role.rolname <> current_user
+        AND (elevated_role.rolsuper OR elevated_role.rolbypassrls OR elevated_role.rolcreaterole OR elevated_role.rolcreatedb)
+        AND pg_has_role(current_user, elevated_role.oid, 'MEMBER')
+    ) AS "canAssumeElevatedRole",
+    has_schema_privilege(current_user, 'public', 'CREATE') AS "canCreatePublicObjects",
+    session_role_row.rolsuper AS "sessionUserIsSuperuser",
+    session_role_row.rolbypassrls AS "sessionUserBypassesRls",
+    session_role_row.rolcreaterole AS "sessionUserCanCreateRoles",
+    session_role_row.rolcreatedb AS "sessionUserCanCreateDatabases",
+    has_schema_privilege(session_user, 'public', 'CREATE') AS "sessionUserCanCreatePublicObjects",
+    EXISTS (
+      SELECT 1
+      FROM pg_roles elevated_session_role
+      WHERE elevated_session_role.rolname <> session_user
+        AND (elevated_session_role.rolsuper OR elevated_session_role.rolbypassrls OR elevated_session_role.rolcreaterole OR elevated_session_role.rolcreatedb)
+        AND pg_has_role(session_user, elevated_session_role.oid, 'MEMBER')
+    ) AS "sessionUserCanAssumeElevatedRole"
+  FROM pg_roles current_role_row
+  JOIN pg_roles session_role_row ON session_role_row.rolname = session_user
+  WHERE current_role_row.rolname = current_user`;
 
   if (!principal) throw new Error('Unable to resolve current PostgreSQL principal from pg_roles.');
   return principal;
@@ -190,23 +258,45 @@ export async function readRuntimePrincipal(client: PrismaClient): Promise<Runtim
 export function buildRlsInventoryReport(rows: RlsInventoryRow[], runtimePrincipal: RuntimePrincipalSnapshot | null = null) {
   const classes = rows.map((row) => {
     const scope = classifyScope(row);
-    return {
-      tableName: row.tableName,
-      ownerRole: row.ownerRole,
+    const readiness = assessRlsPreflight({
+      tableOwner: row.ownerRole,
       rowLevelSecurityEnabled: row.rowLevelSecurityEnabled,
       forceRowLevelSecurity: row.forceRowLevelSecurity,
       policyCount: row.policyCount,
+      runtimeMemberOfTableOwner: row.runtimeMemberOfOwnerRole ?? false,
+      runtimePrivileges: row.runtimePrivileges ?? {
+        select: false, insert: false, update: false, delete: false, truncate: false,
+      },
+      runtimePrincipal,
+    });
+    return {
+      tableName: row.tableName,
+      ownerRole: row.ownerRole,
+      ownerRoleIsSuperuser: row.ownerRoleIsSuperuser ?? false,
+      ownerRoleBypassesRls: row.ownerRoleBypassesRls ?? false,
+      isPartition: row.isPartition ?? false,
+      rowLevelSecurityEnabled: row.rowLevelSecurityEnabled,
+      forceRowLevelSecurity: row.forceRowLevelSecurity,
+      policyCount: row.policyCount,
+      policies: row.policies ?? [],
+      runtimeMemberOfOwnerRole: row.runtimeMemberOfOwnerRole ?? false,
+      runtimePrivileges: row.runtimePrivileges ?? {
+        select: false, insert: false, update: false, delete: false, truncate: false,
+      },
       classification: scope.classification,
       candidateColumns: scope.candidateColumns,
       foreignKeys: row.foreignKeys,
       reviewRequired: scope.reviewRequired,
+      preflight: readiness,
     };
   });
 
+  const uniqueBlockers = [...new Set(classes.flatMap((row) => row.preflight.blockers))].sort();
+
   return {
     generatedAt: new Date().toISOString(),
-    source: 'PostgreSQL system catalogs only; no business-table rows queried.',
-    safety: 'Candidate classifications are inventory hints, not approved RLS predicates or migration instructions.',
+    source: 'PostgreSQL system catalogs and effective privilege checks only; no business-table rows queried.',
+    safety: 'Candidate classifications and policies are not approved RLS predicates; this is a structural preflight, not an approved ownership manifest. Policy semantics remain unreviewed and releaseApproved is always false.',
     summary: {
       tableCount: rows.length,
       rlsEnabledCount: rows.filter((row) => row.rowLevelSecurityEnabled).length,
@@ -219,6 +309,10 @@ export function buildRlsInventoryReport(rows: RlsInventoryRow[], runtimePrincipa
         || row.classification === 'POLYMORPHIC_SCOPE_CANDIDATE'
       ).length,
       tablesWithoutForeignKeys: rows.filter((row) => row.foreignKeys.length === 0 && row.tableName !== '_prisma_migrations').length,
+      tablesPassingStructuralPreflight: classes.filter((row) => row.preflight.structuralPreflightPassed).length,
+      tablesWithTruncatePrivilege: rows.filter((row) => row.runtimePrivileges?.truncate).length,
+      tablesRequiringPolicySemanticsReview: classes.filter((row) => row.preflight.policySemanticsReviewed === false).length,
+      globalPreflightBlockers: uniqueBlockers,
     },
     runtimePrincipal,
     tables: classes,

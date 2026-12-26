@@ -14,7 +14,8 @@ describe('supplier team member removal contract', () => {
     const route = routes.slice(start, end);
 
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(route).toContain('requireSupplierOwner');
+    expect(route).toContain('requireSupplierTeamManage');
+    expect(routes).toContain("const requireSupplierTeamManage = requireSupplierPermission('staff.manage'");
     expect(route).toContain("where: { id: memberId, supplierId }");
     expect(route).toContain("if (target.role === 'owner')");
     expect(route).toContain('role: target.role');
@@ -33,6 +34,11 @@ describe('supplier team member removal contract', () => {
     expect(transaction).toContain('role: target.role');
     expect(transaction).toContain('tx.branchMember.deleteMany');
     expect(transaction).toContain('tx.personRole.deleteMany');
+    expect(transaction).toContain('tx.personPermissionOverride.updateMany');
+    expect(transaction).toContain("select: { id: true, organizationId: true }");
+    expect(transaction).toContain("scopeType: 'organization', scopeId: person.organizationId");
+    expect(transaction).not.toContain('scopeId: req.user!.organizationId');
+    expect(transaction).toContain('data: { expiresAt: new Date() }');
     expect(transaction).toContain("action: 'supplier.member_removed'");
     expect(transaction).toContain('removedRole: target.role');
   });

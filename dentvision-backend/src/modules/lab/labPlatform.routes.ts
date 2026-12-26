@@ -17,13 +17,22 @@ import { hasAcceptedLatestDentalLabDelivery } from './dentalLabAcceptance.js';
 import { createNotificationForClinic } from '../../services/notification.service.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
-import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
+import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
-import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
-import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
+import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, hasLabEffectivePermission, isDentalLabWorkspaceOrganizationSettings, isLabCoordinatorRole, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
 import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, projectDentalLabDirectOrderCommercialFields, projectDentalLabDirectOrderEventNote, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
+import { reconcileDentalLabDirectOrderPayments } from './dentalLabDirectOrderFinance.js';
+import {
+  closePartnerFinancePeriod,
+  getPartnerFinanceLedgerRows,
+  reconcilePartnerFinance,
+  recordPartnerRefund,
+  listPartnerFinancePeriodCloses,
+  buildPartnerFinanceBranchPresentation,
+  PartnerFinanceError,
+} from '../finance/partner-finance-ledger.service.js';
 
 export const labPlatformRouter = Router();
 labPlatformRouter.use(authenticate);
@@ -124,7 +133,30 @@ async function resolveLab(req: AuthRequest) {
     where: { labId, userId: user.id },
     include: { lab: true },
   });
-  return membership || null;
+  if (!membership) return null;
+
+  // Keep the legacy membership for vertical-specific production workflow
+  // semantics, but attach the current organization-scoped IAM policy. Every
+  // read/write/finance route can then enforce a personal DENY without relying
+  // only on a possibly stale LaboratoryMember.role string.
+  const permissionPolicy = await resolveUserPermissionPolicy(user.id, organizationId);
+  return {
+    ...membership,
+    organizationId,
+    effectivePermissions: permissionPolicy.permissions,
+    deniedPermissions: permissionPolicy.denied,
+  };
+}
+
+function hasLabPermission(
+  membership: { effectivePermissions?: readonly string[]; deniedPermissions?: readonly string[] } | null | undefined,
+  requiredPermission: string,
+): boolean {
+  if (!membership) return false;
+  return hasLabEffectivePermission({
+    permissions: membership.effectivePermissions || [],
+    denied: membership.deniedPermissions || [],
+  }, requiredPermission);
 }
 
 function metaOf(files: unknown): LabMeta {
@@ -213,6 +245,50 @@ function activeLabBranchIdsForRequest(req: AuthRequest): string[] {
   );
 }
 
+type DentalLabFinanceScope = { kind: 'organization'; branchId: string | null } | { kind: 'branch'; branchId: string };
+
+async function resolveDentalLabFinanceScope(
+  req: AuthRequest,
+  membership: { organizationId: string; role: string },
+  requestedBranchId?: unknown,
+): Promise<DentalLabFinanceScope | null> {
+  const role = String(membership.role || '').trim().toLowerCase();
+  const legacyRoleKeys: Record<string, string> = {
+    owner: 'DENTAL_LAB_OWNER',
+    admin: 'DENTAL_LAB_ADMIN',
+    director: 'DENTAL_LAB_OWNER',
+    manager: 'DENTAL_LAB_MANAGER',
+    lab_manager: 'DENTAL_LAB_OWNER',
+    lab_finance: 'LAB_FINANCE',
+    finance: 'LAB_FINANCE',
+    accountant: 'LAB_FINANCE',
+    coordinator: 'LAB_COORDINATOR',
+    lab_coordinator: 'LAB_COORDINATOR',
+    dental_technician: 'DENTAL_TECHNICIAN',
+    technician: 'DENTAL_TECHNICIAN',
+    cad_designer: 'CAD_DESIGNER',
+    ceramist: 'CERAMIST',
+    orthodontic_technician: 'ORTHODONTIC_TECHNICIAN',
+    qc_specialist: 'QC_SPECIALIST',
+  };
+  const roleKey = legacyRoleKeys[role] || role.toUpperCase();
+  const definition = PARTNER_ROLE_BY_KEY[roleKey];
+  // Fail closed for unknown or individually assigned production roles. A
+  // billing override does not turn an assigned technician into an org accountant.
+  if (!definition) return null;
+  if (definition.defaultScope === 'ASSIGNED') return null;
+  if (definition.defaultScope === 'BRANCH') {
+    const branches = activeLabBranchIdsForRequest(req);
+    return branches.length === 1 ? { kind: 'branch', branchId: branches[0] } : null;
+  }
+  const requested = String(requestedBranchId || '').trim();
+  if (!requested) return { kind: 'organization', branchId: null };
+  const branch = await prisma.branch.findFirst({
+    where: { id: requested, organizationId: membership.organizationId, active: true },
+    select: { id: true },
+  });
+  return branch ? { kind: 'organization', branchId: branch.id } : null;
+}
 function labOrderScopeForMember(role: string, userId: string, labId: string, branchIds: readonly string[] = []) {
   const scoped = labMemberOrderReadScope({ role, userId, labId, branchIds });
   if (scoped) return scoped;
@@ -366,8 +442,8 @@ labPlatformRouter.get('/available-laboratories/:id/services', requirePermission(
 labPlatformRouter.get('/services', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Общий каталог услуг и цены доступны только ролям уровня всей лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Каталог услуг доступен только организации с эффективным правом lab.read' } satisfies ApiResponse);
     }
     const services = await prisma.dentalLabService.findMany({
       where: { labId: membership.labId },
@@ -382,8 +458,8 @@ labPlatformRouter.get('/services', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/services', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Общий каталог услуг управляется на уровне всей лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение каталога услуг требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const data = parseDentalLabService(req.body);
     if (!data) return res.status(400).json({ ok: false, error: 'Проверьте код, название, категорию, цену и срок выполнения услуги' } satisfies ApiResponse);
@@ -400,8 +476,8 @@ labPlatformRouter.post('/services', async (req: AuthRequest, res) => {
 labPlatformRouter.patch('/services/:id', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Изменять общий каталог и цены может только организация-wide роль лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение каталога услуг требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const patch = parseDentalLabService(req.body, true);
     if (!patch || Object.keys(patch).length === 0) {
@@ -439,10 +515,11 @@ function validMaterialNote(value: unknown): string | null {
 labPlatformRouter.get('/materials', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Материалы доступны производственным и управляющим ролям лаборатории' } satisfies ApiResponse);
+    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Материалы доступны производственным ролям с эффективным правом lab.read' } satisfies ApiResponse);
     }
     const manager = isLabOrganizationWideRole(membership.role);
+    const canReadMaterialCosts = isLabManagerRole(membership.role) && hasLabPermission(membership, 'billing.read');
     const now = new Date();
     const [materials, stockRows] = await Promise.all([
       prisma.dentalLabMaterial.findMany({
@@ -486,7 +563,7 @@ labPlatformRouter.get('/materials', async (req: AuthRequest, res) => {
           supplierLotNumber: lot.supplierLotNumber,
           remainingQuantityMilli: lot.remainingQuantityMilli.toString(),
           receivedQuantityMilli: lot.receivedQuantityMilli.toString(),
-          ...(manager ? { unitCostMinor: lot.unitCostMinor.toString(), currency: lot.currency } : {}),
+          ...(canReadMaterialCosts ? { unitCostMinor: lot.unitCostMinor.toString(), currency: lot.currency } : {}),
           receivedAt: lot.receivedAt,
           expiresAt: lot.expiresAt,
           expired: Boolean(lot.expiresAt && lot.expiresAt.getTime() <= nowMillis),
@@ -505,8 +582,8 @@ labPlatformRouter.get('/materials', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/materials', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Общий склад материалов управляется на уровне всей лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение общего склада требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const draft = parseDentalLabMaterialDraft(req.body);
     if (!draft) return res.status(400).json({ ok: false, error: 'Проверьте код, название, категорию, единицу и минимальный остаток материала' } satisfies ApiResponse);
@@ -534,8 +611,8 @@ labPlatformRouter.post('/materials', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/materials/:id/lots', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Приход в общий склад доступен только организации-wide роли лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Приход в общий склад требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const materialId = String(req.params.id || '');
     const lotNumber = String(req.body?.lotNumber || '').trim();
@@ -616,8 +693,8 @@ labPlatformRouter.post('/materials/:id/lots', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/orders/:id/material-consumptions', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к учёту материалов заказа' } satisfies ApiResponse);
+    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'История материалов требует эффективного права lab.read' } satisfies ApiResponse);
     }
     const readScope = labMemberOrderReadScope({
       role: membership.role,
@@ -641,13 +718,13 @@ labPlatformRouter.get('/orders/:id/material-consumptions', async (req: AuthReque
       },
       orderBy: { consumedAt: 'asc' },
     });
-    const manager = isLabManagerRole(membership.role);
+    const canReadMaterialCosts = isLabManagerRole(membership.role) && hasLabPermission(membership, 'billing.read');
     const data = rows.map((row) => ({
       id: row.id,
       material: row.material,
       lot: row.lot,
       quantityMilli: row.quantityMilli.toString(),
-      ...(manager ? {
+      ...(canReadMaterialCosts ? {
         unitCostMinorSnapshot: row.unitCostMinorSnapshot.toString(),
         totalCostMinorSnapshot: row.totalCostMinorSnapshot.toString(),
       } : {}),
@@ -668,8 +745,8 @@ labPlatformRouter.get('/orders/:id/material-consumptions', async (req: AuthReque
 labPlatformRouter.post('/orders/:id/material-consumptions', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || (!isLabOrganizationWideRole(membership.role) && !isLabTechnicianRole(membership.role))) {
-      return res.status(403).json({ ok: false, error: 'Списание материалов доступно менеджеру или производственному технику лаборатории' } satisfies ApiResponse);
+    if (!membership || (!isLabOrganizationWideRole(membership.role) && !isLabTechnicianRole(membership.role)) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Списание материалов требует производственной роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const orderId = String(req.params.id || '');
     const materialId = String(req.body?.materialId || '');
@@ -811,8 +888,8 @@ labPlatformRouter.post('/orders/:id/material-consumptions', async (req: AuthRequ
 labPlatformRouter.post('/orders/:id/material-consumptions/:consumptionId/reversal', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Корректировать общий склад может только организация-wide роль лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Возврат списания требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
     if (reason.length < 10 || reason.length > 2000) {
@@ -877,8 +954,10 @@ labPlatformRouter.post('/orders/:id/material-consumptions/:consumptionId/reversa
 labPlatformRouter.get('/dashboard', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || (!canLabMemberReadOrders(membership.role) && !canLabManageFinance(membership.role))) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!canLabMemberReadOrders(membership.role)) {
+    const canReadOperations = Boolean(membership && canLabMemberReadOrders(membership.role) && hasLabPermission(membership, 'lab.read'));
+    const canReadFinance = Boolean(membership && canLabReadFinance(membership.role) && hasLabPermission(membership, 'billing.read'));
+    if (!membership || (!canReadOperations && !canReadFinance)) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!canReadOperations) {
       return res.json({ ok: true, data: { lab: membership.lab, membershipRole: membership.role, totals: { all: 0, active: 0, dueSoon: 0, overdue: 0 }, byStatus: {}, priority: [] } } satisfies ApiResponse);
     }
     const orders = await ordersForLab(membership.labId, membership.role, req.user!.id, undefined, activeLabBranchIdsForRequest(req));
@@ -895,27 +974,84 @@ labPlatformRouter.get('/dashboard', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabReadFinance(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Финансовая аналитика доступна организации и назначенной финансовой роли лаборатории' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'billing.read')) {
+      return res.status(403).json({ ok: false, error: 'Финансовая аналитика доступна только при эффективном праве billing.read в активной лаборатории' } satisfies ApiResponse);
     }
-    const wallet = await getOrCreateWallet('PARTNER', membership.labId);
-    const [available, payouts, economics] = await Promise.all([
-      availableBalanceMinor(wallet.id),
-      prisma.payout.findMany({
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для финансового кабинета выберите доступный филиал' } satisfies ApiResponse);
+    const wallet = scope.kind === 'organization' ? await getOrCreateWallet('PARTNER', membership.labId) : null;
+    const directOrderWhere = {
+      labId: membership.labId,
+      paymentStatus: 'paid',
+      ...(scope.branchId ? { branchId: scope.branchId } : {}),
+    };
+    const [available, payouts, economics, paidDirectOrders, paidDirectOrderCount] = await Promise.all([
+      wallet ? availableBalanceMinor(wallet.id) : Promise.resolve(null),
+      wallet ? prisma.payout.findMany({
         where: { walletId: wallet.id },
         select: { id: true, amount: true, status: true, createdAt: true, updatedAt: true },
         orderBy: { createdAt: 'desc' },
         take: 30,
+      }) : Promise.resolve([]),
+      getPartnerEconomicsTransparency({
+        vertical: 'DENTAL_LAB',
+        partnerId: membership.labId,
+        ...(scope.branchId ? { branchId: scope.branchId } : {}),
       }),
-      getPartnerEconomicsTransparency({ vertical: 'DENTAL_LAB', partnerId: membership.labId }),
+      prisma.dentalLabDirectOrder.findMany({
+        where: directOrderWhere,
+        select: { id: true, acceptedAmountMinor: true, branchId: true },
+        orderBy: { acceptedAt: 'desc' },
+        take: 1001,
+      }),
+      prisma.dentalLabDirectOrder.count({ where: directOrderWhere }),
     ]);
+    const directOrderIds = paidDirectOrders.slice(0, 1000).map((order) => order.id);
+    const directOrderPaymentWhere: Prisma.PaymentWhereInput = {
+      domain: 'dental_lab',
+      sellerType: 'PARTNER',
+      sellerId: membership.labId,
+      refType: 'dental_lab_direct_order',
+      status: 'paid',
+      refId: { in: directOrderIds },
+    };
+    const [directOrderPayments, directOrderPaymentCount] = directOrderIds.length
+      ? await Promise.all([
+          prisma.payment.findMany({
+            where: directOrderPaymentWhere,
+            select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1001,
+          }),
+          prisma.payment.count({ where: directOrderPaymentWhere }),
+        ])
+      : [[], 0];
+    const directOrderCashReconciliation = reconcileDentalLabDirectOrderPayments(
+      paidDirectOrders.slice(0, 1000),
+      directOrderPayments.slice(0, 1000),
+    );
     return res.json({
       ok: true,
       data: serializeBigInt({
+        scope,
         wallet,
         availableBalanceMinor: available,
-        canRequestPayout: canLabManageFinance(membership.role),
+        canRequestPayout: scope.kind === 'organization'
+          && hasLabPermission(membership, 'billing.manage'),
         payouts,
+        directOrderCashRegister: {
+          ...directOrderCashReconciliation,
+          complete: paidDirectOrderCount <= 1000 && directOrderPaymentCount <= 1000,
+          totalPaidOrders: paidDirectOrderCount,
+          totalPaymentRows: directOrderPaymentCount,
+          records: directOrderPayments.slice(0, 30).map((payment) => ({
+            id: payment.id,
+            orderId: payment.refId,
+            method: payment.provider,
+            amountMinor: payment.amount.toString(),
+            createdAt: payment.createdAt,
+          })),
+        },
         economics: {
           period: economics.period,
           totals: economics.totals,
@@ -933,8 +1069,12 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageFinance(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Запрос выплаты доступен только владельцу или назначенной финансовой роли с billing.manage' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Запрос выплаты требует эффективного права billing.manage в активной лаборатории' } satisfies ApiResponse);
+    }
+    const financeScope = await resolveDentalLabFinanceScope(req, membership);
+    if (!financeScope || financeScope.kind !== 'organization') {
+      return res.status(403).json({ ok: false, error: 'Запрашивать выплату можно только из организационного финансового кабинета' } satisfies ApiResponse);
     }
     const rawAmount = req.body?.amount;
     if (typeof rawAmount !== 'string' && typeof rawAmount !== 'number') {
@@ -948,7 +1088,7 @@ labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
     }
     try {
       const payout = await prisma.$transaction(async (tx) => {
-        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor }, tx);
+        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx);
         await writeAuditLog({
           action: 'DENTAL_LAB_PAYOUT_REQUESTED',
           entity: 'payout',
@@ -961,7 +1101,7 @@ labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
       return res.status(201).json({ ok: true, data: serializeBigInt(payout) } satisfies ApiResponse);
     } catch (error) {
       if (error instanceof PayoutError) {
-        return res.status(error.code === 'INSUFFICIENT_FUNDS' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+        return res.status(['INSUFFICIENT_FUNDS', 'IDEMPOTENCY_CONFLICT'].includes(error.code) ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
       }
       throw error;
     }
@@ -973,6 +1113,163 @@ labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
 
 
 
+function parseDentalLabFinanceDate(value: unknown): Date | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+async function resolveDentalLabFinanceBranchId(
+  membership: { organizationId: string },
+  value: unknown,
+): Promise<string | null | undefined> {
+  if (value === undefined || value === null || value === '') return null;
+  const branchId = String(value).trim();
+  if (!branchId) return null;
+  const branch = await prisma.branch.findFirst({
+    where: { id: branchId, organizationId: membership.organizationId, active: true },
+    select: { id: true },
+  });
+  return branch?.id;
+}
+
+labPlatformRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !hasLabPermission(membership, 'billing.read')) {
+      return res.status(403).json({ ok: false, error: 'Финансовый журнал требует права billing.read организации зуботехнической лаборатории' } satisfies ApiResponse);
+    }
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для финансового журнала выберите доступный филиал' } satisfies ApiResponse);
+    const from = req.query.from ? parseDentalLabFinanceDate(req.query.from) : undefined;
+    const to = req.query.to ? parseDentalLabFinanceDate(req.query.to) : undefined;
+    if ((req.query.from && !from) || (req.query.to && !to) || (from && to && from >= to)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный период финансового журнала' } satisfies ApiResponse);
+    }
+    const filter = { vertical: 'DENTAL_LAB' as const, partnerId: membership.labId, branchId: scope.branchId || undefined, from: from || undefined, to: to || undefined };
+    const [rows, reconciliation] = await Promise.all([
+      getPartnerFinanceLedgerRows(filter),
+      reconcilePartnerFinance(filter),
+    ]);
+    const branchPresentation = await buildPartnerFinanceBranchPresentation({
+      organizationId: membership.labId,
+      allowedBranchId: scope.kind === 'branch' ? scope.branchId : undefined,
+      transactions: rows.map((row) => ({ type: row.type, amount: BigInt(row.amount), meta: row.meta })),
+    });
+    return res.json({
+      ok: true,
+      data: {
+        scope: { ...scope, partnerId: membership.labId },
+        period: { from: from ?? null, to: to ?? null },
+        records: rows.slice(-300).map((row) => ({
+          id: row.id, type: row.type, amountMinor: row.amount.toString(),
+          operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
+        })),
+        reconciliation,
+        branchBreakdown: scope.kind === 'branch' ? [] : branchPresentation.branchBreakdown,
+        availableBranches: branchPresentation.availableBranches,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] finance ledger read failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить финансовый журнал лаборатории' } satisfies ApiResponse);
+  }
+});
+
+labPlatformRouter.post('/finance/refunds', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Возврат требует права billing.manage в активном финансовом контексте лаборатории' } satisfies ApiResponse);
+    }
+    const scope = await resolveDentalLabFinanceScope(req, membership);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для возврата выберите доступный филиал' } satisfies ApiResponse);
+    const operationId = String(req.body?.operationId || '').trim();
+    if (!operationId) return res.status(400).json({ ok: false, error: 'Укажите исходную операцию' } satisfies ApiResponse);
+    const source = await prisma.transaction.findFirst({
+      where: { type: 'partner_economics', refType: 'DENTAL_LAB', refId: operationId },
+      select: { meta: true },
+    });
+    const meta = (source?.meta || {}) as Record<string, unknown>;
+    if (!source || meta.partnerId !== membership.labId) return res.status(404).json({ ok: false, error: 'Исходная операция лаборатории не найдена' } satisfies ApiResponse);
+    if (scope.kind === 'branch' && meta.branchId !== scope.branchId) {
+      return res.status(404).json({ ok: false, error: 'Операция не найдена в активном филиале' } satisfies ApiResponse);
+    }
+    const amountMinor = req.body?.amountMinor !== undefined ? BigInt(String(req.body.amountMinor)) : parseTengeToMinor(req.body?.amount);
+    const result = await prisma.$transaction(async (tx) => {
+      const refund = await recordPartnerRefund({
+        vertical: 'DENTAL_LAB', partnerId: membership.labId, operationId, amountMinor,
+        reason: String(req.body?.reason || ''), externalReference: String(req.body?.externalReference || ''),
+        idempotencyKey: String(req.body?.idempotencyKey || ''), actorUserId: req.user!.id,
+      }, tx);
+      await writeAuditLog({
+        action: 'DENTAL_LAB_PARTNER_REFUND_RECORDED',
+        entity: 'transaction',
+        entityId: refund.id,
+        details: { laboratoryId: membership.labId, operationId, branchId: meta.branchId ?? null, amountMinor: amountMinor.toString() },
+        userId: req.user!.id,
+      }, tx);
+      return refund;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(result) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) return res.status(['REFUND_LIMIT', 'PERIOD_CLOSED', 'IDEMPOTENCY_CONFLICT'].includes(error.code) ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    console.error('[LabPlatform] partner refund failed:', safeErrorKind(error));
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось провести возврат' } satisfies ApiResponse);
+  }
+});
+
+labPlatformRouter.get('/finance/period-closes', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !hasLabPermission(membership, 'billing.read')) {
+      return res.status(403).json({ ok: false, error: 'История закрытия требует права billing.read' } satisfies ApiResponse);
+    }
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для истории закрытия выберите доступный филиал' } satisfies ApiResponse);
+    const closes = await listPartnerFinancePeriodCloses({
+      vertical: 'DENTAL_LAB', partnerId: membership.labId, branchId: scope.branchId,
+    });
+    return res.json({ ok: true, data: serializeBigInt(closes) } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] period close list failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить закрытые периоды' } satisfies ApiResponse);
+  }
+});
+
+labPlatformRouter.post('/finance/period-closes', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Закрытие периода требует права billing.manage в активном финансовом контексте лаборатории' } satisfies ApiResponse);
+    }
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.body?.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для закрытия выберите доступный филиал' } satisfies ApiResponse);
+    const periodStart = parseDentalLabFinanceDate(req.body?.periodStart);
+    const periodEnd = parseDentalLabFinanceDate(req.body?.periodEnd);
+    if (!periodStart || !periodEnd) return res.status(400).json({ ok: false, error: 'Укажите начало и конец периода' } satisfies ApiResponse);
+    const close = await prisma.$transaction(async (tx) => {
+      const result = await closePartnerFinancePeriod({
+        vertical: 'DENTAL_LAB', partnerId: membership.labId, branchId: scope.branchId,
+        periodStart, periodEnd, actorUserId: req.user!.id,
+      }, tx);
+      await writeAuditLog({
+        action: 'DENTAL_LAB_PARTNER_PERIOD_CLOSED',
+        entity: 'partner_finance_period_close',
+        entityId: result.id,
+        details: { laboratoryId: membership.labId, branchId: scope.branchId, periodStart: periodStart.toISOString(), periodEnd: periodEnd.toISOString(), snapshotHash: result.snapshotHash },
+        userId: req.user!.id,
+      }, tx);
+      return result;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(close) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) return res.status((error.code === 'PERIOD_NOT_ELAPSED' || error.code === 'CLOSE_CONFLICT') ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    console.error('[LabPlatform] partner period close failed:', safeErrorKind(error));
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось закрыть период' } satisfies ApiResponse);
+  }
+});
+
 /**
  * External-practice enquiries are commercial leads, not clinic LabOrders.
  * Only lab managers can read/quote them; branch managers stay in their branch.
@@ -983,8 +1280,8 @@ labPlatformRouter.get('/inquiries', async (req: AuthRequest, res) => {
     const branchScope = membership
       ? dentalLabInquiryBranchScope({ role: membership.role, branchIds: activeLabBranchIdsForRequest(req) })
       : null;
-    if (!membership || !branchScope) {
-      return res.status(403).json({ ok: false, error: 'Коммерческие обращения доступны руководителю лаборатории или менеджеру назначенного филиала' } satisfies ApiResponse);
+    if (!membership || !branchScope || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Коммерческие обращения требуют эффективного права lab.read в разрешённом филиале лаборатории' } satisfies ApiResponse);
     }
     const status = req.query.status ? String(req.query.status) : undefined;
     if (status && !['new', 'contacted', 'quoted', 'declined'].includes(status)) {
@@ -1039,8 +1336,8 @@ labPlatformRouter.patch('/inquiries/:id', async (req: AuthRequest, res) => {
     const branchScope = membership
       ? dentalLabInquiryBranchScope({ role: membership.role, branchIds: activeLabBranchIdsForRequest(req) })
       : null;
-    if (!membership || !branchScope) {
-      return res.status(403).json({ ok: false, error: 'Изменять коммерческие обращения может только руководитель лаборатории или менеджер назначенного филиала' } satisfies ApiResponse);
+    if (!membership || !branchScope || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение коммерческого обращения требует эффективного права lab.write в разрешённом филиале' } satisfies ApiResponse);
     }
 
     const inquiryId = String(req.params.id || '').trim();
@@ -1140,8 +1437,8 @@ labPlatformRouter.patch('/inquiries/:id', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabMemberReadOrders(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к производственной очереди лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabMemberReadOrders(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Производственная очередь требует эффективного права lab.read в активной лаборатории' } satisfies ApiResponse);
     }
     const scope = resolveDentalLabDirectOrderReadScope({
       role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
@@ -1162,6 +1459,16 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
+    const canReadDirectOrderFinance = hasLabPermission(membership, 'billing.read');
+    const directOrderPayments = canReadDirectOrderFinance && rows.length
+      ? await prisma.payment.findMany({
+          where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
+            refType: 'dental_lab_direct_order', refId: { in: rows.map((order) => order.id) }, status: 'paid' },
+          select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+    const directOrderPaymentByRef = new Map(directOrderPayments.map((payment) => [payment.refId, payment]));
     return res.json({
       ok: true,
       data: rows.map((order) => ({
@@ -1169,7 +1476,7 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         inquiryId: order.inquiryId,
         source: order.source,
         practiceName: order.practiceNameSnapshot,
-        ...projectDentalLabDirectOrderCommercialFields(order, membership.role),
+        ...projectDentalLabDirectOrderCommercialFields(order, membership.role, canReadDirectOrderFinance),
         serviceId: order.serviceId,
         serviceName: order.serviceNameSnapshot || order.service?.name || null,
         requestedMaterial: order.requestedMaterial,
@@ -1178,6 +1485,10 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         specification: order.specification,
         quotedTurnaroundDays: order.quotedTurnaroundDays,
         status: order.status,
+        canViewFinancials: canReadDirectOrderFinance,
+        paymentMethod: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.provider ?? null : null,
+        paymentAmountMinor: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.amount.toString() ?? null : null,
+        paymentAt: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.createdAt ?? null : null,
         branchId: order.branchId,
         branchName: order.branch?.name || null,
         assignedTechnicianId: order.assignedTechnicianId,
@@ -1192,7 +1503,7 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         }),
         events: order.events.map((event) => ({
           id: event.id, fromStatus: event.fromStatus, toStatus: event.toStatus,
-          actorType: event.actorType, note: projectDentalLabDirectOrderEventNote(event.note, membership.role), createdAt: event.createdAt,
+          actorType: event.actorType, note: projectDentalLabDirectOrderEventNote(event.note, membership.role, canReadDirectOrderFinance), createdAt: event.createdAt,
         })),
       })),
     } satisfies ApiResponse);
@@ -1205,7 +1516,9 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
 labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к лаборатории' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение B2B-заказа требует эффективного права lab.write в активной лаборатории' } satisfies ApiResponse);
+    }
     const scope = resolveDentalLabDirectOrderReadScope({
       role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
     });
@@ -1261,11 +1574,107 @@ labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, re
   }
 });
 
+labPlatformRouter.post('/direct-orders/:id/collect-payment', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Приём оплаты по прямым заказам требует эффективного права billing.manage' } satisfies ApiResponse);
+    }
+    const financeScope = await resolveDentalLabFinanceScope(req, membership);
+    if (!financeScope) return res.status(403).json({ ok: false, error: 'Нет доступа к финансовым операциям активного филиала' } satisfies ApiResponse);
+    const orderId = String(req.params.id || '').trim();
+    const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : req.body.paymentMethod;
+    if (!orderId) return res.status(400).json({ ok: false, error: 'Укажите прямой заказ' } satisfies ApiResponse);
+    if (!['cash', 'card', 'other'].includes(paymentMethod)) {
+      return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' } satisfies ApiResponse);
+    }
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "dental_lab_direct_orders" WHERE "id"=${orderId} AND "labId"=${membership.labId} FOR UPDATE`;
+      const order = await tx.dentalLabDirectOrder.findFirst({
+        where: {
+          id: orderId,
+          labId: membership.labId,
+          ...(financeScope.kind === 'branch' ? { branchId: financeScope.branchId } : {}),
+        },
+      });
+      if (!order) return { kind: 'not_found' as const };
+      if (order.paymentStatus === 'paid') return { kind: 'already_paid' as const };
+      if (order.status === 'cancelled' || order.acceptedAmountMinor <= 0n) return { kind: 'not_collectable' as const };
+
+      const existing = await tx.payment.findFirst({
+        where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
+          refType: 'dental_lab_direct_order', refId: order.id, status: 'paid' },
+        select: { id: true },
+      });
+      if (existing) return { kind: 'payment_exists' as const };
+
+      const payment = await tx.payment.create({
+        data: {
+          provider: paymentMethod,
+          amount: order.acceptedAmountMinor,
+          currency: 'KZT',
+          status: 'paid',
+          refType: 'dental_lab_direct_order',
+          refId: order.id,
+          domain: 'dental_lab',
+          sellerType: 'PARTNER',
+          sellerId: membership.labId,
+          meta: { source: 'dental_lab_direct_order_cashier', branchId: order.branchId, actorUserId: req.user!.id },
+        },
+      });
+      const updated = await tx.dentalLabDirectOrder.update({
+        where: { id: order.id },
+        data: { paymentStatus: 'paid' },
+      });
+      await tx.dentalLabDirectOrderEvent.create({
+        data: {
+          id: uid(), directOrderId: order.id, fromStatus: order.status, toStatus: order.status,
+          actorType: 'STAFF', actorUserId: req.user!.id,
+          note: 'Оплата зафиксирована: ' + paymentMethod + ', ' + order.acceptedAmountMinor.toString() + ' тиын.',
+        },
+      });
+      await writeAuditLog({
+        action: 'DENTAL_LAB_DIRECT_ORDER_PAYMENT_COLLECTED',
+        entity: 'dental_lab_direct_order',
+        entityId: order.id,
+        details: {
+          laboratoryId: membership.labId,
+          branchId: order.branchId,
+          amountMinor: order.acceptedAmountMinor.toString(),
+          paymentMethod,
+          paymentId: payment.id,
+        },
+        userId: req.user!.id,
+      }, tx);
+      return { kind: 'paid' as const, order: updated, payment };
+    });
+
+    if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Прямой заказ не найден в доступном филиале' } satisfies ApiResponse);
+    if (outcome.kind === 'already_paid' || outcome.kind === 'payment_exists') {
+      return res.status(409).json({ ok: false, error: 'Оплата по этому заказу уже зарегистрирована' } satisfies ApiResponse);
+    }
+    if (outcome.kind === 'not_collectable') return res.status(409).json({ ok: false, error: 'Нельзя принять оплату по отменённому заказу или заказу с нулевой суммой' } satisfies ApiResponse);
+    return res.json({
+      ok: true,
+      data: {
+        id: outcome.order.id,
+        paymentStatus: outcome.order.paymentStatus,
+        payment: { id: outcome.payment.id, provider: outcome.payment.provider, amountMinor: outcome.payment.amount.toString(), createdAt: outcome.payment.createdAt },
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] direct-order payment collection failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось зарегистрировать оплату прямого заказа' } satisfies ApiResponse);
+  }
+});
+
 labPlatformRouter.patch('/direct-orders/:id/technician', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabManagerRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Назначать техника может только руководитель лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabManagerRole(membership.role)
+      || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Назначение техника требует руководящей роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const scope = resolveDentalLabDirectOrderReadScope({
       role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
@@ -1315,7 +1724,7 @@ labPlatformRouter.patch('/direct-orders/:id/technician', async (req: AuthRequest
 labPlatformRouter.get('/orders', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabMemberReadOrders(membership.role)) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabMemberReadOrders(membership.role) || !hasLabPermission(membership, 'lab.read')) return res.status(403).json({ ok: false, error: 'Заказы и история требуют эффективного права lab.read' } satisfies ApiResponse);
     const status = req.query.status ? String(req.query.status) : undefined;
     const orders = await ordersForLab(membership.labId, membership.role, req.user!.id, status, activeLabBranchIdsForRequest(req));
     if (!orders) return res.status(403).json({ ok: false, error: 'Нет доступа к производственной очереди' } satisfies ApiResponse);
@@ -1326,7 +1735,7 @@ labPlatformRouter.get('/orders', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/orders/:id/lifecycle', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabMemberReadOrders(membership.role)) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabMemberReadOrders(membership.role) || !hasLabPermission(membership, 'lab.read')) return res.status(403).json({ ok: false, error: 'Заказы и история требуют эффективного права lab.read' } satisfies ApiResponse);
     const readScope = labMemberOrderReadScope({ role: membership.role, userId: req.user!.id, labId: membership.labId, branchIds: activeLabBranchIdsForRequest(req) });
     if (!readScope) return res.status(403).json({ ok: false, error: 'Нет доступа к истории производственных работ' } satisfies ApiResponse);
     const existing = await prisma.labOrder.findFirst({
@@ -1349,7 +1758,7 @@ labPlatformRouter.get('/orders/:id/lifecycle', async (req: AuthRequest, res) => 
 labPlatformRouter.patch('/orders/:id/status', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'Изменение этапа заказа требует эффективного права lab.write' } satisfies ApiResponse);
     const next = String(req.body?.status || '');
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1398,8 +1807,8 @@ function isSecureLabEvidenceUrl(value: unknown): boolean {
 labPlatformRouter.post('/orders/:id/shipment', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageShipment(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Регистрировать отгрузку могут владелец, менеджер или сотрудник логистики лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabManageShipment(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Отгрузка требует профильной роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1489,8 +1898,8 @@ labPlatformRouter.post('/orders/:id/shipment', async (req: AuthRequest, res) => 
 labPlatformRouter.post('/orders/:id/shipment/delivery-confirmation', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageShipment(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Подтверждать вручение может владелец, менеджер или сотрудник логистики лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabManageShipment(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Подтверждение вручения требует профильной роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1572,7 +1981,7 @@ labPlatformRouter.patch('/orders/:id/technician', async (req: AuthRequest, res) 
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!isLabManagerRole(membership.role)) return res.status(403).json({ ok: false, error: 'Назначать техников может только владелец или менеджер лаборатории' } satisfies ApiResponse);
+    if (!isLabManagerRole(membership.role) || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'Назначение техника требует руководящей роли и эффективного права lab.write' } satisfies ApiResponse);
     const technicianId = req.body?.technicianId ? String(req.body.technicianId) : null;
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1610,7 +2019,7 @@ labPlatformRouter.patch('/orders/:id/qc', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!isLabManagerRole(membership.role) && !isLabQualityRole(membership.role)) return res.status(403).json({ ok: false, error: 'Подтверждать QC может только владелец, менеджер или специалист качества лаборатории' } satisfies ApiResponse);
+    if ((!isLabManagerRole(membership.role) && !isLabQualityRole(membership.role)) || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'QC требует профильной роли и эффективного права lab.write' } satisfies ApiResponse);
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
     const submission = validateLabQualityControl(req.body?.checks, req.body?.note);
@@ -1665,7 +2074,7 @@ labPlatformRouter.patch('/orders/:id/remake-request', async (req: AuthRequest, r
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!isLabManagerRole(membership.role)) return res.status(403).json({ ok: false, error: 'Решать запросы переделки может только владелец или менеджер лаборатории' } satisfies ApiResponse);
+    if (!isLabManagerRole(membership.role) || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'Решение по переделке требует руководящей роли и эффективного права lab.write' } satisfies ApiResponse);
     const decision = validateLabRemakeDecision(req.body?.decision, req.body?.note);
     if (!decision) return res.status(400).json({ ok: false, error: 'Выберите решение; при отклонении укажите причину от 5 до 2000 символов' } satisfies ApiResponse);
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
@@ -1746,7 +2155,7 @@ labPlatformRouter.post('/orders/:id/invoice', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!canLabManageFinance(membership.role)) return res.status(403).json({ ok: false, error: 'Выставлять счета может только владелец или финансовый сотрудник с billing.manage' } satisfies ApiResponse);
+    if (!canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) return res.status(403).json({ ok: false, error: 'Выставление счёта требует финансовой роли и эффективного права billing.manage' } satisfies ApiResponse);
     const invoiceOrderScope = labOrderScopeForMember(
       membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req),
     ) || (canLabManageFinance(membership.role)
@@ -1772,7 +2181,12 @@ labPlatformRouter.post('/orders/:id/invoice', async (req: AuthRequest, res) => {
       });
       if (!order) return { kind: 'not_found' as const };
       if (order.status !== 'delivered') return { kind: 'not_delivered' as const };
-      if (!order.serviceId || !order.serviceNameSnapshot || !Number.isSafeInteger(order.servicePriceSnapshot) || Number(order.servicePriceSnapshot) <= 0) {
+      const invoiceAmountMinor = order.partnerPriceMinorSnapshot ?? (
+        Number.isSafeInteger(order.servicePriceSnapshot) && Number(order.servicePriceSnapshot) > 0
+          ? parseTengeToMinor(String(order.servicePriceSnapshot))
+          : null
+      );
+      if (!order.serviceId || !order.serviceNameSnapshot || invoiceAmountMinor == null || invoiceAmountMinor <= 0n) {
         return { kind: 'price_snapshot_missing' as const };
       }
       const meta = metaOf(order.files);
@@ -1793,7 +2207,7 @@ labPlatformRouter.post('/orders/:id/invoice', async (req: AuthRequest, res) => {
           branchId: order.patient?.branchId ?? null,
           serviceId: order.serviceId,
           serviceNameSnapshot: order.serviceNameSnapshot,
-          amountMinor: parseTengeToMinor(String(order.servicePriceSnapshot)),
+          amountMinor: invoiceAmountMinor,
           status: 'issued',
           issuedByUserId: req.user!.id,
           notes: typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 1000) || null : null,
@@ -1968,33 +2382,173 @@ labPlatformRouter.post('/assign', requirePermission('appointment.write'), async 
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(403).json({ ok: false, error: 'Действие доступно из клиники' } satisfies ApiResponse);
     if (!(await requireClinicAssignmentWritable(req, res, clinicId))) return;
-    const orderId = String(req.body?.orderId || ''), laboratoryId = String(req.body?.laboratoryId || '');
-    const serviceId = req.body?.serviceId ? String(req.body.serviceId) : null;
-    if (!orderId || !laboratoryId) return res.status(400).json({ ok: false, error: 'orderId и laboratoryId обязательны' } satisfies ApiResponse);
-    const lab = await prisma.laboratory.findUnique({ where: { id: laboratoryId }, select: { id: true, name: true, active: true } });
-    if (!lab || !lab.active) return res.status(404).json({ ok: false, error: 'Активная зуботехническая лаборатория не найдена', code: 'LAB_PARTNER_NOT_AVAILABLE' } satisfies ApiResponse);
-    const organization = await prisma.organization.findFirst({
-      where: { type: 'LABORATORY', originalType: 'Laboratory', originalId: lab.id, archivedAt: null },
-      select: { settings: true },
+    const orderId = String(req.body?.orderId || '').trim();
+    const laboratoryId = String(req.body?.laboratoryId || '').trim();
+    const serviceId = String(req.body?.serviceId || '').trim();
+    const connectionId = String(req.body?.partnerConnectionId || '').trim();
+    const locationId = String(req.body?.partnerWorkLocationId || '').trim();
+    const mappingId = String(req.body?.partnerServiceMappingId || '').trim();
+    if (!orderId || !laboratoryId || !serviceId || !connectionId || !locationId || !mappingId) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Для передачи нужны заказ, лаборатория, активная партнёрская связь, рабочая точка и опубликованная услуга.',
+        code: 'LAB_PARTNER_ASSIGNMENT_INCOMPLETE',
+      } satisfies ApiResponse);
+    }
+
+    const lab = await prisma.laboratory.findUnique({
+      where: { id: laboratoryId },
+      select: { id: true, name: true, active: true },
     });
-    if (!organization || !isVerifiedDentalLabSettings(organization.settings)) {
-      return res.status(404).json({ ok: false, error: 'Лаборатория не прошла проверку или не опубликована как зуботехнический партнёр.', code: 'LAB_PARTNER_NOT_AVAILABLE' } satisfies ApiResponse);
+    if (!lab || !lab.active) {
+      return res.status(404).json({
+        ok: false, error: 'Активная зуботехническая лаборатория не найдена', code: 'LAB_PARTNER_NOT_AVAILABLE',
+      } satisfies ApiResponse);
+    }
+    const [partnerOrganization, clinicOrganization] = await Promise.all([
+      prisma.organization.findFirst({
+        where: { type: 'LABORATORY', originalType: 'Laboratory', originalId: lab.id, archivedAt: null },
+        select: { id: true, settings: true },
+      }),
+      prisma.organization.findFirst({
+        where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+        select: { id: true },
+      }),
+    ]);
+    if (!partnerOrganization || !isVerifiedDentalLabSettings(partnerOrganization.settings)) {
+      return res.status(404).json({
+        ok: false, error: 'Лаборатория не прошла проверку или не опубликована как зуботехнический партнёр.',
+        code: 'LAB_PARTNER_NOT_AVAILABLE',
+      } satisfies ApiResponse);
+    }
+    if (!clinicOrganization) {
+      return res.status(409).json({
+        ok: false, error: 'Клиника ещё не связана с организацией DentVision.',
+        code: 'CLINIC_ORGANIZATION_NOT_LINKED',
+      } satisfies ApiResponse);
     }
 
     await ensureDentalLabOrderEventsTable();
     const outcome = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "lab_orders" WHERE "id"=${orderId} AND "clinicId"=${clinicId} FOR UPDATE`;
-      const existing = await tx.labOrder.findFirst({ where: { id: orderId, clinicId, ...branchScopedClinicLabOrder(req) } });
+      const existing = await tx.labOrder.findFirst({
+        where: { id: orderId, clinicId, ...branchScopedClinicLabOrder(req) },
+        include: { patient: { select: { branchId: true } } },
+      });
       if (!existing) return { kind: 'not_found' as const };
       const meta = metaOf(existing.files);
-      if (meta.laboratoryId === lab.id) return { kind: 'idempotent' as const, order: existing };
-      if (meta.laboratoryId) return { kind: 'already_assigned' as const };
-      if (existing.status !== 'pending') return { kind: 'invalid_status' as const };
+      if (meta.laboratoryId && meta.laboratoryId !== lab.id) return { kind: 'already_assigned' as const };
+      if (existing.status !== 'pending' && meta.laboratoryId !== lab.id) return { kind: 'invalid_status' as const };
 
-      const selectedService = serviceId
-        ? await tx.dentalLabService.findFirst({ where: { id: serviceId, labId: lab.id, active: true } })
-        : null;
-      if (serviceId && !selectedService) return { kind: 'invalid_service' as const };
+      const clinicBranchId = existing.branchId || existing.patient?.branchId || null;
+      if (!clinicBranchId) return { kind: 'clinic_branch_required' as const };
+      const clinicBranch = await tx.branch.findFirst({
+        where: { id: clinicBranchId, organizationId: clinicOrganization.id, active: true },
+        select: { id: true },
+      });
+      if (!clinicBranch) return { kind: 'clinic_branch_invalid' as const };
+
+      const connection = await tx.partnerConnection.findFirst({
+        where: {
+          id: connectionId,
+          clinicOrganizationId: clinicOrganization.id,
+          partnerOrganizationId: partnerOrganization.id,
+          status: 'ACTIVE',
+        },
+        include: {
+          scopes: { where: { active: true } },
+          agreements: { where: { status: 'ACTIVE' }, orderBy: { version: 'desc' }, take: 1 },
+        },
+      });
+      if (!connection) return { kind: 'connection_inactive' as const };
+
+      const location = await tx.partnerWorkLocation.findFirst({
+        where: {
+          id: locationId,
+          organizationId: partnerOrganization.id,
+          archivedAt: null,
+          publicationStatus: 'VERIFIED',
+          OR: [
+            { locationType: { not: 'HOSTED_AT_CLINIC' } },
+            { locationType: 'HOSTED_AT_CLINIC', hostApprovalStatus: 'APPROVED' },
+          ],
+        },
+        include: {
+          branch: { select: { id: true, active: true, organizationId: true } },
+          hostOrganization: { select: { id: true, archivedAt: true } },
+          hostBranch: { select: { id: true, active: true, organizationId: true } },
+        },
+      });
+      if (!location) return { kind: 'location_unavailable' as const };
+      if (location.locationType === 'OWN_BRANCH'
+        && (!location.branch?.active || location.branch.organizationId !== partnerOrganization.id)) {
+        return { kind: 'location_unavailable' as const };
+      }
+      if (location.locationType === 'HOSTED_AT_CLINIC'
+        && (!location.hostOrganization || location.hostOrganization.archivedAt
+          || location.hostApprovalStatus !== 'APPROVED'
+          || (location.hostBranchId && (!location.hostBranch?.active || location.hostBranch.organizationId !== location.hostOrganizationId)))) {
+        return { kind: 'host_consent_unavailable' as const };
+      }
+
+      const mapping = await tx.partnerWorkLocationService.findFirst({
+        where: {
+          id: mappingId,
+          locationId: location.id,
+          vertical: 'DENTAL_LAB_SERVICE',
+          dentalLabServiceId: serviceId,
+          isActive: true,
+        },
+        include: {
+          dentalLabService: {
+            select: { id: true, labId: true, name: true, category: true, defaultPrice: true, turnaroundDays: true, active: true },
+          },
+        },
+      });
+      const service = mapping?.dentalLabService;
+      if (!mapping || !service || !service.active || service.labId !== lab.id) {
+        return { kind: 'invalid_service' as const };
+      }
+
+      const categoryValues = [
+        String(service.category || '').trim().toLowerCase(),
+        'dental_lab_service',
+        String(service.name || '').trim().toLowerCase(),
+      ];
+      const scopeMatches = connection.scopes.some((scope) => {
+        const allowed = new Set((scope.serviceCategories || []).map((value) => String(value).trim().toLowerCase()));
+        return (!scope.clinicBranchId || scope.clinicBranchId === clinicBranchId)
+          && (!scope.partnerWorkLocationId || scope.partnerWorkLocationId === location.id)
+          && (allowed.size === 0 || allowed.has('*') || categoryValues.some((value) => value && allowed.has(value)));
+      });
+      if (!scopeMatches) return { kind: 'scope_denied' as const };
+
+      const agreement = connection.agreements[0] || null;
+      const terms = agreement?.terms && typeof agreement.terms === 'object' && !Array.isArray(agreement.terms)
+        ? agreement.terms as Record<string, unknown>
+        : {};
+      const overrides = terms.servicePriceOverrides && typeof terms.servicePriceOverrides === 'object' && !Array.isArray(terms.servicePriceOverrides)
+        ? terms.servicePriceOverrides as Record<string, unknown>
+        : {};
+      const agreementPrice = overrides[service.id];
+      let priceMinor: bigint;
+      if (typeof agreementPrice === 'string' && /^[0-9]{1,15}$/.test(agreementPrice)) {
+        priceMinor = BigInt(agreementPrice);
+      } else if (mapping.priceMinorOverride != null) {
+        priceMinor = BigInt(mapping.priceMinorOverride);
+      } else {
+        priceMinor = parseTengeToMinor(String(service.defaultPrice));
+      }
+
+      if (meta.laboratoryId === lab.id) {
+        const sameAssignment = existing.partnerConnectionId === connection.id
+          && existing.partnerWorkLocationId === location.id
+          && existing.partnerServiceMappingId === mapping.id;
+        return sameAssignment
+          ? { kind: 'idempotent' as const, order: existing }
+          : { kind: 'already_assigned' as const };
+      }
+
       const currentFiles = existing.files && typeof existing.files === 'object' && !Array.isArray(existing.files)
         ? existing.files as Record<string, unknown>
         : {};
@@ -2002,28 +2556,53 @@ labPlatformRouter.post('/assign', requirePermission('appointment.write'), async 
         where: { id: existing.id },
         data: {
           labName: lab.name,
-          ...(selectedService ? {
-            serviceId: selectedService.id,
-            serviceNameSnapshot: selectedService.name,
-            servicePriceSnapshot: selectedService.defaultPrice,
-            price: selectedService.defaultPrice,
-          } : {}),
+          serviceId: service.id,
+          serviceNameSnapshot: service.name,
+          servicePriceSnapshot: Number(priceMinor / 100n),
+          price: Number(priceMinor / 100n),
+          partnerConnectionId: connection.id,
+          partnerWorkLocationId: location.id,
+          partnerServiceMappingId: mapping.id,
+          partnerAgreementId: agreement?.id || null,
+          partnerAgreementVersion: agreement?.version || null,
+          partnerPriceMinorSnapshot: priceMinor,
           files: { ...currentFiles, meta: { ...meta, laboratoryId: lab.id } },
         },
       });
-      await appendEventInTransaction(tx, order, null, order.status, req.user!.id, `Передан в лабораторию: ${lab.name}`);
+      await appendEventInTransaction(
+        tx,
+        order,
+        null,
+        order.status,
+        req.user!.id,
+        'Передан в лабораторию: ' + lab.name + '; рабочая точка: ' + location.name + '; услуга: ' + service.name,
+      );
       return { kind: 'assigned' as const, order };
     });
 
     if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Заказ не найден в вашей клинике' } satisfies ApiResponse);
-    if (outcome.kind === 'already_assigned') return res.status(409).json({ ok: false, error: 'Заказ уже передан другой лаборатории. Переназначение без закрытия текущего цикла запрещено.', code: 'LAB_ORDER_ALREADY_ASSIGNED' } satisfies ApiResponse);
+    if (outcome.kind === 'already_assigned') return res.status(409).json({ ok: false, error: 'Заказ уже передан в другую лабораторию, рабочую точку или услугу. Переназначение без закрытия текущего цикла запрещено.', code: 'LAB_ORDER_ALREADY_ASSIGNED' } satisfies ApiResponse);
     if (outcome.kind === 'invalid_status') return res.status(409).json({ ok: false, error: 'Передать можно только новый заказ со статусом «Ожидает».', code: 'LAB_ORDER_NOT_ASSIGNABLE' } satisfies ApiResponse);
-    if (outcome.kind === 'invalid_service') return res.status(400).json({ ok: false, error: 'Выбранная услуга отсутствует, отключена или принадлежит другой лаборатории.', code: 'LAB_SERVICE_NOT_AVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'invalid_service') return res.status(400).json({ ok: false, error: 'Услуга не опубликована в выбранной точке или принадлежит другой лаборатории.', code: 'LAB_SERVICE_NOT_AVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'connection_inactive') return res.status(409).json({ ok: false, error: 'Партнёрская связь неактивна или не относится к этой клинике и лаборатории.', code: 'PARTNER_CONNECTION_INACTIVE' } satisfies ApiResponse);
+    if (outcome.kind === 'location_unavailable') return res.status(409).json({ ok: false, error: 'Рабочая точка лаборатории не проверена или больше неактивна.', code: 'PARTNER_LOCATION_UNAVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'host_consent_unavailable') return res.status(409).json({ ok: false, error: 'Согласие клиники на размещение рабочей точки отсутствует или отозвано.', code: 'HOST_CONSENT_UNAVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'scope_denied') return res.status(403).json({ ok: false, error: 'Выбранный филиал, рабочая точка или услуга не входят в согласованную область сотрудничества.', code: 'PARTNER_CONNECTION_SCOPE_DENIED' } satisfies ApiResponse);
+    if (outcome.kind === 'clinic_branch_required') return res.status(409).json({ ok: false, error: 'Передача заказа требует определённого филиала клиники.', code: 'CLINIC_BRANCH_REQUIRED' } satisfies ApiResponse);
+    if (outcome.kind === 'clinic_branch_invalid') return res.status(403).json({ ok: false, error: 'Филиал заказа неактивен или не принадлежит организации клиники.', code: 'CLINIC_BRANCH_INVALID' } satisfies ApiResponse);
 
     const order = outcome.order;
     if (outcome.kind === 'assigned') {
-      publish('labOrder.assigned', { clinicId, labOrderId: order.id, laboratoryId: lab.id, laboratoryName: lab.name, patientId: order.patientId || undefined, doctorId: order.doctorId || undefined, treatmentCaseId: await caseIdOf(order.id) || undefined, userId: req.user?.id });
+      publish('labOrder.assigned', {
+        clinicId, labOrderId: order.id, laboratoryId: lab.id, laboratoryName: lab.name,
+        partnerConnectionId: connectionId, partnerWorkLocationId: locationId, partnerServiceMappingId: mappingId,
+        patientId: order.patientId || undefined, doctorId: order.doctorId || undefined,
+        treatmentCaseId: await caseIdOf(order.id) || undefined, userId: req.user?.id,
+      });
     }
     return res.json({ ok: true, data: { ...serialize({ ...order, treatmentCaseId: await caseIdOf(order.id) }), assignmentIdempotent: outcome.kind === 'idempotent' } } satisfies ApiResponse);
-  } catch (error) { console.error('[LabPlatform] assign error:', safeErrorKind(error)); return res.status(500).json({ ok: false, error: 'Не удалось передать заказ лаборатории' } satisfies ApiResponse); }
+  } catch (error) {
+    console.error('[LabPlatform] assign error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось передать заказ лаборатории' } satisfies ApiResponse);
+  }
 });

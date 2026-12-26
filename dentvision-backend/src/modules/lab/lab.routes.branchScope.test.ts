@@ -112,7 +112,7 @@ describe('dental-lab service catalogue and pricing boundary', () => {
     const end = source.indexOf("labPlatformRouter.post('/services'", start);
     const route = source.slice(start, end);
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(route).toContain('if (!membership || !isLabOrganizationWideRole(membership.role))');
+    expect(route).toContain("if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.read'))");
     expect(route).not.toContain('canLabMemberReadOrders');
     expect(route).toContain('where: { labId: membership.labId }');
   });
@@ -131,7 +131,7 @@ describe('dental-lab service catalogue and pricing boundary', () => {
     const updateStart = source.indexOf("labPlatformRouter.patch('/services/:id'", createStart);
     const materialsStart = source.indexOf('const MATERIAL_LOT_NUMBER', updateStart);
     const writeRoutes = source.slice(createStart, materialsStart);
-    expect(writeRoutes).toContain('if (!membership || !isLabOrganizationWideRole(membership.role))');
+    expect(writeRoutes).toContain("if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write'))");
     expect(writeRoutes).not.toContain('canLabMemberReadOrders');
   });
 });

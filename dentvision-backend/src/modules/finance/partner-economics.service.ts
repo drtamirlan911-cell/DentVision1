@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { calculatePartnerBranchSubscriptionQuote, PARTNER_ECONOMICS_POLICY_VERSION } from '../billing/partnerEconomics.js';
+import { assertPartnerFinancePeriodOpen } from './partner-finance-ledger.service.js';
+import { PARTNER_PAYMENT_SOURCES, resolvePartnerPaymentSourceIdentity, type PartnerPaymentSource } from './partnerPaymentSource.js';
 
 export const PARTNER_VERTICALS = {
   DIAGNOSTIC_3D: 'DIAGNOSTIC_3D',
@@ -23,14 +25,98 @@ function branchSubscriptionUnitMinor(vertical: PartnerVertical): bigint {
 }
 
 export interface PartnerEconomicsRule {
-  vertical: PartnerVertical; version: number; effectiveFrom: string; percentBps: number;
+  vertical: PartnerVertical; version: number; effectiveFrom: string; percentBps: number; scopeId?: string | null;
   minFeeMinor: bigint; maxFeeMinor: bigint | null; subscriptionMinor: bigint; volumeTiers?: VolumeTier[];
 }
+export type PartnerEconomicsPolicyOverrides = {
+  minFeeMinor?: string;
+  maxFeeMinor?: string | null;
+  subscriptionMinor?: string;
+  volumeTiers?: Array<{ upToMinor: string | null; percentBps: number }>;
+};
+
+export type PartnerEconomicsPolicyValidation =
+  | { ok: true; value: PartnerEconomicsPolicyOverrides }
+  | { ok: false; error: string };
+
+export function validatePartnerEconomicsPolicyOverrides(value: unknown): PartnerEconomicsPolicyValidation {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, error: 'splitJson должен быть объектом комиссионной политики' };
+  }
+  const input = value as Record<string, unknown>;
+  const output: PartnerEconomicsPolicyOverrides = {};
+  const parseMinor = (raw: unknown, field: string, nullable = false): string | null => {
+    if (nullable && raw === null) return null;
+    if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'bigint') {
+      throw new Error(`${field}: ожидается целая сумма в тиынах`);
+    }
+    const text = String(raw);
+    if (!/^(0|[1-9]\d*)$/.test(text)) throw new Error(`${field}: ожидается неотрицательная целая сумма в тиынах`);
+    return text;
+  };
+  try {
+    if (Object.prototype.hasOwnProperty.call(input, 'minFeeMinor')) {
+      output.minFeeMinor = parseMinor(input.minFeeMinor, 'minFeeMinor')!;
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'maxFeeMinor')) {
+      output.maxFeeMinor = parseMinor(input.maxFeeMinor, 'maxFeeMinor', true);
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'subscriptionMinor')) {
+      output.subscriptionMinor = parseMinor(input.subscriptionMinor, 'subscriptionMinor')!;
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'volumeTiers')) {
+      if (input.volumeTiers === null) {
+        output.volumeTiers = [];
+      } else if (!Array.isArray(input.volumeTiers) || input.volumeTiers.length > 20) {
+        return { ok: false, error: 'volumeTiers должен быть массивом не более чем из 20 ступеней или null' };
+      } else {
+      const tiers: Array<{ upToMinor: string | null; percentBps: number }> = [];
+      let previousThreshold = -1n;
+      for (let index = 0; index < input.volumeTiers.length; index += 1) {
+        const raw = input.volumeTiers[index];
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          return { ok: false, error: `volumeTiers[${index}] должен быть объектом` };
+        }
+        const tier = raw as Record<string, unknown>;
+        if (!Number.isInteger(tier.percentBps) || Number(tier.percentBps) < 0 || Number(tier.percentBps) > 10_000) {
+          return { ok: false, error: `volumeTiers[${index}].percentBps должен быть целым числом от 0 до 10000` };
+        }
+        const upToMinor = parseMinor(tier.upToMinor, `volumeTiers[${index}].upToMinor`, true);
+        if (upToMinor === null) {
+          if (index !== input.volumeTiers.length - 1) {
+            return { ok: false, error: 'Бесконечный порог объёма может быть только последней ступенью' };
+          }
+        } else {
+          const threshold = BigInt(upToMinor);
+          if (threshold <= previousThreshold) {
+            return { ok: false, error: 'Пороги объёма должны строго возрастать без повторов' };
+          }
+          previousThreshold = threshold;
+        }
+        tiers.push({ upToMinor, percentBps: Number(tier.percentBps) });
+      }
+      output.volumeTiers = tiers;
+      }
+    }
+    if (output.minFeeMinor !== undefined && output.maxFeeMinor !== undefined && output.maxFeeMinor !== null
+      && BigInt(output.maxFeeMinor) < BigInt(output.minFeeMinor)) {
+      return { ok: false, error: 'maxFeeMinor не может быть меньше minFeeMinor' };
+    }
+    return { ok: true, value: output };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Некорректная комиссионная политика' };
+  }
+}
+
 export interface PartnerEconomicsInput {
   vertical: PartnerVertical; partnerId: string; grossMinor: bigint; monthlyGmvMinor?: bigint;
   paymentCostMinor?: bigint; aiCostMinor?: bigint; storageCostMinor?: bigint;
   supportCostMinor?: bigint; refundReserveMinor?: bigint; taxMinor?: bigint; branchId?: string | null;
   paymentId?: string | null;
+  paymentSource?: PartnerPaymentSource;
+  partnerAgreementId?: string | null;
+  partnerAgreementVersion?: number | null;
+  agreementCommissionBps?: number | null;
 }
 export type EconomicsStatus = 'HEALTHY' | 'LOSS' | 'LOW_MARGIN';
 export interface PartnerEconomicsBreakdown {
@@ -62,7 +148,7 @@ const asJson = (rule: PartnerEconomicsRule, history: Prisma.InputJsonValue[] = [
   history,
 });
 
-function fromStoredRule(row: { domain: string; percentBps: number; splitJson: unknown }): PartnerEconomicsRule | null {
+function fromStoredRule(row: { domain: string; percentBps: number; splitJson: unknown; scopeId?: string | null }): PartnerEconomicsRule | null {
   if (!(row.domain in PARTNER_VERTICALS)) return null;
   const vertical = row.domain as PartnerVertical;
   const raw = (row.splitJson || {}) as Record<string, unknown>;
@@ -70,23 +156,34 @@ function fromStoredRule(row: { domain: string; percentBps: number; splitJson: un
   const tiers = Array.isArray(raw.volumeTiers) ? raw.volumeTiers.map((tier) => {
     const t = tier as Record<string, unknown>;
     return { upToMinor: t.upToMinor == null ? null : toBigInt(t.upToMinor, 0n), percentBps: Number(t.percentBps) || 0 };
-  }) : undefined;
+  }) : CANONICAL_RULES[vertical].volumeTiers;
   return {
     vertical, version: Number(raw.economicsVersion) || 1,
-    effectiveFrom: typeof raw.effectiveFrom === 'string' ? raw.effectiveFrom : new Date().toISOString(),
+    effectiveFrom: typeof raw.effectiveFrom === 'string' ? raw.effectiveFrom : CANONICAL_RULES[vertical].effectiveFrom,
     percentBps: row.percentBps,
+    scopeId: row.scopeId ?? null,
     minFeeMinor: toBigInt(raw.minFeeMinor, CANONICAL_RULES[vertical].minFeeMinor),
-    maxFeeMinor: raw.maxFeeMinor == null ? CANONICAL_RULES[vertical].maxFeeMinor : toBigInt(raw.maxFeeMinor, CANONICAL_RULES[vertical].maxFeeMinor ?? 0n),
+    maxFeeMinor: Object.prototype.hasOwnProperty.call(raw, 'maxFeeMinor')
+      ? raw.maxFeeMinor === null ? null : toBigInt(raw.maxFeeMinor, CANONICAL_RULES[vertical].maxFeeMinor ?? 0n)
+      : CANONICAL_RULES[vertical].maxFeeMinor,
     subscriptionMinor: toBigInt(raw.subscriptionMinor, CANONICAL_RULES[vertical].subscriptionMinor), volumeTiers: tiers,
   };
 }
 
-export async function getPartnerEconomicsRule(vertical: PartnerVertical, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<PartnerEconomicsRule> {
+export async function getPartnerEconomicsRule(
+  vertical: PartnerVertical,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+  scopeId?: string | null,
+): Promise<PartnerEconomicsRule> {
   const canonical = CANONICAL_RULES[vertical];
-  // CommissionRule has a nullable scopeId, so a normal find-or-create is not
-  // concurrency-safe in PostgreSQL: UNIQUE constraints allow multiple NULLs.
-  // Serialize initialization per vertical without changing the existing schema.
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-economics:${vertical}`}))`;
+  // Match the admin writer's lock order to avoid a first-override deadlock:
+  // both reads and edits acquire ORG before BRANCH.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${vertical}:ORG`}))`;
+  if (scopeId) {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${vertical}:${scopeId}`}))`;
+    const scoped = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId } });
+    if (scoped) return fromStoredRule(scoped) || { ...canonical, scopeId };
+  }
   const existing = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId: null } });
   if (existing) return fromStoredRule(existing) || canonical;
   const created = await db.commissionRule.create({ data: { domain: vertical, scopeId: null, percentBps: canonical.percentBps, splitJson: asJson(canonical) } });
@@ -100,11 +197,19 @@ function selectBps(rule: PartnerEconomicsRule, monthlyGmvMinor: bigint): number 
 export function calculatePartnerEconomics(input: PartnerEconomicsInput, rule: PartnerEconomicsRule): PartnerEconomicsBreakdown {
   if (input.grossMinor < 0n) throw new Error('grossMinor must be non-negative');
   const monthlyGmvMinor = input.monthlyGmvMinor ?? input.grossMinor;
-  const bps = selectBps(rule, monthlyGmvMinor);
+  const hasAgreementCommission = input.agreementCommissionBps !== undefined && input.agreementCommissionBps !== null;
+  const bps = hasAgreementCommission ? Number(input.agreementCommissionBps) : selectBps(rule, monthlyGmvMinor);
+  if (!Number.isInteger(bps) || bps < 0 || bps > 10_000) {
+    throw new Error('commission BPS must be an integer between 0 and 10000');
+  }
   const percentageFee = (input.grossMinor * BigInt(bps)) / 10_000n;
-  const calculatedCommissionMinor = rule.maxFeeMinor == null ? (percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee) : percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee > rule.maxFeeMinor ? rule.maxFeeMinor : percentageFee;
-  // A minimum is a floor, not a surcharge: it must never exceed the settled
-  // gross amount or create a negative partner net / fee on a zero-value case.
+  // A signed bilateral BPS value is exact for this referral. Global floors,
+  // caps and volume tiers apply only when no agreement snapshot was recorded.
+  const calculatedCommissionMinor = hasAgreementCommission
+    ? percentageFee
+    : rule.maxFeeMinor == null
+      ? (percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee)
+      : percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee > rule.maxFeeMinor ? rule.maxFeeMinor : percentageFee;
   const commissionMinor = calculatedCommissionMinor > input.grossMinor ? input.grossMinor : calculatedCommissionMinor;
   const partnerRevenueMinor = input.grossMinor - commissionMinor;
   const paymentCostMinor = input.paymentCostMinor ?? 0n, aiCostMinor = input.aiCostMinor ?? 0n, storageCostMinor = input.storageCostMinor ?? 0n;
@@ -115,39 +220,139 @@ export function calculatePartnerEconomics(input: PartnerEconomicsInput, rule: Pa
   return { vertical: input.vertical, partnerId: input.partnerId, grossMinor: input.grossMinor, commissionMinor, partnerRevenueMinor, paymentCostMinor, aiCostMinor, storageCostMinor, supportCostMinor, refundReserveMinor, taxMinor, contributionMarginMinor, contributionMarginBps, status, rule: { ...rule, percentBps: bps } };
 }
 
-export async function recordPartnerEconomics(input: PartnerEconomicsInput & { operationId: string }, db: Prisma.TransactionClient | typeof prisma = prisma) {
-  const existing = await db.transaction.findFirst({ where: { type: 'partner_economics', refType: input.vertical, refId: input.operationId } });
-  if (existing) return existing;
-  // The current settled case contributes to the month in which its rate is resolved.
-  // Resolve the tier from prior settlements plus this case, not the prior total alone.
-  const monthlyGmvMinor = input.monthlyGmvMinor ?? (await monthlyPartnerGmv(input.vertical, input.partnerId, new Date(), db)) + input.grossMinor;
-  const rule = await getPartnerEconomicsRule(input.vertical, db);
-  const breakdown = calculatePartnerEconomics({ ...input, monthlyGmvMinor }, rule);
-  const id = createHash('sha256').update(`partner-economics:${input.vertical}:${input.operationId}`).digest('hex').slice(0, 32);
-  const meta = {
-    kind: 'partner_economics', operationId: input.operationId, vertical: input.vertical, partnerId: input.partnerId,
-    economicsVersion: breakdown.rule.version,
-    policyVersion: PARTNER_ECONOMICS_POLICY_VERSION,
-    rule: { percentBps: breakdown.rule.percentBps, minFeeMinor: breakdown.rule.minFeeMinor.toString(), maxFeeMinor: breakdown.rule.maxFeeMinor?.toString() ?? null, subscriptionMinor: breakdown.rule.subscriptionMinor.toString(), effectiveFrom: breakdown.rule.effectiveFrom },
-    commissionMinor: breakdown.commissionMinor.toString(), partnerRevenueMinor: breakdown.partnerRevenueMinor.toString(), contributionMarginMinor: breakdown.contributionMarginMinor.toString(), contributionMarginBps: breakdown.contributionMarginBps, status: breakdown.status,
-    costs: { payment: breakdown.paymentCostMinor.toString(), ai: breakdown.aiCostMinor.toString(), storage: breakdown.storageCostMinor.toString(), support: breakdown.supportCostMinor.toString(), refundReserve: breakdown.refundReserveMinor.toString(), tax: breakdown.taxMinor.toString() },
-    branchId: input.branchId ?? null,
-    paymentId: input.paymentId ?? null,
-  } satisfies Prisma.InputJsonValue;
-  try {
-    // Serialize wallet initialization/update for each owner. The wallet unique
-    // key is a three-column key and the read→create sequence otherwise races
-    // when the first two operations for a partner arrive concurrently.
-    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dentvision.partner-wallet:GATEWAY:system:KZT'}))`;
-    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:PARTNER:${input.partnerId}:KZT`}))`;
-    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dentvision.partner-wallet:PLATFORM:system:KZT'}))`;
-    const gateway = await db.wallet.findUnique({ where: { ownerType_ownerId_currency: { ownerType: 'GATEWAY', ownerId: 'system', currency: 'KZT' } } })
-      ?? await db.wallet.create({ data: { ownerType: 'GATEWAY', ownerId: 'system', currency: 'KZT' } });
-    const partner = await db.wallet.findUnique({ where: { ownerType_ownerId_currency: { ownerType: 'PARTNER', ownerId: input.partnerId, currency: 'KZT' } } })
-      ?? await db.wallet.create({ data: { ownerType: 'PARTNER', ownerId: input.partnerId, currency: 'KZT' } });
-    const platform = await db.wallet.findUnique({ where: { ownerType_ownerId_currency: { ownerType: 'PLATFORM', ownerId: 'system', currency: 'KZT' } } })
-      ?? await db.wallet.create({ data: { ownerType: 'PLATFORM', ownerId: 'system', currency: 'KZT' } });
-    const transaction = await db.transaction.create({
+export class PartnerEconomicsOperationError extends Error {
+  constructor(
+    public readonly code: 'INVALID_OPERATION' | 'IDEMPOTENCY_CONFLICT',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PartnerEconomicsOperationError';
+  }
+}
+
+export async function recordPartnerEconomics(
+  input: PartnerEconomicsInput & { operationId: string },
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+) {
+  if (!input.operationId.trim() || input.operationId.length > 160 || input.grossMinor <= 0n) {
+    throw new PartnerEconomicsOperationError('INVALID_OPERATION', 'Операция партнёра должна иметь идентификатор и положительную сумму');
+  }
+  const paymentSource = input.paymentSource ?? PARTNER_PAYMENT_SOURCES.ORDER;
+  const expectedPaymentSource = resolvePartnerPaymentSourceIdentity(input.vertical, paymentSource);
+  const hasAgreementSnapshot = input.partnerAgreementId != null || input.partnerAgreementVersion != null || input.agreementCommissionBps != null;
+  if (!expectedPaymentSource) {
+    throw new PartnerEconomicsOperationError('INVALID_OPERATION', 'Источник оплаты не поддерживается для этой финансовой вертикали');
+  }
+  if (hasAgreementSnapshot && (
+    !input.partnerAgreementId
+    || typeof input.partnerAgreementVersion !== 'number' || !Number.isInteger(input.partnerAgreementVersion) || input.partnerAgreementVersion <= 0
+    || typeof input.agreementCommissionBps !== 'number' || !Number.isInteger(input.agreementCommissionBps) || input.agreementCommissionBps < 0 || input.agreementCommissionBps > 10_000
+  )) {
+    throw new PartnerEconomicsOperationError('INVALID_OPERATION', 'Снимок партнёрского соглашения неполон или содержит недопустимую комиссию');
+  }
+
+  const record = async (tx: Prisma.TransactionClient) => {
+    // This transaction-scoped lock makes the existence check and write one
+    // serialized operation. A retry waits for the first writer, then reads its
+    // committed result instead of racing into a unique-key error and leaving
+    // the PostgreSQL transaction in an aborted state.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-economics:${input.vertical}:${input.operationId}`}))`;
+    const existing = await tx.transaction.findFirst({
+      where: { type: 'partner_economics', refType: input.vertical, refId: input.operationId },
+    });
+    if (existing) {
+      const meta = existing.meta && typeof existing.meta === 'object' && !Array.isArray(existing.meta)
+        ? existing.meta as Record<string, unknown>
+        : {};
+      const sameOperation = existing.amount === input.grossMinor
+        && meta.partnerId === input.partnerId
+        && meta.vertical === input.vertical
+        && (meta.branchId ?? null) === (input.branchId ?? null)
+        && (meta.paymentId ?? null) === (input.paymentId ?? null)
+        && (meta.paymentSource ?? PARTNER_PAYMENT_SOURCES.ORDER) === paymentSource
+        && (meta.partnerAgreementId ?? null) === (input.partnerAgreementId ?? null)
+        && (meta.partnerAgreementVersion ?? null) === (input.partnerAgreementVersion ?? null)
+        && (meta.agreementCommissionBps ?? null) === (input.agreementCommissionBps ?? null);
+      if (!sameOperation) {
+        throw new PartnerEconomicsOperationError(
+          'IDEMPOTENCY_CONFLICT',
+          'Идентификатор финансовой операции уже использован с другими параметрами',
+        );
+      }
+      return existing;
+    }
+
+    if (!input.paymentId) {
+      throw new PartnerEconomicsOperationError(
+        'INVALID_OPERATION',
+        'Начисление партнёру требует идентификатор подтверждённого исходного платежа',
+      );
+    }
+    {
+      const payment = await tx.payment.findUnique({
+        where: { id: input.paymentId },
+        select: {
+          amount: true,
+          status: true,
+          sellerId: true,
+          sellerType: true,
+          domain: true,
+          currency: true,
+          refType: true,
+          refId: true,
+        },
+      });
+      if (!payment
+        || payment.status !== 'paid'
+        || payment.currency !== 'KZT'
+        || payment.amount !== input.grossMinor
+        || payment.sellerId !== input.partnerId
+        || payment.domain !== expectedPaymentSource.domain
+        || payment.sellerType !== expectedPaymentSource.sellerType
+        || payment.refType !== expectedPaymentSource.refType
+        || payment.refId !== input.operationId) {
+        throw new PartnerEconomicsOperationError(
+          'INVALID_OPERATION',
+          'Начисление отклонено: связанный платёж не подтверждён или не совпадает по сумме, владельцу и типу операции',
+        );
+      }
+    }
+
+    await assertPartnerFinancePeriodOpen({ vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId }, tx);
+    // The current settled case contributes to the month in which its rate is resolved.
+    // Resolve the tier from prior settlements plus this case, not the prior total alone.
+    const rule = await getPartnerEconomicsRule(input.vertical, tx, input.branchId);
+    const ruleBranchId = rule.scopeId ? input.branchId : undefined;
+    const monthlyGmvMinor = input.monthlyGmvMinor
+      ?? (await monthlyPartnerGmv(input.vertical, input.partnerId, new Date(), tx, ruleBranchId)) + input.grossMinor;
+    const breakdown = calculatePartnerEconomics({ ...input, monthlyGmvMinor }, rule);
+    const id = createHash('sha256').update(`partner-economics:${input.vertical}:${input.operationId}`).digest('hex').slice(0, 32);
+    const meta = {
+      kind: 'partner_economics', operationId: input.operationId, vertical: input.vertical, partnerId: input.partnerId,
+      economicsVersion: breakdown.rule.version,
+      policyVersion: PARTNER_ECONOMICS_POLICY_VERSION,
+      rule: { scopeId: breakdown.rule.scopeId ?? null, percentBps: breakdown.rule.percentBps, minFeeMinor: breakdown.rule.minFeeMinor.toString(), maxFeeMinor: breakdown.rule.maxFeeMinor?.toString() ?? null, subscriptionMinor: breakdown.rule.subscriptionMinor.toString(), effectiveFrom: breakdown.rule.effectiveFrom, volumeTiers: breakdown.rule.volumeTiers?.map((tier) => ({ upToMinor: tier.upToMinor?.toString() ?? null, percentBps: tier.percentBps })) ?? null },
+      commissionMinor: breakdown.commissionMinor.toString(), partnerRevenueMinor: breakdown.partnerRevenueMinor.toString(), contributionMarginMinor: breakdown.contributionMarginMinor.toString(), contributionMarginBps: breakdown.contributionMarginBps, status: breakdown.status,
+      costs: { payment: breakdown.paymentCostMinor.toString(), ai: breakdown.aiCostMinor.toString(), storage: breakdown.storageCostMinor.toString(), support: breakdown.supportCostMinor.toString(), refundReserve: breakdown.refundReserveMinor.toString(), tax: breakdown.taxMinor.toString() },
+      branchId: input.branchId ?? null,
+      paymentId: input.paymentId ?? null,
+      paymentSource,
+      partnerAgreementId: input.partnerAgreementId ?? null,
+      partnerAgreementVersion: input.partnerAgreementVersion ?? null,
+      agreementCommissionBps: input.agreementCommissionBps ?? null,
+    } satisfies Prisma.InputJsonValue;
+
+    // Global wallet lock ordering shared with refunds and payout execution.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dentvision.partner-wallet:GATEWAY:system:KZT'}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:PARTNER:${input.partnerId}:KZT`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dentvision.partner-wallet:PLATFORM:system:KZT'}))`;
+    const gateway = await tx.wallet.findUnique({ where: { ownerType_ownerId_currency: { ownerType: 'GATEWAY', ownerId: 'system', currency: 'KZT' } } })
+      ?? await tx.wallet.create({ data: { ownerType: 'GATEWAY', ownerId: 'system', currency: 'KZT' } });
+    const partner = await tx.wallet.findUnique({ where: { ownerType_ownerId_currency: { ownerType: 'PARTNER', ownerId: input.partnerId, currency: 'KZT' } } })
+      ?? await tx.wallet.create({ data: { ownerType: 'PARTNER', ownerId: input.partnerId, currency: 'KZT' } });
+    const platform = await tx.wallet.findUnique({ where: { ownerType_ownerId_currency: { ownerType: 'PLATFORM', ownerId: 'system', currency: 'KZT' } } })
+      ?? await tx.wallet.create({ data: { ownerType: 'PLATFORM', ownerId: 'system', currency: 'KZT' } });
+    const transaction = await tx.transaction.create({
       data: {
         id, type: 'partner_economics', status: 'completed', amount: breakdown.grossMinor, currency: 'KZT',
         refType: input.vertical, refId: input.operationId, meta,
@@ -161,20 +366,42 @@ export async function recordPartnerEconomics(input: PartnerEconomicsInput & { op
       },
       include: { ledgerEntries: true },
     });
-    await db.wallet.update({ where: { id: gateway.id }, data: { balance: { decrement: breakdown.grossMinor } } });
-    await db.wallet.update({ where: { id: partner.id }, data: { balance: { increment: breakdown.partnerRevenueMinor } } });
-    await db.wallet.update({ where: { id: platform.id }, data: { balance: { increment: breakdown.commissionMinor } } });
+    await tx.wallet.update({ where: { id: gateway.id }, data: { balance: { decrement: breakdown.grossMinor } } });
+    await tx.wallet.update({ where: { id: partner.id }, data: { balance: { increment: breakdown.partnerRevenueMinor } } });
+    await tx.wallet.update({ where: { id: platform.id }, data: { balance: { increment: breakdown.commissionMinor } } });
     return transaction;
-  } catch (error) {
-    const raced = await db.transaction.findFirst({ where: { type: 'partner_economics', refType: input.vertical, refId: input.operationId } });
-    if (raced) return raced;
-    throw error;
-  }
+  };
+
+  // Advisory locks must live until the ledger and wallet balances commit.
+  return db === prisma ? prisma.$transaction(record) : record(db as Prisma.TransactionClient);
 }
-export async function monthlyPartnerGmv(vertical: PartnerVertical, partnerId: string, at = new Date(), db: Prisma.TransactionClient | typeof prisma = prisma): Promise<bigint> {
+export async function monthlyPartnerGmv(
+  vertical: PartnerVertical,
+  partnerId: string,
+  at = new Date(),
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+  branchId?: string | null,
+): Promise<bigint> {
   const start = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
-  const rows = await db.transaction.findMany({ where: { type: 'partner_economics', refType: vertical, createdAt: { gte: start } }, select: { amount: true, meta: true } });
-  return rows.reduce((sum, row) => { const meta = (row.meta || {}) as Record<string, unknown>; return meta.partnerId === partnerId ? sum + row.amount : sum; }, 0n);
+  const rows = await db.transaction.findMany({
+    where: {
+      type: { in: ['partner_economics', 'partner_refund'] },
+      refType: vertical,
+      createdAt: { gte: start },
+      meta: {
+        path: ['partnerId'],
+        equals: partnerId,
+      },
+      ...(branchId ? { AND: [{ meta: { path: ['branchId'], equals: branchId } }] } : {}),
+    },
+    select: { type: true, amount: true, meta: true },
+  });
+  const net = rows.reduce((sum, row) => {
+    const meta = (row.meta || {}) as Record<string, unknown>;
+    if (meta.partnerId !== partnerId) return sum;
+    return row.type === 'partner_refund' ? sum - row.amount : sum + row.amount;
+  }, 0n);
+  return net > 0n ? net : 0n;
 }
 export interface PartnerEconomicsReconciliationRow {
   transactionId: string;
@@ -188,7 +415,18 @@ export interface PartnerEconomicsReconciliationRow {
   ledgerCreditMinor: bigint;
   balanced: boolean;
   amountsMatchSnapshot: boolean;
+  ledgerRoutingIntact: boolean;
+  transactionMetadataIntact: boolean;
   ruleSnapshotIntact: boolean;
+}
+
+export function commissionRuleScopeMatchesOperation(ruleScopeId: unknown, operationBranchId: unknown): boolean {
+  // Global rules can be inherited by any branch; a branch override must match
+  // the branch that produced the original transaction.
+  if (ruleScopeId === null || ruleScopeId === undefined) return true;
+  return typeof ruleScopeId === 'string'
+    && typeof operationBranchId === 'string'
+    && ruleScopeId === operationBranchId;
 }
 
 export async function reconcilePartnerEconomics(
@@ -198,37 +436,146 @@ export async function reconcilePartnerEconomics(
   const where: Prisma.TransactionWhereInput = { type: 'partner_economics' };
   if (opts.from || opts.to) where.createdAt = { ...(opts.from ? { gte: opts.from } : {}), ...(opts.to ? { lt: opts.to } : {}) };
   if (opts.vertical) where.refType = opts.vertical;
-  if (opts.partnerId) where.meta = { path: ['partnerId'], equals: opts.partnerId };
-  if (opts.branchId) where.meta = { path: ['branchId'], equals: opts.branchId };
-  const transactions = await db.transaction.findMany({ where, include: { ledgerEntries: { include: { wallet: { select: { ownerType: true, ownerId: true } } } } }, orderBy: { createdAt: 'asc' } });
-  const scopedTransactions = opts.branchId
-    ? transactions.filter((transaction) => {
-        const meta = (transaction.meta || {}) as Record<string, unknown>;
-        return meta.branchId === opts.branchId;
-      })
-    : transactions;
-  const rows = scopedTransactions.map((transaction) => {
+  const metaFilters: Prisma.TransactionWhereInput[] = [];
+  if (opts.partnerId) metaFilters.push({ meta: { path: ['partnerId'], equals: opts.partnerId } });
+  if (opts.branchId) metaFilters.push({ meta: { path: ['branchId'], equals: opts.branchId } });
+  if (metaFilters.length) where.AND = metaFilters;
+  const transactions = await db.transaction.findMany({
+    where,
+    include: { ledgerEntries: { include: { wallet: { select: { ownerType: true, ownerId: true } } } } },
+    orderBy: { createdAt: 'asc' },
+  });
+  const scopedTransactions = transactions.filter((transaction) => {
+    const meta = (transaction.meta || {}) as Record<string, unknown>;
+    return (!opts.partnerId || meta.partnerId === opts.partnerId)
+      && (!opts.branchId || meta.branchId === opts.branchId);
+  });
+  const rows = scopedTransactions.map((transaction): PartnerEconomicsReconciliationRow => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     const grossMinor = BigInt(transaction.amount);
-    const commissionMinor = BigInt(String(meta.commissionMinor ?? '0'));
-    const partnerRevenueMinor = BigInt(String(meta.partnerRevenueMinor ?? '0'));
-    const ledgerDebitMinor = transaction.ledgerEntries.filter((e) => e.direction === 'debit').reduce((s, e) => s + BigInt(e.amount), 0n);
-    const ledgerCreditMinor = transaction.ledgerEntries.filter((e) => e.direction === 'credit').reduce((s, e) => s + BigInt(e.amount), 0n);
+    const entries = transaction.ledgerEntries || [];
+    const debits = entries.filter((entry) => entry.direction === 'debit');
+    const credits = entries.filter((entry) => entry.direction === 'credit');
+    const ledgerDebitMinor = debits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    const ledgerCreditMinor = credits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     const balanced = ledgerDebitMinor === ledgerCreditMinor && ledgerDebitMinor === grossMinor;
-    const amountsMatchSnapshot = ledgerCreditMinor === partnerRevenueMinor + commissionMinor;
+
+    const parseSnapshotMinor = (value: unknown): bigint | null => {
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') return null;
+      const text = String(value).trim();
+      if (!/^(0|[1-9]\d*)$/.test(text)) return null;
+      try { return BigInt(text); } catch { return null; }
+    };
+    const storedVolumeTiersIntact = (value: unknown): boolean => {
+      if (value == null) return true;
+      if (!Array.isArray(value) || value.length > 20) return false;
+      let previousThreshold = -1n;
+      for (let index = 0; index < value.length; index += 1) {
+        const item = value[index];
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+        const tier = item as Record<string, unknown>;
+        if (!Number.isInteger(tier.percentBps) || Number(tier.percentBps) < 0 || Number(tier.percentBps) > 10_000) return false;
+        if (tier.upToMinor === null) {
+          if (index !== value.length - 1) return false;
+          continue;
+        }
+        const threshold = parseSnapshotMinor(tier.upToMinor);
+        if (threshold === null || threshold <= previousThreshold) return false;
+        previousThreshold = threshold;
+      }
+      return true;
+    };
+    const commissionSnapshot = parseSnapshotMinor(meta.commissionMinor);
+    const partnerRevenueSnapshot = parseSnapshotMinor(meta.partnerRevenueMinor);
+    const commissionMinor = commissionSnapshot ?? 0n;
+    const partnerRevenueMinor = partnerRevenueSnapshot ?? 0n;
+    const partnerId = String(meta.partnerId || '');
+
+    // Total equality alone cannot detect a wrong wallet receiving the money.
+    // Verify the exact debit/credit ownership and each amount independently.
+    const partnerCredits = credits.filter((entry) =>
+      entry.wallet?.ownerType === 'PARTNER' && entry.wallet?.ownerId === partnerId);
+    const platformCredits = credits.filter((entry) =>
+      entry.wallet?.ownerType === 'PLATFORM' && entry.wallet?.ownerId === 'system');
+    const ledgerRoutingIntact = Boolean(partnerId)
+      && entries.length === 3
+      && debits.length === 1
+      && credits.length === 2
+      && debits[0]?.wallet?.ownerType === 'GATEWAY'
+      && debits[0]?.wallet?.ownerId === 'system'
+      && BigInt(debits[0]?.amount ?? 0) === grossMinor
+      && partnerCredits.length === 1
+      && platformCredits.length === 1
+      && BigInt(partnerCredits[0]?.amount ?? 0) === partnerRevenueMinor
+      && BigInt(platformCredits[0]?.amount ?? 0) === commissionMinor;
+
+    const amountsMatchSnapshot = commissionSnapshot !== null
+      && partnerRevenueSnapshot !== null
+      && commissionMinor >= 0n
+      && partnerRevenueMinor >= 0n
+      && partnerRevenueMinor + commissionMinor === grossMinor
+      && ledgerCreditMinor === partnerRevenueMinor + commissionMinor;
+
+    const transactionMetadataIntact = transaction.type === 'partner_economics'
+      && transaction.status === 'completed'
+      && transaction.currency === 'KZT'
+      && transaction.refType === meta.vertical
+      && Boolean(transaction.refId)
+      && transaction.refId === meta.operationId
+      && Boolean(partnerId);
+
     const storedRule = (meta.rule || {}) as Record<string, unknown>;
+    const costs = (meta.costs || {}) as Record<string, unknown>;
+    const minFeeMinor = parseSnapshotMinor(storedRule.minFeeMinor);
+    const maxFeeMinor = storedRule.maxFeeMinor === null ? null : parseSnapshotMinor(storedRule.maxFeeMinor);
+    const subscriptionMinor = parseSnapshotMinor(storedRule.subscriptionMinor);
+    const costKeys = ['payment', 'ai', 'storage', 'support', 'refundReserve', 'tax'] as const;
+    const costsIntact = costKeys.every((key) => parseSnapshotMinor(costs[key]) !== null);
     const ruleSnapshotIntact =
-      Number.isInteger(Number(meta.economicsVersion)) &&
-      Number(meta.economicsVersion) > 0 &&
-      Number.isInteger(Number(meta.economicsVersion)) &&
-      Number.isFinite(Number(storedRule.percentBps)) &&
-      typeof storedRule.effectiveFrom === 'string' &&
-      storedRule.effectiveFrom.length > 0 &&
-      storedRule.minFeeMinor !== undefined &&
-      storedRule.subscriptionMinor !== undefined;
-    return { transactionId: transaction.id, vertical: transaction.refType as PartnerVertical, operationId: transaction.refId || '', partnerId: String(meta.partnerId || ''), grossMinor, commissionMinor, partnerRevenueMinor, ledgerDebitMinor, ledgerCreditMinor, balanced, amountsMatchSnapshot, ruleSnapshotIntact };
+      Number.isInteger(Number(meta.economicsVersion))
+      && Number(meta.economicsVersion) > 0
+      && typeof meta.policyVersion === 'string'
+      && meta.policyVersion.trim().length > 0
+      && Number.isInteger(Number(storedRule.percentBps))
+      && Number(storedRule.percentBps) >= 0
+      && Number(storedRule.percentBps) <= 10_000
+      && typeof storedRule.effectiveFrom === 'string'
+      && Number.isFinite(Date.parse(storedRule.effectiveFrom))
+      && commissionRuleScopeMatchesOperation(storedRule.scopeId, meta.branchId)
+      && minFeeMinor !== null
+      && (storedRule.maxFeeMinor === null || maxFeeMinor !== null)
+      && (maxFeeMinor === null || minFeeMinor <= maxFeeMinor)
+      && subscriptionMinor !== null
+      && storedVolumeTiersIntact(storedRule.volumeTiers)
+      && costsIntact;
+
+    return {
+      transactionId: transaction.id,
+      vertical: transaction.refType as PartnerVertical,
+      operationId: transaction.refId || '',
+      partnerId,
+      grossMinor,
+      commissionMinor,
+      partnerRevenueMinor,
+      ledgerDebitMinor,
+      ledgerCreditMinor,
+      balanced,
+      amountsMatchSnapshot,
+      ledgerRoutingIntact,
+      transactionMetadataIntact,
+      ruleSnapshotIntact,
+    };
   });
-  return { rows, discrepancies: rows.filter((row) => !row.balanced || !row.amountsMatchSnapshot || !row.ruleSnapshotIntact).length };
+  return {
+    rows,
+    discrepancies: rows.filter((row) =>
+      !row.balanced
+      || !row.amountsMatchSnapshot
+      || !row.ledgerRoutingIntact
+      || !row.transactionMetadataIntact
+      || !row.ruleSnapshotIntact,
+    ).length,
+  };
 }
 
 export function canonicalPartnerEconomicsRules(): PartnerEconomicsRule[] {
@@ -320,7 +667,10 @@ export async function getPartnerEconomicsTransparency(
     };
   }
   if (opts.vertical) where.refType = opts.vertical;
-  if (opts.partnerId) where.meta = { path: ['partnerId'], equals: opts.partnerId };
+  const metaFilters: Prisma.TransactionWhereInput[] = [];
+  if (opts.partnerId) metaFilters.push({ meta: { path: ['partnerId'], equals: opts.partnerId } });
+  if (opts.branchId) metaFilters.push({ meta: { path: ['branchId'], equals: opts.branchId } });
+  if (metaFilters.length) where.AND = metaFilters;
   const transactions = await db.transaction.findMany({
     where,
     orderBy: { createdAt: 'desc' },
@@ -330,18 +680,20 @@ export async function getPartnerEconomicsTransparency(
   // Keep a second, application-level branch boundary so alternate DB adapters,
   // test doubles, or future query refactors cannot accidentally return another
   // branch's financial rows after the database predicate is assembled.
-  const scopedTransactions = opts.branchId
-    ? transactions.filter((transaction) => {
-        const meta = (transaction.meta || {}) as Record<string, unknown>;
-        return meta.branchId === opts.branchId;
-      })
-    : transactions;
+  const scopedTransactions = transactions.filter((transaction) => {
+    const meta = (transaction.meta || {}) as Record<string, unknown>;
+    return (!opts.partnerId || meta.partnerId === opts.partnerId)
+      && (!opts.branchId || meta.branchId === opts.branchId);
+  });
 
   const partnerIds = [...new Set(scopedTransactions.map((transaction) => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     return typeof meta.partnerId === 'string' ? meta.partnerId : '';
   }).filter(Boolean))];
-  const payoutRows = partnerIds.length
+  // Payout wallets belong to the partner organization, not to individual
+  // branches. Suppress this organization-level amount in a branch-filtered
+  // report rather than presenting it as if it were a branch payout.
+  const payoutRows = !opts.branchId && partnerIds.length
     ? await db.payout.findMany({
         where: { wallet: { ownerType: 'PARTNER', ownerId: { in: partnerIds } } },
         select: { id: true, amount: true, status: true, wallet: { select: { ownerId: true } }, createdAt: true },
@@ -359,7 +711,7 @@ export async function getPartnerEconomicsTransparency(
     }
   }
 
-  const rows = transactions.map((transaction): PartnerEconomicsTransparencyRow => {
+  const rows = scopedTransactions.map((transaction): PartnerEconomicsTransparencyRow => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     const cost = (meta.costs || {}) as Record<string, unknown>;
     const costMinor = ['payment', 'ai', 'storage', 'support', 'refundReserve', 'tax'].reduce((sum, key) => {

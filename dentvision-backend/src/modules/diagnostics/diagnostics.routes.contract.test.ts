@@ -8,6 +8,10 @@ const source = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts'),
   'utf8',
 );
+const paymentCostSource = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/diagnostics/partnerReferralPayment.ts'),
+  'utf8',
+);
 const serviceSource = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/diagnostics/diagnostics.service.ts'),
   'utf8',
@@ -58,6 +62,27 @@ const teamUi = readFileSync(
 );
 
 describe('diagnostics route contract', () => {
+  it('validates and rate-limits public partner registration before persistence', () => {
+    const start = source.indexOf("diagnosticsRouter.post('/register'");
+    const end = source.indexOf('diagnosticsRouter.use(authenticate)', start);
+    const registerRoute = source.slice(start, end);
+    expect(registerRoute).toContain('diagnosticRegistrationLimiter');
+    expect(registerRoute).toContain('parseDiagnosticRegistrationRequest(req.body)');
+    expect(registerRoute).toContain('if (!input)');
+    expect(registerRoute).not.toContain('...req.body');
+  });
+
+  it('does not expose internal exceptions from the public partner registration endpoint', () => {
+    const start = source.indexOf("diagnosticsRouter.post('/register'");
+    const end = source.indexOf('diagnosticsRouter.use(authenticate)', start);
+    const registerRoute = source.slice(start, end);
+    expect(start).toBeGreaterThan(-1);
+    expect(registerRoute).toContain('safeErrorKind(error)');
+    expect(registerRoute).not.toContain('error: error.message');
+    expect(registerRoute).not.toContain('error: e.message');
+    expect(registerRoute).toContain('Не удалось отправить заявку на подключение диагностического центра');
+  });
+
   it('has no shadowed duplicate HTTP method + path handlers', () => {
     const routes = [...source.matchAll(/diagnosticsRouter\.(get|post|patch|delete)\('([^']+)'/g)]
       .map((match) => `${match[1].toUpperCase()} ${match[2]}`);
@@ -121,11 +146,34 @@ describe('diagnostics route contract', () => {
     const readRoute = source.slice(readStart, payStart);
     const payRoute = source.slice(payStart, payStart + 1700);
 
-    expect(readRoute).toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    expect(readRoute).toContain('canReadPartnerSettlements(req.user)');
+    const readHelperStart = source.indexOf('async function canReadPartnerSettlements');
+    const readHelperEnd = source.indexOf('async function resolveLaboratoryCashierReferralIds', readHelperStart);
+    expect(source.slice(readHelperStart, readHelperEnd)).toContain("hasPartnerScopedPermission(user, 'billing.read')");
     expect(readRoute).toContain('canRequestPayment: await canManagePartnerSettlement(req.user)');
-    expect(readRoute).not.toContain('canManagePartnerSettlement(req.user)))');
+    expect(readRoute).toContain('canReadSettlements');
     expect(payRoute).toContain('canManagePartnerSettlement(req.user)');
-    expect(source).toContain("return hasPartnerScopedPermission(user, 'billing.manage')");
+    expect(source).toContain("hasOrganizationFinanceRole && hasPartnerScopedPermission(user, 'billing.manage')");
+  });
+
+  it('records settlement payment audit once across retries and concurrent requests', () => {
+    const auditStart = source.indexOf('async function auditSettlementPaymentRequestOnce');
+    const auditEnd = source.indexOf("diagnosticsRouter.get('/settlements'", auditStart);
+    const auditHelper = source.slice(auditStart, auditEnd);
+    expect(auditHelper).toContain('tx.idempotencyRecord.create');
+    expect(auditHelper).toContain('await auditFromReq(req');
+    expect(auditHelper).toContain("code === 'P2002'");
+    expect(auditHelper).toContain('await prisma.$transaction');
+    expect(source).toContain('auditSettlementPaymentRequestOnce(req, settlement)');
+  });
+
+  it('never returns raw payment-provider or database errors from settlement invoice creation', () => {
+    const payStart = source.indexOf("diagnosticsRouter.post('/settlements/:id/pay'");
+    const payEnd = source.indexOf("diagnosticsRouter.get('/stats'", payStart);
+    const payRoute = source.slice(payStart, payEnd);
+    expect(payRoute).toContain('resolveSettlementPaymentPublicError(error');
+    expect(payRoute).toContain('safeErrorKind(error)');
+    expect(payRoute).not.toContain('error?.message');
   });
 
   it('exposes diagnostic partner settlements only inside the active organization context', () => {
@@ -136,6 +184,56 @@ describe('diagnostics route contract', () => {
     expect(source).toContain('canManagePartnerSettlement(req.user)');
     expect(source).toContain("if (req.query.ownerType || req.query.ownerId)");
     expect(source).toContain("commissionMinor: settlement.commissionMinor.toString()");
+  });
+
+  it('uses effective scoped billing permissions for laboratory cashier guards', () => {
+    const billingGuardStart = source.indexOf('async function canManagePartnerBilling');
+    const billingGuardEnd = source.indexOf('async function canManagePartnerSettlement', billingGuardStart);
+    const billingGuard = source.slice(billingGuardStart, billingGuardEnd);
+    expect(billingGuard).toContain("hasPartnerScopedPermission(user, 'billing.manage')");
+    expect(billingGuard).not.toContain('hasPartnerManagementSuffix');
+
+    const partnerPermissionStart = source.indexOf('async function hasPartnerScopedPermission');
+    const partnerPermissionEnd = source.indexOf('async function canManageDiagnosticCenterCatalog', partnerPermissionStart);
+    const partnerPermission = source.slice(partnerPermissionStart, partnerPermissionEnd);
+    expect(partnerPermission).toContain('resolveUserPermissionOverrides(user.id, organizationId)');
+    expect(partnerPermission).toContain('permissionAllowedWithOverrides');
+    expect(partnerPermission).toContain('partnerRoleKeysHavePermission(roleKeys, permission)');
+  });
+
+  it('scopes laboratory cashier and platform settlements by organization or active branch authority', () => {
+    const labCashier = source.slice(
+      source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'"),
+      source.indexOf("diagnosticsRouter.delete('/referrals/:id'"),
+    );
+    expect(labCashier).toContain('resolveLaboratoryCashierReferralIds(String(req.params.id), req.user)');
+    expect(labCashier).toContain('scopedReferralIds.includes(referralId)');
+
+    const settlementList = source.slice(
+      source.indexOf("diagnosticsRouter.get('/settlements'"),
+      source.indexOf("diagnosticsRouter.post('/settlements/:id/pay'"),
+    );
+    const settlementPay = source.slice(
+      source.indexOf("diagnosticsRouter.post('/settlements/:id/pay'"),
+      source.indexOf("diagnosticsRouter.get('/stats'"),
+    );
+    expect(settlementList).toContain('canReadPartnerSettlements(req.user)');
+    expect(settlementPay).toContain('canManagePartnerSettlement(req.user)');
+    expect(source).toContain("definition?.defaultScope === 'ORGANIZATION'");
+    expect(source).toContain("definition.defaultScope === 'BRANCH'");
+  });
+
+  it('validates diagnostic cashier amounts in exact tenge and tiyn units', () => {
+    expect(source).toContain("import { parseTengeToMinor, serializeBigInt } from '../../lib/money.js'");
+    expect(source).toContain('function minorUnitsToDecimalString(amountMinor: bigint)');
+    expect(source).toContain('function parseReferralCost(value: unknown');
+    expect(source).toContain('const amountMinor = parseTengeToMinor(value)');
+    expect(source).toContain('absolute % 100n');
+    expect(source).toContain('resolvePartnerReferralPaymentCost');
+    expect(paymentCostSource).toContain('parseTengeToMinor(raw)');
+    expect(paymentCostSource).toContain('не более двух знаков после запятой');
+    expect(paymentCostSource).toContain('PARTNER_AGREED_PRICE_MISMATCH');
+    expect(paymentCostSource).toContain('requested !== amountMinor');
   });
 
   it('keeps payment transition separate from referral status', () => {
@@ -176,6 +274,7 @@ describe('diagnostics route contract', () => {
       source.indexOf("const DIAGNOSTIC_MODALITY_KINDS"),
     );
     expect((labPricingSection.match(/if \(!\(await canManagePartnerCatalog\(req\.user\)\)\)/g) || [])).toHaveLength(2);
+    expect(source).toContain("hasPartnerScopedPermission(user, 'lab.write')");
 
     const billingSection = source.slice(source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'"), source.indexOf("diagnosticsRouter.delete('/referrals/:id'"));
     // Center collection uses the center's effective diagnostics/billing policy;
@@ -261,13 +360,16 @@ describe('diagnostics route contract', () => {
     expect(detailRoute).toContain('events');
   });
 
-  it('minimizes patient names in the worklist for finance-only partner roles', () => {
+  it('minimizes patient names and finance fields using effective permissions in the worklist', () => {
     const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist'");
     const end = source.indexOf("diagnosticsRouter.get('/centers/:centerId/worklist/:referralId'", start);
     const worklistRoute = source.slice(start, end);
-    expect(worklistRoute).toContain('canReadDiagnosticCenterClinicalDetail(roleKeys)');
+    expect(worklistRoute).toContain("hasPartnerScopedPermission(req.user, 'medical.read')");
+    expect(worklistRoute).toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
     expect(worklistRoute).toContain("patientName: 'Пациент'");
-    expect(worklistRoute).toContain('activePartnerRoleKeys(req.user)');
+    expect(worklistRoute).toContain('redactPartnerReferralFinancials');
+    expect(worklistRoute).not.toContain('partnerRoleKeysHavePermission(roleKeys,');
+    expect(worklistRoute).not.toContain('canReadDiagnosticCenterClinicalDetail(roleKeys)');
   });
 
   it('checks the clinical-detail capability before fetching the full referral payload', () => {
@@ -345,14 +447,14 @@ describe('diagnostics route contract', () => {
     const worklistModalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
     const worklistModalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", worklistModalityStart);
     const worklistModalityRoute = source.slice(worklistModalityStart, worklistModalityEnd);
-    expect(worklistModalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(worklistModalityRoute).toContain('hasCenterBookingWriteAccess(centerAccess)');
     expect(worklistModalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
 
     const paymentStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
     const paymentEnd = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'", paymentStart);
     const paymentRoute = source.slice(paymentStart, paymentEnd);
-    expect(paymentRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
-    expect(paymentRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+    expect(paymentRoute).toContain('hasCenterBookingClinicalReadAccess(centerAccess)');
+    expect(paymentRoute).toContain('hasCenterBookingFinanceManageAccess(centerAccess)');
   });
 
   it('applies diagnostic-center branch scope to direct referral and file operations', () => {
@@ -379,18 +481,58 @@ describe('diagnostics route contract', () => {
     const modalityRoute = source.slice(modalityStart, modalityEnd);
     expect(modalityRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(modalityRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
-    expect(modalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(modalityRoute).toContain('hasCenterBookingWriteAccess(centerAccess)');
     expect(modalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
     expect(modalityRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(modalityRoute.indexOf('prisma.referral.update'));
 
     const cashierStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
     const cashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", cashierStart);
     const cashierRoute = source.slice(cashierStart, cashierEnd);
-    expect(cashierRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
-    expect(cashierRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+    expect(cashierRoute).toContain('hasCenterBookingClinicalReadAccess(centerAccess)');
+    expect(cashierRoute).toContain('hasCenterBookingFinanceManageAccess(centerAccess)');
     expect(cashierRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(cashierRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
-    expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('prisma.referral.updateMany'));
+    expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('tx.referral.updateMany'));
+    expect(cashierRoute).toContain("action: 'diagnostics.center.cashier.collect'");
+    expect(cashierRoute).toContain('await auditFromReq(req');
+    expect(cashierRoute).toContain('await prisma.$transaction');
+    expect(cashierRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
+    expect(cashierRoute).toContain('return res.status(500)');
+    expect(cashierRoute).toContain('safeErrorKind(error)');
+    expect(cashierRoute).not.toContain('e.message');
+
+    const labCashierStart = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'");
+    const labCashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", labCashierStart);
+    const labCashierRoute = source.slice(labCashierStart, labCashierEnd);
+    expect(labCashierRoute).toContain('where: { id: referralId, labId: req.params.id, paid: false }');
+    expect(labCashierRoute).toContain("action: 'diagnostics.laboratory.cashier.collect'");
+    expect(labCashierRoute).toContain('await auditFromReq(req');
+    expect(labCashierRoute).toContain('redactPartnerReferralForList');
+    expect(labCashierRoute).toContain('canReadClinical: false');
+    expect(labCashierRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
+    expect(labCashierRoute).toContain('return res.status(500)');
+    expect(labCashierRoute).toContain('safeErrorKind(error)');
+    expect(labCashierRoute).not.toContain('e.message');
+
+    const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
+    const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
+    const markPaidRoute = source.slice(markPaidStart, markPaidEnd);
+    expect(markPaidRoute).toContain('await prisma.$transaction');
+    expect(markPaidRoute).toContain('tx.referral.updateMany');
+    expect(markPaidRoute).toContain('clinicId: referralScope.clinicId');
+    expect(markPaidRoute).toContain("action: 'diagnostics.referral.mark_paid'");
+    expect(markPaidRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
+    expect(markPaidRoute).toContain("select: { clinicId: true, centerId: true, labId: true, cost: true, partnerPriceMinorSnapshot: true }");
+    expect(markPaidRoute).toContain('const isClinicOnlyReferral = !referralScope.centerId && !referralScope.labId;');
+    expect(markPaidRoute).toContain('isActiveClinicContext(req.user, clinicId)');
+    expect(markPaidRoute).toContain("hasClinicScopedPermission(req.user, clinicId, 'billing.manage')");
+    expect(markPaidRoute).toContain("hasClinicScopedPermission(req.user, clinicId, 'medical.read')");
+    expect(markPaidRoute).toContain("hasClinicScopedPermission(req.user, clinicId, 'patients.read')");
+    expect(markPaidRoute).toContain('redactPartnerReferralForList(data, access)');
+    expect(markPaidRoute).not.toContain('canReadClinical: true, canReadFinance: true');
+    expect(markPaidRoute).toContain('return res.status(500)');
+    expect(markPaidRoute).toContain('safeErrorKind(error)');
+    expect(markPaidRoute).not.toContain('e.message');
 
     const fileDeleteStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
     const fileDeleteEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileDeleteStart);
@@ -428,11 +570,6 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("diagnosticsRouter.get('/referrals/:id', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true)");
-    const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
-    const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
-    const markPaidRoute = source.slice(markPaidStart, markPaidEnd);
-    expect(markPaidRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
-    expect(markPaidRoute).toContain("centerAccess.permissions.includes('billing.manage')");
   });
 
   it('lists center personnel only to managers in the active diagnostic-center context', () => {
@@ -535,6 +672,8 @@ describe('diagnostics route contract', () => {
     expect(assignRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(assignRoute).toContain("centerAccess!.permissions.includes('staff.read')");
     expect(assignRoute).toContain("centerAccess!.permissions.includes('diagnostics.write')");
+    expect(assignRoute).toContain('hasCenterBookingStaffWriteAccess(centerAccess!)');
+    expect(assignRoute).toContain("эффективного права staff.write или staff.manage");
     expect(assignRoute).toContain('branchMemberships:');
     expect(assignRoute).toContain("role: 'operator'");
     expect(assignRoute).toContain("role: 'radiologist'");
@@ -811,6 +950,12 @@ describe('diagnostics route contract', () => {
     expect(teamUi).toContain("canManageInvitations && !member.isOwner && member.role !== 'owner'");
     expect(teamUi).toContain('canManageBranches && !member.isOwner');
     expect(teamUi).toContain("member.isOwner ? 'Владелец' : ROLE_LABELS[member.role] || member.role");
+  });
+
+
+  it('uses execute semantics for the global commission-rule advisory lock', () => {
+    expect(source).toContain("await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('commission-rules:diagnostics:global'))`");
+    expect(source).not.toContain("await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('commission-rules:diagnostics:global'))`");
   });
 
 });

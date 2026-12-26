@@ -6,6 +6,7 @@ on:
       - main
       - 'integrate/**'
       - 'feature/**'
+      - 'audit/**'
   pull_request:
     branches: [main]
 
@@ -44,6 +45,8 @@ jobs:
 
   lint-test:
     runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: http://127.0.0.1:3001
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,12 +74,22 @@ jobs:
           npm audit --json > security-audit/root-npm-audit.json || true
           (cd dentvision-backend && npm audit --json > ../security-audit/backend-npm-audit.json || true)
           node -e "for (const f of ['security-audit/root-npm-audit.json','security-audit/backend-npm-audit.json']) { try { const r=require('./'+f); console.log(f, JSON.stringify(r.metadata?.vulnerabilities || {})); } catch (e) { console.error(f, 'report unavailable:', e.message); } }"
+      - name: Test system-map AST analysis
+        run: npx tsx --test quality-scripts/system-map.test.ts
       - name: Generate system map
         run: npm run system-map --prefix dentvision-backend
       - name: Output generated system map for reconciliation
         run: cat docs/SYSTEM_MAP.md
       - name: Validate generated system map
         run: git diff --exit-code -- docs/SYSTEM_MAP.md
+      - name: Test TypeScript export usage audit
+        run: npx tsx --test quality-scripts/export-usage.test.ts
+      - name: Generate TypeScript export usage audit
+        run: npx tsx quality-scripts/export-usage.ts
+      - name: Output generated export usage audit for reconciliation
+        run: cat docs/EXPORT_USAGE_AUDIT.md
+      - name: Validate generated export usage audit
+        run: git diff --exit-code -- docs/EXPORT_USAGE_AUDIT.md
       - run: npm test
       - name: Upload npm audit reports
         if: always()
@@ -92,9 +105,10 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    # Serial release gates exceeded the former 60-minute job budget.
-    # The old timeout cancelled Role/Context and every later gate.
-    timeout-minutes: 180
+    # The 180-minute run stopped before the 49-role desktop/tablet Visual Agent matrix
+    # finished: only 76 of 98 role/viewport tests had completion manifests.
+    # Preserve time for business-owner/org-owner lifecycle and fail-closed artifact gates.
+    timeout-minutes: 240
     services:
       postgres:
         image: postgres:16
@@ -114,6 +128,7 @@ jobs:
       CORS_ORIGIN: http://127.0.0.1:3000,http://localhost:3000
       FRONTEND_URL: http://127.0.0.1:3000
       SEED_E2E_FIXTURES: 'true'
+      RB035_FINANCE_INTEGRATION: 'true'
       VISUAL_EVIDENCE_DIR: e2e/visual-evidence/${{ github.run_id }}
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dentvision?connection_limit=20&pool_timeout=30
       RATE_LIMIT_API_MAX: '100000'
@@ -132,6 +147,7 @@ jobs:
       VITE_API_URL: http://127.0.0.1:3001
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -153,6 +169,11 @@ jobs:
         working-directory: dentvision-backend
       - name: Sync Prisma schema for the isolated E2E database
         run: npx prisma db push --skip-generate
+        working-directory: dentvision-backend
+      - name: Apply RB-035 period-close and payout idempotency migrations
+        run: |
+          npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261221090000_partner_finance_period_closes/migration.sql
+          npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261221100000_partner_payout_idempotency/migration.sql
         working-directory: dentvision-backend
       - name: Apply organization-scoped legal partner context migration
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261123130000_legal_partner_contexts/migration.sql
@@ -249,6 +270,48 @@ jobs:
         working-directory: dentvision-backend
       - name: Seed canonical IAM roles and E2E partner contexts
         run: npx tsx prisma/seed-permissions.ts
+        working-directory: dentvision-backend
+      - name: Run RB-041 structural RLS inventory on isolated E2E database
+        run: |
+          npx tsx src/scripts/rlsInventory.ts > /tmp/rls-inventory.json
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('/tmp/rls-inventory.json', 'utf8'));
+          const checks = [
+            [Number.isInteger(report.summary?.tableCount) && report.summary.tableCount > 0, 'catalog inventory must include public tables'],
+            [Array.isArray(report.tables) && report.tables.length === report.summary.tableCount, 'table rows must match the catalog count'],
+            [report.source?.includes('no business-table rows queried'), 'source must confirm catalog-only inventory'],
+            [report.runtimePrincipal?.isSuperuser === true, 'isolated E2E database principal must be the expected postgres superuser'],
+            [typeof report.runtimePrincipal?.sessionUserCanAssumeElevatedRole === 'boolean', 'session-role membership check must be present'],
+            [report.tables.every((table) => table.preflight?.policySemanticsReviewed === false && table.preflight?.releaseApproved === false), 'preflight must never auto-approve policy semantics'],
+            [Array.isArray(report.summary?.globalPreflightBlockers) && report.summary.globalPreflightBlockers.includes('RUNTIME_ROLE_IS_SUPERUSER'), 'preflight must detect the elevated E2E runtime principal'],
+          ];
+          const failures = checks.filter(([passed]) => !passed).map(([, message]) => message);
+          if (failures.length) {
+            for (const failure of failures) console.error('[RB-041]', failure);
+            process.exit(1);
+          }
+          console.log(JSON.stringify({
+            tableCount: report.summary.tableCount,
+            rlsEnabledCount: report.summary.rlsEnabledCount,
+            forceRlsCount: report.summary.forceRlsCount,
+            policyCount: report.summary.policyCount,
+            tablesRequiringPolicyReview: report.summary.tablesRequiringPolicySemanticsReview,
+            runtimePrincipal: {
+              isSuperuser: report.runtimePrincipal.isSuperuser,
+              bypassesRls: report.runtimePrincipal.bypassesRls,
+              canCreateRoles: report.runtimePrincipal.canCreateRoles,
+              canCreateDatabases: report.runtimePrincipal.canCreateDatabases,
+            },
+            expectedBlockersDetected: report.summary.globalPreflightBlockers.includes('RUNTIME_ROLE_IS_SUPERUSER'),
+          }, null, 2));
+          NODE
+        working-directory: dentvision-backend
+      - name: Run transaction-local tenant context smoke on isolated E2E database
+        run: npx tsx src/scripts/tenantRlsContextSmoke.ts
+        working-directory: dentvision-backend
+      - name: Run RB-035 PostgreSQL concurrency and recovery acceptance
+        run: npx tsx src/modules/finance/partner-finance-concurrency.integration.ts
         working-directory: dentvision-backend
       - name: Start backend
         run: nohup npx tsx src/index.ts > /tmp/backend.log 2>&1 &
@@ -534,11 +597,12 @@ jobs:
 
       - name: Verify Playwright artifact redaction
         id: redact_artifact_test
-        if: always()
+        # A cancelled job can skip checkout; do not run scripts in an empty workspace.
+        if: always() && steps.checkout.outcome == 'success'
         run: python3 quality-scripts/test-redact-playwright-artifacts.py
       - name: Redact authentication material from Playwright artifacts
         id: redact_artifacts
-        if: always() && steps.redact_artifact_test.outcome == 'success'
+        if: always() && steps.checkout.outcome == 'success' && steps.redact_artifact_test.outcome == 'success'
         run: >-
           python3 quality-scripts/redact-playwright-artifacts.py
           e2e/test-results playwright-report .playwright-cli

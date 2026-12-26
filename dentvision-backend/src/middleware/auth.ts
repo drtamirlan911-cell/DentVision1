@@ -6,6 +6,7 @@ import { isGuestEmail } from '../lib/guestAiQuota.js';
 import { setCsrfCookie } from './csrf.js';
 import type { AuthRequest, AuthUser } from '../types/index.js';
 import type { UserRole } from '@prisma/client';
+import { PARTNER_ROLE_BY_KEY } from '../lib/roleAccessRegistry.js';
 
 const ROLE_KEY_MAP: Record<string, UserRole> = {
   SUPERADMIN: 'SUPERADMIN', superadmin: 'SUPERADMIN',
@@ -120,8 +121,30 @@ export function isBranchContextRecoveryPath(pathname: string): boolean {
   return BRANCH_CONTEXT_RECOVERY_PATHS.has(String(pathname || '').split('?')[0]);
 }
 
+/**
+ * A revoked branch assignment must block operational APIs, but it must not
+ * trap the caller inside an obsolete tenant context. Identity/context recovery
+ * endpoints are allowed to proceed without restoring that stale branch claim.
+ */
+/** Canonical partner roles with ORGANIZATION scope may select any active branch in their own tenant. */
+export function isOrganizationWidePartnerRoleKey(roleKey: string): boolean {
+  const normalized = String(roleKey || '').trim().replace(/\./g, '_').toUpperCase();
+  return PARTNER_ROLE_BY_KEY[normalized]?.defaultScope === 'ORGANIZATION';
+}
+
+export function shouldRejectUnassignedBranchSelection(
+  pathname: string,
+  isOrganizationManager: boolean,
+  hasActiveAssignment: boolean,
+): boolean {
+  return !isOrganizationManager && !hasActiveAssignment && !isBranchContextRecoveryPath(pathname);
+}
+
 export function isOrganizationBranchManagerRoleKey(roleKey: string): boolean {
-  const key = String(roleKey || '').trim().toLowerCase();
+  const key = String(roleKey || '').trim().toLowerCase().replace(/\./g, '_');
+  // Global governance identities must never inherit tenant branch scope from a
+  // matching role-name suffix. Their platform capabilities are checked separately.
+  if (key.startsWith('platform_')) return false;
   return ['owner', 'org_owner', 'admin', 'org_admin'].includes(key) || /_(owner|admin)$/.test(key);
 }
 
@@ -191,6 +214,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     let effectiveSupplierId: string | undefined;
     let unifiedBranchIds: string[] = [];
     let organizationWideBranchIds: string[] = [];
+    let hasOrganizationWidePartnerScope = false;
     let effectiveRole = user.role;
     let effectiveBranchId: string | undefined;
 
@@ -217,13 +241,22 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
           }
           const scopedRole = resolveActivePersonRole(person.personRoles, payload.organizationId);
           if (!scopedRole) {
-            return res.status(403).json({ ok: false, error: 'У вас нет активной роли в этой организации' });
-          }
+            // The old tenant token may outlive an offboarding action. Permit
+            // identity/context recovery so the client can load another active
+            // workspace or choose a valid one; operational APIs remain denied.
+            if (!isBranchContextRecoveryPath(requestPath)) {
+              return res.status(403).json({ ok: false, error: 'У вас нет активной роли в этой организации' });
+            }
+          } else {
           effectiveOrgId = payload.organizationId;
           effectiveOrgOriginalId = person.organization.originalId || undefined;
           effectiveOrgType = person.organization.type;
           effectivePersonType = person.personType;
           effectiveRole = scopedRole;
+          const activeOrganizationRoleKeys = person.personRoles
+            .filter((pr) => pr.scopeType === 'organization' && pr.scopeId === payload.organizationId)
+            .map((pr) => pr.role.key);
+          hasOrganizationWidePartnerScope = activeOrganizationRoleKeys.some(isOrganizationWidePartnerRoleKey);
           unifiedBranchIds = person.branchMemberships.map((membership) => membership.branchId);
           if (payload.branchId) {
             const requestedBranch = await prisma.$queryRaw<Array<{ id: string; organization_id: string | null; clinic_id: string | null; active: boolean }>>`SELECT "id", "organization_id", "clinic_id", "active" FROM "branches" WHERE "id" = ${payload.branchId} LIMIT 1`;
@@ -234,9 +267,10 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
             const roleKeys = person.personRoles
               .filter((pr) => pr.scopeType === 'organization' && pr.scopeId === payload.organizationId)
               .map((pr) => pr.role.key.toLowerCase());
-            const orgManager = roleKeys.some(isOrganizationBranchManagerRoleKey);
+            const hasOrganizationBranchScope = roleKeys.some(isOrganizationBranchManagerRoleKey)
+              || roleKeys.some(isOrganizationWidePartnerRoleKey);
             if (!requestedBranch[0].active) {
-              if (!orgManager && !isBranchContextRecoveryPath(requestPath)) return res.status(403).json({ ok: false, error: 'Филиал архивирован. Выберите активный филиал или обратитесь к руководителю.', code: 'BRANCH_ARCHIVED' });
+              if (!hasOrganizationBranchScope && !isBranchContextRecoveryPath(requestPath)) return res.status(403).json({ ok: false, error: 'Филиал архивирован. Выберите активный филиал или обратитесь к руководителю.', code: 'BRANCH_ARCHIVED' });
             } else {
               const legacyAssignedBranch = person.organization.type === 'CLINIC' && person.organization.originalId
                 ? user.memberships?.some((membership) =>
@@ -245,13 +279,17 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
                     membership.branch?.active === true,
                   )
                 : false;
-              if (!orgManager && !unifiedBranchIds.includes(payload.branchId) && !legacyAssignedBranch) {
+              const hasActiveBranchAssignment = unifiedBranchIds.includes(payload.branchId) || legacyAssignedBranch;
+              if (shouldRejectUnassignedBranchSelection(requestPath, hasOrganizationBranchScope, hasActiveBranchAssignment)) {
                 return res.status(403).json({ ok: false, error: 'У вас нет доступа к выбранному филиалу' });
               }
-              effectiveBranchId = payload.branchId;
+              // Recovery requests intentionally clear stale branch context; a
+              // valid branch claim is restored only after current scope/assignment is proven.
+              if (hasOrganizationBranchScope || hasActiveBranchAssignment) effectiveBranchId = payload.branchId;
             }
           }
           if (person.organization.type === 'CLINIC') effectiveClinicId = person.organization.originalId || undefined;
+          }
         }
       }
 
@@ -284,7 +322,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     // Organization owners/admins are scoped to every ACTIVE branch in their
     // current organization. This is a positive branch list, not a wildcard:
     // archived branches remain excluded from normal operational routes.
-    if (['OWNER', 'ADMIN'].includes(String(effectiveRole).toUpperCase())) {
+    if (['OWNER', 'ADMIN'].includes(String(effectiveRole).toUpperCase()) || hasOrganizationWidePartnerScope) {
       const activeBranches = effectiveOrgType === 'CLINIC' && effectiveOrgOriginalId && effectiveOrgId
         ? await prisma.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "branches"
               WHERE "active" = true

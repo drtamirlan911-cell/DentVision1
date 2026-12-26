@@ -47,7 +47,7 @@ export interface WorkspaceConfig {
   createService: (orgId: string, data: { name: string; category: string; price?: number }) => Promise<any>
   getPayments: (orgId: string) => Promise<any>
   getDashboard: (orgId: string) => Promise<any>
-  collectPayment: (orgId: string, payload: { referralId: string; cost: number }) => Promise<any>
+  collectPayment: (orgId: string, payload: { referralId: string; cost: string; paymentMethod: 'cash' | 'card' | 'other' }) => Promise<any>
 }
 
 export const WORKSPACES: Record<OrgKind, WorkspaceConfig> = {

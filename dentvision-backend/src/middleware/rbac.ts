@@ -33,14 +33,17 @@ export function requireMinRole(minRole: UserRole) {
     if (!req.user) {
       return res.status(401).json({ ok: false, error: 'Требуется авторизация' });
     }
-    // Platform ownership must never inherit clinic-owner/doctor/manager access
-    // merely by ranking above those roles. Platform and tenant authorities are
-    // separate; PLATFORM_OWNER uses requirePlatformOwner/requireSuperadmin.
-    if (req.user.role === 'PLATFORM_OWNER') {
-      if (minRole !== 'PLATFORM_OWNER') {
-        return res.status(403).json({ ok: false, error: 'Платформенная роль не заменяет роль в организации' });
+    // PLATFORM_OWNER is a separate governance identity, not a rank in the
+    // clinic hierarchy. The platform-owner requirement must be exact in both
+    // directions: tenant roles and SUPERADMIN do not satisfy it.
+    if (minRole === 'PLATFORM_OWNER') {
+      if (req.user.role !== 'PLATFORM_OWNER') {
+        return res.status(403).json({ ok: false, error: 'Требуется владелец платформы' });
       }
       return next();
+    }
+    if (req.user.role === 'PLATFORM_OWNER') {
+      return res.status(403).json({ ok: false, error: 'Платформенная роль не заменяет роль в организации' });
     }
     const userLevel = ROLE_HIERARCHY[req.user.role] || 0;
     const requiredLevel = ROLE_HIERARCHY[minRole] || 0;
@@ -168,7 +171,12 @@ export function requireClinicBiAccess(req: AuthRequest, res: Response, next: Nex
  * PLATFORM_OWNER even if the account carries a stale clinic assignment.
  */
 export function requireBiDashboardAccess(req: AuthRequest, res: Response, next: NextFunction) {
-  if (req.user?.role === 'PLATFORM_OWNER') return next();
+  // The shared dashboard has an explicit aggregate mode for platform identities.
+  // Keep tenant BI behind requireClinicBiAccess; do not make PLATFORM_OWNER pass
+  // through the clinic permission resolver merely to reach platform aggregates.
+  if (req.user?.role === 'PLATFORM_OWNER' || req.user?.role === 'SUPERADMIN') {
+    return next();
+  }
   return requireClinicBiAccess(req, res, next);
 }
 

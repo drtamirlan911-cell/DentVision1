@@ -1,11 +1,12 @@
 import React from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { Link, useLocation } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Activity, BarChart3, BookOpen, BriefcaseBusiness, CalendarDays, ChevronRight, CircleHelp, Command, Database, FileCheck2, FileText, GraduationCap, LayoutDashboard, LogOut, MessageCircle, Package, Settings, ShieldCheck, ShoppingBag, Sparkles, Stethoscope, UserRound, Users, WalletCards, X, ClipboardList, Bot, Building2, FlaskConical, HeartPulse } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/brand';
 import { Avatar } from '@/components/ui/ds/Avatar';
 import { EcosystemContextCard } from '@/components/ecosystem/EcosystemContextCard';
+import { Tooltip } from '@/components/ui/ds/Tooltip';
 import type { User as UserType } from '@/types';
 import { useCommandPalette } from '@/components/CommandPalette';
 import { useTranslation } from 'react-i18next';
@@ -55,7 +56,7 @@ function contextualIcon(id: string): React.ReactNode {
   return icons[id] || <LayoutDashboard />;
 }
 function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, sidebarOpen, user, logout, toggleSidebar, isGuest = false, pendingApprovals = 0, isAdmin = false }: EcosystemSidebarProps) {
-  const navigate = useNavigate(); const location = useLocation(); const { t } = useTranslation(); const iam = useIam(); const { setOpen } = useCommandPalette();
+  const location = useLocation(); const { t } = useTranslation(); const iam = useIam(); const { setOpen } = useCommandPalette();
   const { activeWorkspace } = useAuth();
   // Never manufacture a cabinet link from a stale user-level organization
   // claim when IAM has several contexts but no active selection.
@@ -76,6 +77,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     : workspaceHome;
   const partnerWorkspace = Boolean(activeWorkspace && isPartnerWorkspaceType(activeWorkspace.scopeType));
    const requiresWorkspaceSelection = Boolean(user) && !isGuest && !activeWorkspace;
+  const prefersReducedMotion = useReducedMotion();
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({ core: true, care: true, partners: false, market: false, business: false });
   const text = (key: string, fallback: string) => { const v = t(key); return v && v !== key ? v : fallback; };
   const isPatient = String(iam.role || '').toLowerCase() === 'patient';
@@ -163,21 +165,102 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     window.addEventListener('keydown', onKeyDown);
     return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', onKeyDown); };
   }, [isMobile, sidebarOpen, toggleSidebar]);
-  const go = (path: string) => { navigate(path); if (isMobile) toggleSidebar(); };
   if (!sidebarVisible && !(isMobile && sidebarOpen)) return null;
   const width = collapsed && !isMobile ? 76 : isMobile ? Math.min(320, Math.max(272, window.innerWidth - 24)) : 272;
   return <>
     {isMobile && sidebarOpen && <button type="button" aria-label={text('common.close','Закрыть')} className="fixed inset-0 z-[55] min-h-11 bg-black/50 backdrop-blur-[1px]" onClick={toggleSidebar} />}
-    <motion.aside role={isMobile && sidebarOpen ? 'dialog' : undefined} aria-modal={isMobile && sidebarOpen ? true : undefined} aria-label="Навигация DentVision" data-testid="ecosystem-sidebar" data-mobile-open={isMobile ? (sidebarOpen ? 'true' : 'false') : undefined} initial={false} animate={{ width, x: isMobile && !sidebarOpen ? -width - 8 : 0 }} transition={{ type: 'spring', stiffness: 360, damping: 34 }} className="fixed inset-y-0 left-0 z-[60] flex flex-col overflow-hidden border-r border-[var(--dv-border)] bg-[var(--dv-sidebar)]">
-      <div className={cn('flex h-16 shrink-0 items-center border-b border-[var(--dv-border)] px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}><button type="button" onClick={() => go('/')} aria-label="DentVision — главная" className="flex min-h-11 min-w-0 items-center gap-2.5"><Logo variant="compact" height={30} /></button>{isMobile ? <button type="button" onClick={toggleSidebar} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label={text('common.close','Закрыть')}><X size={18}/></button> : <button type="button" onClick={() => setCollapsed(!collapsed)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label="Свернуть меню"><ChevronRight className={cn('transition-transform', !collapsed && 'rotate-180')} size={17}/></button>}</div>
-      <div className="px-3 pt-3">{!isPatient && <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2.5 rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] px-2.5 py-2 text-left', collapsed && !isMobile && 'justify-center')}><span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]"><Command size={14}/></span>{(!collapsed || isMobile) && <><span className="flex-1 text-xs font-medium">Поиск</span><kbd className="rounded-md border px-1.5 py-0.5 text-[10px]">⌘K</kbd></>}</button>}</div>
+    <motion.aside role={isMobile && sidebarOpen ? 'dialog' : undefined} aria-modal={isMobile && sidebarOpen ? true : undefined} aria-label="Навигация DentVision" data-testid="ecosystem-sidebar" data-mobile-open={isMobile ? (sidebarOpen ? 'true' : 'false') : undefined} initial={false} animate={{ width, x: isMobile && !sidebarOpen ? -width - 8 : 0 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.16, 1, 0.3, 1] }} className="fixed inset-y-0 left-0 z-[60] flex flex-col overflow-hidden border-r border-[var(--dv-border)] bg-[var(--dv-sidebar)]">
+      <div className={cn('flex h-16 shrink-0 items-center border-b border-[var(--dv-border)] px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}>
+        <Link to="/" onClick={() => { if (isMobile) toggleSidebar(); }} aria-label="DentVision — главная" className={cn('flex min-h-11 min-w-0 items-center gap-2.5', collapsed && !isMobile && 'w-full justify-center')}>
+          <Logo variant="compact" height={30} />
+        </Link>
+        {isMobile ? (
+          <button type="button" onClick={toggleSidebar} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label={text('common.close','Закрыть')}><X size={18}/></button>
+        ) : !collapsed ? (
+          <button type="button" onClick={() => setCollapsed(true)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label="Свернуть меню"><ChevronRight className="rotate-180" size={17}/></button>
+        ) : null}
+      </div>
+      <div className="px-3 pt-3">
+        {collapsed && !isMobile ? (
+          <div className="flex flex-col gap-1">
+            {!isPatient && (
+              <button type="button" onClick={() => setOpen(true)} aria-label="Поиск команд" className="flex min-h-11 w-full items-center justify-center rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] text-[var(--dv-accent)]">
+                <Command size={17} aria-hidden="true"/>
+              </button>
+            )}
+            <button type="button" onClick={() => setCollapsed(false)} aria-label="Развернуть меню" className="flex min-h-11 w-full items-center justify-center rounded-xl text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]">
+              <ChevronRight size={17} aria-hidden="true"/>
+            </button>
+          </div>
+        ) : !isPatient ? (
+          <button type="button" onClick={() => setOpen(true)} aria-label="Поиск команд" className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] px-2.5 py-2 text-left">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]"><Command size={14}/></span>
+            <span className="flex-1 text-xs font-medium">Поиск</span><kbd className="rounded-md border px-1.5 py-0.5 text-[10px]">⌘K</kbd>
+          </button>
+        ) : null}
+      </div>
       {!(partnerWorkspace && activeWorkspace) && (
         <div className={cn((collapsed && !isMobile) ? 'pt-2' : 'pt-3')}>
           <EcosystemContextCard user={user} collapsed={collapsed && !isMobile} isGuest={isGuest} onActionComplete={isMobile ? toggleSidebar : undefined} />
         </div>
       )}
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 [scrollbar-width:none]">
-        {visibleGroups.map(group => { const expanded = Boolean(openGroups[group.id]) || group.items.some(i => activePath(location.pathname, location.search, i.path)) || (contextualWorkspace && !hasActiveContextualRoute && group.id === contextualGroups[0]?.id); return <section key={group.id} className="mb-3">{(!collapsed || isMobile) && <button type="button" onClick={() => setOpenGroups(v => ({...v,[group.id]:!v[group.id]}))} className="mb-1 flex min-h-11 w-full items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]"><span>{group.label}</span><ChevronRight size={12} className={cn(expanded && 'rotate-90')}/></button>}{(expanded || collapsed) && <div className="space-y-0.5">{group.items.map(item => { const active = activePath(location.pathname, location.search, item.path); return <button key={item.id} type="button" aria-current={active?'page':undefined} aria-label={item.id === 'active-workspace' ? 'Открыть рабочий кабинет' : item.label} data-testid={item.id === 'active-workspace' ? 'active-workspace-link' : undefined} title={collapsed?item.label:undefined} onClick={() => go(item.path)} className={cn('group relative flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left transition', collapsed?'justify-center px-2':'', active?'bg-[var(--dv-nav-active)] text-[var(--dv-text)]':'text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]')}>{active && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[var(--dv-accent)]"/>}<span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-[9px]',active?'bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]':'bg-[var(--dv-icon-bg)]')}>{React.cloneElement(item.icon as React.ReactElement,{size:17,strokeWidth:1.8})}</span>{(!collapsed||isMobile)&&<span className="min-w-0 flex-1 truncate text-[13px] font-medium">{item.label}</span>}</button>})}</div>}</section>})}
+        {visibleGroups.map((group) => {
+          const expanded = Boolean(openGroups[group.id])
+            || group.items.some((item) => activePath(location.pathname, location.search, item.path))
+            || (contextualWorkspace && !hasActiveContextualRoute && group.id === contextualGroups[0]?.id)
+
+          return (
+            <section key={group.id} className="mb-3">
+              {(!collapsed || isMobile) && (
+                <button
+                  type="button"
+                  onClick={() => setOpenGroups((value) => ({ ...value, [group.id]: !value[group.id] }))}
+                  className="mb-1 flex min-h-11 w-full items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]"
+                >
+                  <span>{group.label}</span>
+                  <ChevronRight size={12} className={cn(expanded && 'rotate-90')} />
+                </button>
+              )}
+              {(expanded || collapsed) && (
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const active = activePath(location.pathname, location.search, item.path)
+                    const navLink = (
+                      <Link
+                        key={item.id}
+                        to={item.path}
+                        aria-current={active ? 'page' : undefined}
+                        aria-label={item.id === 'active-workspace' ? (active ? item.label : 'Открыть рабочий кабинет') : item.label}
+                        data-testid={item.id === 'active-workspace' ? 'active-workspace-link' : undefined}
+                        data-tooltip={collapsed && !isMobile ? item.label : undefined}
+                        onClick={() => { if (isMobile) toggleSidebar() }}
+                        className={cn(
+                          'group relative flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left transition',
+                          collapsed ? 'justify-center px-2' : '',
+                          active ? 'bg-[var(--dv-nav-active)] text-[var(--dv-text)]' : 'text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]',
+                        )}
+                      >
+                        {active && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[var(--dv-accent)]" />}
+                        <span className={cn(
+                          'grid h-8 w-8 shrink-0 place-items-center rounded-[9px]',
+                          active ? 'bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]' : 'bg-[var(--dv-icon-bg)]',
+                        )}>
+                          {React.cloneElement(item.icon as React.ReactElement, { size: 17, strokeWidth: 1.8, 'aria-hidden': true })}
+                        </span>
+                        {(!collapsed || isMobile) && <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{item.label}</span>}
+                      </Link>
+                    )
+
+                    return collapsed && !isMobile
+                      ? <Tooltip key={item.id} content={item.label} side="right" delay={150} triggerClassName="w-full">{navLink}</Tooltip>
+                      : navLink
+                  })}
+                </div>
+              )}
+            </section>
+          )
+        })}
         {visibleMore.length > 0 && <section className="mb-3"><button type="button" data-testid="sidebar-more-trigger" onClick={() => {
           if (collapsed && !isMobile) {
             setCollapsed(false);
@@ -185,8 +268,8 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
             return;
           }
           setOpenGroups((state) => ({ ...state, more: !state.more }));
-        }} className={cn('mb-1 flex min-h-11 w-full items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]',collapsed&&'justify-center')}><span>{collapsed?'···':'Ещё в DentVision'}</span>{!collapsed&&<ChevronRight size={12} className={cn(openGroups.more&&'rotate-90')}/>}</button>{openGroups.more&&!collapsed&&<div className="space-y-0.5">{visibleMore.map(item=><button key={item.id} type="button" onClick={()=>go(item.path)} className="flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left text-[13px] text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[var(--dv-icon-bg)]">{React.cloneElement(item.icon as React.ReactElement,{size:17})}</span><span>{item.label}</span></button>)}</div>}</section>}
-        {visibleAdmin.length > 0 && <section className="border-t border-[var(--dv-border)] pt-3"><div className="mb-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]">Администрирование</div>{visibleAdmin.map(item=><button key={item.id} type="button" onClick={()=>go(item.path)} className="flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left text-[13px] text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[var(--dv-icon-bg)]">{React.cloneElement(item.icon as React.ReactElement,{size:17})}</span><span className="min-w-0 flex-1 truncate">{item.label}</span>{item.id==='approvals'&&pendingApprovals>0&&<span className="rounded-full bg-[var(--dv-accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">{pendingApprovals}</span>}</button>)}</section>}
+        }} className={cn('mb-1 flex min-h-11 w-full items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]',collapsed&&'justify-center')}><span>{collapsed?'···':'Ещё в DentVision'}</span>{!collapsed&&<ChevronRight size={12} className={cn(openGroups.more&&'rotate-90')}/>}</button>{openGroups.more&&!collapsed&&<div className="space-y-0.5">{visibleMore.map(item=><Link key={item.id} to={item.path} onClick={() => { if (isMobile) toggleSidebar(); }} className="flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left text-[13px] text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[var(--dv-icon-bg)]">{React.cloneElement(item.icon as React.ReactElement,{size:17,'aria-hidden':true})}</span><span>{item.label}</span></Link>)}</div>}</section>}
+        {visibleAdmin.length > 0 && <section className="border-t border-[var(--dv-border)] pt-3"><div className="mb-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]">Администрирование</div>{visibleAdmin.map(item=><Link key={item.id} to={item.path} onClick={() => { if (isMobile) toggleSidebar(); }} className="flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left text-[13px] text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[var(--dv-icon-bg)]">{React.cloneElement(item.icon as React.ReactElement,{size:17,'aria-hidden':true})}</span><span className="min-w-0 flex-1 truncate">{item.label}</span>{item.id==='approvals'&&pendingApprovals>0&&<span className="rounded-full bg-[var(--dv-accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">{pendingApprovals}</span>}</Link>)}</section>}
       </nav>
       <div className="border-t border-[var(--dv-border)] p-3"><div className={cn('flex items-center gap-2.5 rounded-xl p-2',collapsed&&!isMobile&&'justify-center')}><Avatar src={(user as any)?.avatar} name={(user as any)?.name || (user as any)?.firstName || 'User'} size="sm"/>{(!collapsed||isMobile)&&<div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold">{(user as any)?.name || [(user as any)?.firstName,(user as any)?.lastName].filter(Boolean).join(' ') || 'DentVision'}</div><div className="truncate text-[10px] text-[var(--dv-muted)]">{activeWorkspace
           ? resolveWorkspaceRoleLabel(activeWorkspace.roleKey, activeWorkspace.role, activeWorkspace.roleLabel, getRoleDisplayLabel)

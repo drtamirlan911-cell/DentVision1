@@ -246,7 +246,7 @@ export function getPartnerWorkspaceNavigationGroups(
     )
     const supplierFinance = supplierOwner || supplierManager
     return [
-      group('supplier-operations', 'Заказы и товары', [
+      group('supplier-operations', 'Рабочий кабинет', [
         item('sales', 'Заказы клиник', '/supplier?tab=sales', 'supplier'),
         item('catalog', 'Каталог товаров', '/supplier?tab=catalog', 'supplier'),
         item('stock', 'Остатки на складах', '/supplier?tab=stock', 'supplier'),

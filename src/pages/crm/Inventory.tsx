@@ -269,9 +269,20 @@ export default function Inventory() {
             const shopMatch = isLow ? findShopMatches(item, shopProducts, 1)[0] : undefined
             return (
               <motion.div key={item.id} variants={fadeUp}>
-                <Card hover padding="none" className={cn('overflow-hidden group', canWrite && 'cursor-pointer')} onClick={canWrite ? () => openEdit(item) : undefined}>
+                <Card hover={false} padding="none" className="overflow-hidden group">
                   <div className="p-4">
-                    <div className="flex items-start justify-between mb-2.5"><div className="flex-1 min-w-0"><p className="text-sm font-bold text-txt-primary group-hover:text-dv-gold transition-colors truncate">{item.name}</p>{item.category && <Badge variant="info" size="sm" className="mt-1">{item.category}</Badge>}</div>{isLow && <Badge variant="error" size="xs">МАЛО</Badge>}</div>
+                    <div className="flex items-start justify-between mb-2.5"><div className="flex-1 min-w-0">{canWrite ? (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(item)}
+                        aria-label={`Редактировать товар: ${item.name}`}
+                        className="block min-h-9 max-w-full rounded-sm text-left text-sm font-bold text-txt-primary transition-colors hover:text-dv-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 dv-touch-target"
+                      >
+                        <span className="block truncate">{item.name}</span>
+                      </button>
+                    ) : (
+                      <p className="text-sm font-bold text-txt-primary truncate">{item.name}</p>
+                    )}{item.category && <Badge variant="info" size="sm" className="mt-1">{item.category}</Badge>}</div>{isLow && <Badge variant="error" size="xs">МАЛО</Badge>}</div>
                     <div className="mb-2.5"><div className="flex justify-between text-xs mb-1"><span className="text-txt-muted">Остаток</span><span className={cn('font-bold', stockVariant === 'error' ? 'text-error' : stockVariant === 'warning' ? 'text-warning' : 'text-success')}>{item.quantity} {item.unit || 'шт'}</span></div><div className="h-1 bg-white/[0.06] rounded-full overflow-hidden"><div className={cn('h-full rounded-full transition-all', stockVariant === 'error' ? 'bg-error' : stockVariant === 'warning' ? 'bg-warning' : 'bg-success')} style={{ width: `${min > 0 ? Math.min(100, (item.quantity / (min * 2)) * 100) : 50}%` }} /></div>{min > 0 && <p className="text-2xs text-txt-muted mt-0.5">Мин: {min} {item.unit || 'шт'}</p>}</div>
                     {shopMatch && <p className="text-[11px] text-txt-muted mb-2 m-0 truncate">{shopMatch.kind === 'exact' ? 'В маркете' : 'Аналог'}: {shopMatch.name}</p>}
                     <div className="flex gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>

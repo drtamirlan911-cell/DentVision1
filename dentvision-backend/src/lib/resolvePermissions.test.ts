@@ -14,7 +14,7 @@ vi.mock('./prisma.js', () => ({
   },
 }));
 
-import { resolveUserPermissionPolicy, resolveUserPermissions } from './resolvePermissions.js';
+import { permissionAllowedWithOverrides, resolveUserPermissionOverrides, resolveUserPermissionPolicy, resolveUserPermissions } from './resolvePermissions.js';
 
 function makePerson(keys: string[], scopeId = 'org-1', scopedRoles: Array<{ scopeId?: string | null; keys: string[] }> = []) {
   return {
@@ -172,6 +172,77 @@ describe('organization scope isolation', () => {
 
 
 
+
+describe('partner role grants with personal permission overrides', () => {
+  beforeEach(() => {
+    personFindFirst.mockReset();
+    permissionOverrideFindMany.mockReset();
+    permissionOverrideFindMany.mockResolvedValue([]);
+  });
+
+  it('loads active ALLOW and DENY overrides only for the selected organization', async () => {
+    personFindFirst.mockResolvedValueOnce({ id: 'person-partner-1' });
+    permissionOverrideFindMany.mockResolvedValueOnce([
+      { effect: 'ALLOW', permission: { key: 'billing.manage' } },
+      { effect: 'DENY', permission: { key: 'billing.read' } },
+    ]);
+    const overrides = await resolveUserPermissionOverrides('user-1', 'lab-org-1');
+    expect(overrides).toEqual({
+      allowed: ['billing.manage'],
+      denied: ['billing.read'],
+    });
+    expect(personFindFirst).toHaveBeenCalledWith({
+      where: { userId: 'user-1', organizationId: 'lab-org-1' },
+      select: { id: true },
+    });
+    expect(permissionOverrideFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        personId: 'person-partner-1',
+        scopeType: 'organization',
+        scopeId: 'lab-org-1',
+        scopeKey: 'organization:lab-org-1',
+      }),
+    }));
+  });
+
+  it('lets an explicit ALLOW grant an additional partner capability', () => {
+    expect(permissionAllowedWithOverrides('billing.manage', false, {
+      allowed: ['billing.manage'],
+      denied: [],
+    })).toBe(true);
+  });
+
+  it('lets a DENY override revoke a role-granted billing capability', () => {
+    expect(permissionAllowedWithOverrides('billing.manage', true, {
+      allowed: [],
+      denied: ['billing.manage'],
+    })).toBe(false);
+  });
+
+  it('preserves the permission action hierarchy for ALLOW without granting upward escalation', () => {
+    expect(permissionAllowedWithOverrides('billing.read', false, {
+      allowed: ['billing.manage'],
+      denied: [],
+    })).toBe(true);
+    expect(permissionAllowedWithOverrides('billing.manage', false, {
+      allowed: ['billing.read'],
+      denied: [],
+    })).toBe(false);
+  });
+
+  it('makes DENY win over an ALLOW and blocks inherited higher actions', () => {
+    expect(permissionAllowedWithOverrides('billing.manage', true, {
+      allowed: ['billing.manage'],
+      denied: ['billing.read'],
+    })).toBe(false);
+  });
+
+  it('fails closed for missing person scope and never reads overrides for another org', async () => {
+    personFindFirst.mockResolvedValueOnce(null);
+    expect(await resolveUserPermissionOverrides('user-1', 'other-org')).toEqual({ allowed: [], denied: [] });
+    expect(permissionOverrideFindMany).not.toHaveBeenCalled();
+  });
+});
 
 describe('personal organization permission overrides', () => {
   beforeEach(() => {

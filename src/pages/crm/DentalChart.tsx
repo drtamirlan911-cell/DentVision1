@@ -13,6 +13,7 @@ import { Card, CardContent } from '@/components/ui/ds/Card';
 import { Button } from '@/components/ui/ds/Button';
 import { Input } from '@/components/ui/ds/Input';
 import { EmptyState } from '@/components/ui/ds/EmptyState';
+import { Badge } from '@/components/ui/ds/Badge';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { useToast } from '@/components/ui/ds/Toast';
 import { usePatientStore } from '@/store/patient.store';
@@ -29,6 +30,9 @@ export default function DentalChart() {
   const { user, activeClinic, activeMembership, activeWorkspace } = useAuth();
   const { showToast } = useToast();
   const clinicId = activeClinic?.id || activeMembership?.clinicId || user?.clinicId || (activeWorkspace?.scopeType === 'clinic' ? activeWorkspace.scopeId : undefined);
+  const workspaceDisplayName = activeWorkspace && 'name' in activeWorkspace && typeof activeWorkspace.name === 'string' && activeWorkspace.name
+    ? activeWorkspace.name
+    : activeClinic?.name;
   const { patients, upsertPatient } = useDataQuery(clinicId);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(requestedPatientId);
@@ -208,14 +212,15 @@ export default function DentalChart() {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="dv-page max-w-full xl:max-w-6xl mx-auto overflow-x-hidden space-y-3 sm:space-y-4 md:space-y-6 py-3 md:py-6"
+      className="dv-page mx-auto w-full max-w-[1680px] min-w-0 overflow-x-hidden space-y-4 sm:space-y-5 px-3 py-3 sm:px-5 sm:py-5 xl:px-6"
     >
       <PageHeader
         title="Зубная карта"
         subtitle="FDI · постоянные и молочные зубы · поверхности · клинические отметки"
         icon={<Smile size={20} />}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {workspaceDisplayName && <Badge variant="outline" className="max-w-[200px] truncate">{workspaceDisplayName}</Badge>}
             <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-10" onClick={() => navigate('/crm/treatment-plans')} disabled={hasUnsavedChanges}>
               Планы лечения
               <ArrowRight size={14} className="ml-1.5" />

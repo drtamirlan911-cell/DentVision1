@@ -4,6 +4,7 @@ import bcrypt from '../../dentvision-backend/node_modules/bcryptjs/index.js';
 import { prisma } from '../helpers/db';
 import { switchToAssignedClinicBranch } from '../helpers/branch-context';
 import { makeIin } from '../helpers/iin';
+import { createPartnerNetworkFixture, type PartnerNetworkFixture } from '../helpers/partner-network';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const E2E_PASSWORD = 'Test1234!';
@@ -34,6 +35,9 @@ test.describe('Cross-Module Workflow: referral → center → result → lab →
   let centerId: string;
   let centerUserId: string;
   let centerToken: string;
+  let clinicOrganizationId: string;
+  let clinicBranchId: string;
+  let centerNetworkFixture: PartnerNetworkFixture | null = null;
   let referralId: string;
   let labOrderId: string;
 
@@ -41,6 +45,7 @@ test.describe('Cross-Module Workflow: referral → center → result → lab →
     api = await apiRequest.newContext();
     ownerToken = await login(api, 'owner-a@test.com', E2E_PASSWORD);
     doctorToken = await login(api, 'doctor-a@test.com', E2E_PASSWORD);
+    const superadminToken = await login(api, 'superadmin@test.com', E2E_PASSWORD);
 
     const meRes = await api.get(`${BASE_URL}/api/auth/me`, { headers: auth(doctorToken) });
     const me = (await meRes.json()).data;
@@ -51,7 +56,7 @@ test.describe('Cross-Module Workflow: referral → center → result → lab →
       data: { id: randomUUID(), name: 'E2E Cross-Module Center', city: 'Almaty', active: true },
     });
     centerId = center.id;
-    await prisma.diagnosticStudy.create({
+    const centerStudy = await prisma.diagnosticStudy.create({
       data: {
         id: randomUUID(),
         centerId,
@@ -105,6 +110,18 @@ test.describe('Cross-Module Workflow: referral → center → result → lab →
       },
     });
     centerToken = await login(api, centerUser.email, E2E_PASSWORD);
+    const centerBranch = await prisma.branch.create({
+      data: {
+        id: randomUUID(),
+        organizationId: centerId,
+        code: 'E2E-CROSS-001',
+        name: 'E2E Cross-Module Center',
+        city: 'Almaty',
+        active: true,
+        isDefault: true,
+      },
+      select: { id: true },
+    });
 
     // A doctor may have several active branch memberships after BRANCH-002.
     // Select one through the shared IAM helper; never guess the first branch.
@@ -116,6 +133,28 @@ test.describe('Cross-Module Workflow: referral → center → result → lab →
       clinicId,
     });
     doctorToken = selectedContext.accessToken;
+    clinicBranchId = selectedContext.branchId;
+    const clinicOrganization = await prisma.organization.findFirst({
+      where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+      select: { id: true },
+    });
+    expect(clinicOrganization?.id).toBeTruthy();
+    clinicOrganizationId = clinicOrganization!.id;
+    centerNetworkFixture = await createPartnerNetworkFixture({
+      request: api,
+      baseUrl: BASE_URL,
+      clinicAccessToken: ownerToken,
+      partnerAccessToken: centerToken,
+      platformOpsToken: superadminToken,
+      clinicOrganizationId,
+      clinicBranchId,
+      partnerOrganizationId: centerId,
+      partnerBranchId: centerBranch.id,
+      partnerName: 'Cross-module diagnostic center',
+      serviceId: centerStudy.id,
+      serviceVertical: 'DIAGNOSTIC_STUDY',
+      serviceCategory: 'CBCT',
+    });
 
     // The doctor who performs the referral and lab handoff must own the
     // patient context used by the downstream branch-scoped workflows.
@@ -133,6 +172,11 @@ test.describe('Cross-Module Workflow: referral → center → result → lab →
     await prisma.notification.deleteMany({ where: { userId: doctorId, link: `/diagnostics/referrals/${referralId}` } }).catch(() => {});
     await prisma.referral.deleteMany({ where: { id: referralId } }).catch(() => {});
     await prisma.labOrder.deleteMany({ where: { id: labOrderId } }).catch(() => {});
+    if (centerNetworkFixture) {
+      await prisma.partnerAgreement.deleteMany({ where: { connectionId: centerNetworkFixture.connectionId } }).catch(() => {});
+      await prisma.partnerConnection.deleteMany({ where: { id: centerNetworkFixture.connectionId } }).catch(() => {});
+      await prisma.partnerWorkLocation.deleteMany({ where: { id: centerNetworkFixture.workLocationId } }).catch(() => {});
+    }
     await prisma.visit.deleteMany({ where: { patientId } }).catch(() => {});
     await prisma.personRole.deleteMany({ where: { person: { userId: centerUserId } } }).catch(() => {});
     await prisma.person.deleteMany({ where: { organizationId: centerId } }).catch(() => {});
@@ -146,7 +190,18 @@ test.describe('Cross-Module Workflow: referral → center → result → lab →
   test('CROSS-001: doctor creates a referral to the diagnostic center → SENT', async () => {
     const res = await api.post(`${BASE_URL}/api/diagnostics/referrals`, {
       headers: auth(doctorToken),
-      data: { clinicId, patientId, patientName: 'CrossModule Patient', category: 'CBCT', studyType: 'КТ верхней челюсти', centerId },
+      data: {
+        clinicId,
+        branchId: clinicBranchId,
+        patientId,
+        patientName: 'CrossModule Patient',
+        category: 'CBCT',
+        studyType: 'КТ верхней челюсти',
+        centerId,
+        partnerConnectionId: centerNetworkFixture!.connectionId,
+        partnerWorkLocationId: centerNetworkFixture!.workLocationId,
+        partnerServiceMappingId: centerNetworkFixture!.serviceMappingId,
+      },
     });
     expect(res.status()).toBe(201);
     const referral = (await res.json()).data;

@@ -1,4 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
+import { resolveUserPermissionOverrides } from '../../lib/resolvePermissions.js';
+import { canSupplierWorkspacePermission, resolveSupplierWorkspacePermissions, type SupplierWorkspacePermission } from './supplierAccessPolicy.js';
 import { Router } from 'express';
 import type { Response, NextFunction } from 'express';
 import prisma from '../../lib/prisma.js';
@@ -7,8 +9,9 @@ import { uid } from '../../lib/helpers.js';
 import { serializeBigInt, tengeToMinor, parseTengeToMinor } from '../../lib/money.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { requestPayout, PayoutError } from '../finance/payout.service.js';
+import { parsePayoutAmountMinor } from '../finance/payoutAmount.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
-import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole } from './supplierDashboard.js';
+import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole, projectSupplierInsightsForRole } from './supplierDashboard.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
@@ -17,7 +20,8 @@ import { parseSupplierProductInput } from './supplierProductInput.js';
 import { planSupplierPromotionReplacement } from './supplierPromotionReplacement.js';
 import { parseSupplierDocumentInput } from './supplierDocument.js';
 import { getChangedSupplierIdentityFields } from './supplierProfilePolicy.js';
-import { SUPPLIER_WORKSPACE_PROFILE_SELECT } from '../suppliers/supplierPublicProjection.js';
+import { parseSupplierProfilePatch } from './supplierProfileInput.js';
+import { supplierWorkspaceProfileSelect } from '../suppliers/supplierPublicProjection.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -45,6 +49,42 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
     if (!membership) {
       return res.status(403).json({ ok: false, error: 'Доступ к компании поставщика отозван', code: 'SUPPLIER_MEMBERSHIP_REVOKED' } satisfies ApiResponse);
     }
+
+    // Bind the organization claim to the same live supplier membership before
+    // loading any personal ALLOW/DENY records. A stale or foreign organization
+    // id must never be used as a cross-tenant permission source.
+    let organizationId = String(req.user?.organizationId || '').trim();
+    const organization = organizationId
+      ? await prisma.organization.findUnique({
+          where: { id: organizationId },
+          select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+        })
+      : await prisma.organization.findFirst({
+          where: { type: 'SUPPLIER_COMPANY', originalType: 'Supplier', originalId: supplierId },
+          select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+        });
+
+    if (organization) {
+      if (organization.archivedAt
+        || String(organization.type || '').toUpperCase() !== 'SUPPLIER_COMPANY'
+        || String(organization.originalType || '').toLowerCase() !== 'supplier'
+        || String(organization.originalId || '') !== supplierId) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Активный контекст не соответствует компании поставщика',
+          code: 'SUPPLIER_CONTEXT_MISMATCH',
+        } satisfies ApiResponse);
+      }
+      organizationId = organization.id;
+      req.user!.organizationId = organization.id;
+    } else if (String(req.user?.organizationId || '').trim()) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Активный контекст не соответствует компании поставщика',
+        code: 'SUPPLIER_CONTEXT_MISMATCH',
+      } satisfies ApiResponse);
+    }
+
     req.user!.supplierRole = String(membership.role || '');
     return next();
   } catch (error) {
@@ -53,31 +93,44 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
   }
 }
 
-function requireSupplierWrite(req: AuthRequest, res: Response, next: NextFunction) {
-  if (!['owner', 'manager'].includes(req.user?.supplierRole || '')) {
-    return res.status(403).json({ ok: false, error: 'Недостаточно прав в кабинете поставщика' } satisfies ApiResponse);
-  }
-  next();
+async function getSupplierScopedPermissionOverrides(req: AuthRequest) {
+  // Resolve overrides only from the exact active Organization context.
+  // Legacy memberships without a canonical Organization retain their member
+  // baseline and cannot inherit another tenant's overrides.
+  const organizationId = String(req.user?.organizationId || '').trim();
+  return organizationId
+    ? resolveUserPermissionOverrides(req.user!.id, organizationId)
+    : { allowed: [], denied: [] };
 }
 
-function requireSupplierFinance(req: AuthRequest, res: Response, next: NextFunction) {
-  if (!['owner', 'manager'].includes(req.user?.supplierRole || '')) {
-    return res.status(403).json({ ok: false, error: 'Финансовый раздел доступен владельцу и управляющему поставщика' } satisfies ApiResponse);
-  }
-  next();
+function requireSupplierPermission(permission: SupplierWorkspacePermission, message: string) {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const overrides = await getSupplierScopedPermissionOverrides(req);
+
+      if (!canSupplierWorkspacePermission(req.user?.supplierRole, permission, overrides)) {
+        return res.status(403).json({ ok: false, error: message, code: 'SUPPLIER_PERMISSION_REQUIRED' } satisfies ApiResponse);
+      }
+      return next();
+    } catch (error) {
+      console.error('[supplier-workspace] permission resolution failed:', safeErrorKind(error));
+      return res.status(503).json({ ok: false, error: 'Не удалось проверить права доступа поставщика', code: 'SUPPLIER_PERMISSION_UNAVAILABLE' } satisfies ApiResponse);
+    }
+  };
 }
 
-function requireSupplierOwner(req: AuthRequest, res: Response, next: NextFunction) {
-  if (req.user?.supplierRole !== 'owner') {
-    return res.status(403).json({ ok: false, error: 'Управлять командой компании может только владелец' } satisfies ApiResponse);
-  }
-  next();
-}
+const requireSupplierWrite = requireSupplierPermission('shop.write', 'Недостаточно прав для изменения данных компании поставщика');
+const requireSupplierBillingRead = requireSupplierPermission('billing.read', 'Финансовый раздел доступен только сотрудникам с правом просмотра финансов');
+const requireSupplierPayout = requireSupplierPermission('billing.manage', 'Недостаточно прав для управления выплатами поставщика');
+const requireSupplierTeamManage = requireSupplierPermission('staff.manage', 'Управление командой требует отдельного права staff.manage');
+const requireSupplierOrdersRead = requireSupplierPermission('orders.read', 'Просмотр заказов и данных покупателей требует отдельного права orders.read');
+const requireSupplierOrdersManage = requireSupplierPermission('orders.manage', 'Управление заказами требует отдельного права orders.manage');
+const requireSupplierCatalogRead = requireSupplierPermission('shop.read', 'Просмотр каталога поставщика требует права shop.read');
 
 supplierWorkspaceRouter.use(requireSupplierContext);
 
 // Team management uses the existing SupplierMember + Person graph.
-supplierWorkspaceRouter.get('/team', requireSupplierOwner, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/team', requireSupplierTeamManage, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const memberships = await prisma.supplierMember.findMany({
@@ -111,7 +164,7 @@ supplierWorkspaceRouter.get('/team', requireSupplierOwner, async (req: AuthReque
   }
 });
 
-supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierOwner, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierTeamManage, async (req: AuthRequest, res) => {
   const supplierId = req.user!.supplierId!;
   const memberId = String(req.params.memberId || '').trim();
   if (!memberId) return res.status(400).json({ ok: false, error: 'memberId обязателен' } satisfies ApiResponse);
@@ -137,13 +190,24 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierOwner, async (r
       }
       const person = await tx.person.findFirst({
         where: { originalType: 'SupplierMember', originalId: target.id },
-        select: { id: true },
+        select: { id: true, organizationId: true },
       });
       if (person) {
         await tx.branchMember.deleteMany({ where: { personId: person.id } });
-        await tx.personRole.deleteMany({
-          where: { personId: person.id, scopeType: 'organization', scopeId: req.user!.organizationId },
-        });
+        if (person.organizationId) {
+          await tx.personRole.deleteMany({
+            where: { personId: person.id, scopeType: 'organization', scopeId: person.organizationId },
+          });
+        }
+        // The Person is retained for historical attribution. Expire, rather
+        // than delete, personal exceptions so audit history remains available
+        // and re-invitation cannot restore stale permissions.
+        if (person.organizationId) {
+          await tx.personPermissionOverride.updateMany({
+            where: { personId: person.id, scopeType: 'organization', scopeId: person.organizationId },
+            data: { expiresAt: new Date() },
+          });
+        }
       }
       // Keep the Person identity so old orders, invoices and audit references
       // remain attributable after the user's supplier access is revoked.
@@ -166,19 +230,43 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierOwner, async (r
   }
 });
 
-supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
-  const supplier = await prisma.supplier.findUnique({
-    where: { id: req.user!.supplierId },
-    select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
-  });
-  if (!supplier) {
-    return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+supplierWorkspaceRouter.get('/me', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
+  try {
+    const overrides = await getSupplierScopedPermissionOverrides(req);
+    const supplier = await prisma.supplier.findUnique({
+      where: { id: req.user!.supplierId },
+      select: supplierWorkspaceProfileSelect(
+        canSupplierWorkspacePermission(req.user!.supplierRole, 'shop.write', overrides),
+      ),
+    });
+    if (!supplier) {
+      return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    }
+    const workspacePermissions = resolveSupplierWorkspacePermissions(req.user!.supplierRole, overrides);
+    return res.json({
+      ok: true,
+      data: { ...supplier, myRole: req.user!.supplierRole, workspacePermissions },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] profile/permission load failed:', safeErrorKind(error));
+    return res.status(503).json({
+      ok: false,
+      error: 'Не удалось загрузить профиль и права компании поставщика',
+      code: 'SUPPLIER_WORKSPACE_PROFILE_UNAVAILABLE',
+    } satisfies ApiResponse);
   }
-  return res.json({ ok: true, data: { ...supplier, myRole: req.user!.supplierRole } } satisfies ApiResponse);
 });
 
 supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthRequest, res) => {
-  const b = req.body || {};
+  const parsed = parseSupplierProfilePatch(req.body);
+  if (parsed.ok === false) {
+    return res.status(400).json({
+      ok: false,
+      error: parsed.error,
+      code: 'SUPPLIER_PROFILE_INVALID',
+    } satisfies ApiResponse);
+  }
+  const b = parsed.data;
   try {
     const supplierId = req.user!.supplierId!;
     const result = await prisma.$transaction(async (tx) => {
@@ -200,16 +288,44 @@ supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthReque
       const supplier = await tx.supplier.update({
         where: { id: supplierId },
         data: {
-          ...(b.name !== undefined && { name: String(b.name).trim() }),
-          ...(b.bin !== undefined && { bin: b.bin || null }),
-          ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress || null }),
-          ...(b.city !== undefined && { city: b.city || null }),
-          ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson || null }),
-          ...(b.phone !== undefined && { phone: b.phone || null }),
-          ...(b.email !== undefined && { email: b.email || null }),
+          ...(b.name !== undefined && { name: b.name }),
+          ...(b.bin !== undefined && { bin: b.bin }),
+          ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress }),
+          ...(b.city !== undefined && { city: b.city }),
+          ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson }),
+          ...(b.phone !== undefined && { phone: b.phone }),
+          ...(b.email !== undefined && { email: b.email }),
         },
-        select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
+        select: supplierWorkspaceProfileSelect(true),
       });
+
+      // Keep the canonical Organization presentation fields aligned with the
+      // supplier record used by context switching and member-access screens.
+      await tx.organization.updateMany({
+        where: {
+          type: 'SUPPLIER_COMPANY',
+          originalType: 'Supplier',
+          originalId: supplierId,
+          archivedAt: null,
+        },
+        data: {
+          name: supplier.name,
+          phone: supplier.phone,
+          email: supplier.email,
+        },
+      });
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.profile_updated',
+        entity: 'supplier',
+        entityId: supplierId,
+        details: {
+          changedFields: Object.keys(b),
+          identityFields: changedIdentityFields,
+        },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
       return { kind: 'updated' as const, supplier };
     });
 
@@ -335,10 +451,13 @@ supplierWorkspaceRouter.delete('/documents/:documentId', requireSupplierWrite, a
   }
 });
 
-supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/dashboard', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   try {
-    const data = await buildSupplierDashboard(req.user!.supplierId!);
-    const roleScopedData = projectSupplierDashboardForRole(data, req.user!.supplierRole);
+    const [data, overrides] = await Promise.all([
+      buildSupplierDashboard(req.user!.supplierId!),
+      getSupplierScopedPermissionOverrides(req),
+    ]);
+    const roleScopedData = projectSupplierDashboardForRole(data, req.user!.supplierRole, overrides);
     return res.json({ ok: true, data: serializeBigInt(roleScopedData) } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier dashboard error:', safeErrorKind(error));
@@ -346,17 +465,23 @@ supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {
   }
 });
 
-supplierWorkspaceRouter.get('/insights', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/insights', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   try {
-    const insights = await buildSupplierInsights(req.user!.supplierId!);
-    return res.json({ ok: true, data: insights } satisfies ApiResponse);
+    const [insights, overrides] = await Promise.all([
+      buildSupplierInsights(req.user!.supplierId!),
+      getSupplierScopedPermissionOverrides(req),
+    ]);
+    return res.json({
+      ok: true,
+      data: projectSupplierInsightsForRole(insights, req.user!.supplierRole, overrides),
+    } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier insights error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось получить рекомендации' } satisfies ApiResponse);
   }
 });
 
-supplierWorkspaceRouter.get('/orders', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/orders', requireSupplierOrdersRead, async (req: AuthRequest, res) => {
   try {
     const orders = await getSupplierOrders(req.user!.supplierId!);
     return res.json({ ok: true, data: orders } satisfies ApiResponse);
@@ -378,7 +503,7 @@ function isSecureEvidenceUrl(value: unknown): boolean {
   }
 }
 
-supplierWorkspaceRouter.get('/orders/:id/fulfillment', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/orders/:id/fulfillment', requireSupplierOrdersRead, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const orderId = String(req.params.id);
@@ -396,7 +521,7 @@ supplierWorkspaceRouter.get('/orders/:id/fulfillment', async (req: AuthRequest, 
   }
 });
 
-supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const orderId = String(req.params.id);
@@ -460,7 +585,7 @@ supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, asyn
   }
 });
 
-supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const orderId = String(req.params.id);
@@ -626,7 +751,7 @@ async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orde
 
 // Supplier answers are evidence for platform adjudication, not a financial instruction.
 // Lock the canonical dispute while checking state, ownership and recording the response.
-supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   const supplierId = req.user!.supplierId!;
   const disputeId = String(req.params.id);
   const responseType = String(req.body?.responseType || '').trim().toUpperCase();
@@ -688,7 +813,7 @@ supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite, async
   }
 });
 
-supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   try {
     const status = String(req.body?.status || '').toLowerCase();
     if (status === 'shipped') return res.status(409).json({ ok: false, error: 'Зарегистрируйте перевозчика и трек-номер в форме отгрузки', code: 'SUPPLIER_SHIPMENT_REQUIRED' } satisfies ApiResponse);
@@ -1037,7 +1162,11 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
     const productId = String(body.productId || '').trim();
     const titleInput = typeof body.title === 'string' ? body.title.trim() : '';
     const discountPercent = Number(body.discountPercent);
-    const cashbackPercent = body.cashbackPercent == null ? 10 : Number(body.cashbackPercent);
+    const cashbackInput = body.cashbackPercent == null ? '10' : String(body.cashbackPercent).trim();
+    if (!/^(?:0|[1-9]\\d?)(?:\\.\\d{1,2})?$/.test(cashbackInput)) {
+      return res.status(400).json({ ok: false, error: 'Кэшбэк должен быть от 0 до 15% с точностью до двух знаков' } satisfies ApiResponse);
+    }
+    const cashbackPercent = Number(cashbackInput);
     const startsAt = body.startsAt == null || body.startsAt === '' ? null : new Date(String(body.startsAt));
     const endsAt = body.endsAt == null || body.endsAt === '' ? null : new Date(String(body.endsAt));
 
@@ -1058,17 +1187,19 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
     }
 
     const supplierId = req.user!.supplierId!;
-    const product = await prisma.product.findFirst({
-      where: { id: productId, supplierId },
-      select: { id: true, name: true },
-    });
-    if (!product) return res.status(404).json({ ok: false, error: 'Товар не найден' } satisfies ApiResponse);
-
     const label = titleInput || `Акция −${discountPercent}%`;
     const created = await prisma.$transaction(async (tx) => {
       // Serialize promotion target replacement per supplier. Without this lock, concurrent
       // edits can compute from the same stale productIds array and overwrite each other.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-promotions:${supplierId}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-promotions:${supplierId}`}))`;
+      // Re-read the target after acquiring the supplier lock. Only an active
+      // product still owned by this supplier can receive a public promotion.
+      const product = await tx.product.findFirst({
+        where: { id: productId, supplierId, isActive: true },
+        select: { id: true, name: true },
+      });
+      if (!product) return null;
+
       // A supplier has one active product campaign and one product-scoped
       // cashback rule per product. Replacing the offer must retire both prior
       // records in the same transaction, including when cashback is set to 0.
@@ -1136,31 +1267,34 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
             },
           })
         : null;
+      await writeAuditLog({
+        action: 'SUPPLIER_PROMOTION_CREATED',
+        entity: 'shop_promotion',
+        entityId: promotion.id,
+        details: {
+          supplierId, productId: product.id, discountPercent, cashbackPercent,
+          cashbackRateBps,
+          startsAt: startsAt?.toISOString() || null,
+          endsAt: endsAt?.toISOString() || null,
+          replacedPromotionIds: replacementPlan.deactivateIds,
+          updatedPromotionTargetIds: replacementPlan.productIdUpdates.map((item) => item.id),
+          preservedCategoryPromotionIds: replacementPlan.preservedCategoryPromotionIds,
+          replacedCashbackRuleCount: replacedCashbackRules.count,
+        },
+        userId: req.user!.id,
+      }, tx);
+
       return {
         promotion,
         cashbackRule,
+        productId: product.id,
         replacedPromotionIds: replacementPlan.deactivateIds,
         updatedPromotionTargetIds: replacementPlan.productIdUpdates.map((item) => item.id),
         preservedCategoryPromotionIds: replacementPlan.preservedCategoryPromotionIds,
         replacedCashbackRuleCount: replacedCashbackRules.count,
       };
     });
-
-    await writeAuditLog({
-      action: 'SUPPLIER_PROMOTION_CREATED',
-      entity: 'shop_promotion',
-      entityId: created.promotion.id,
-      details: {
-        supplierId, productId: product.id, discountPercent, cashbackPercent,
-        startsAt: startsAt?.toISOString() || null,
-        endsAt: endsAt?.toISOString() || null,
-        replacedPromotionIds: created.replacedPromotionIds,
-        updatedPromotionTargetIds: created.updatedPromotionTargetIds,
-        preservedCategoryPromotionIds: created.preservedCategoryPromotionIds,
-        replacedCashbackRuleCount: created.replacedCashbackRuleCount,
-      },
-      userId: req.user!.id,
-    }).catch(() => {});
+    if (!created) return res.status(404).json({ ok: false, error: 'Активный товар не найден в каталоге вашей компании' } satisfies ApiResponse);
 
     return res.status(201).json({
       ok: true,
@@ -1168,7 +1302,7 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
         id: created.promotion.id,
         promotion: created.promotion,
         cashbackRule: created.cashbackRule,
-        productId: product.id,
+        productId: created.productId,
         title: label,
         discountPercent,
         cashbackPercent,
@@ -1181,7 +1315,7 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
   }
 });
 
-supplierWorkspaceRouter.get('/cashback-rules', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/cashback-rules', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
     const rules = await prisma.cashbackRule.findMany({
       where: { ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
@@ -1196,54 +1330,154 @@ supplierWorkspaceRouter.get('/cashback-rules', async (req: AuthRequest, res) => 
 
 supplierWorkspaceRouter.put('/cashback-rules', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
-    const b = req.body || {};
-    const rateBps = Math.max(0, Math.min(1500, Math.round(Number(b.rateBps ?? (b.percent != null ? Number(b.percent) * 100 : 0)))));
-    if (rateBps <= 0 && !b.id) {
-      return res.status(400).json({ ok: false, error: 'Укажите percent или rateBps' } satisfies ApiResponse);
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? req.body as Record<string, unknown>
+      : {};
+    const supplierId = req.user!.supplierId!;
+    const ruleId = typeof body.id === 'string' ? body.id.trim() : '';
+    if (body.id != null && (!ruleId || ruleId.length > 128)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный идентификатор правила кэшбэка' } satisfies ApiResponse);
     }
-    const scope = String(b.scope || 'ALL').toUpperCase();
-    const allowed = ['ALL', 'CATEGORY', 'PRODUCT', 'OWN_BRAND'];
-    if (!allowed.includes(scope)) {
+
+    const existingById = ruleId
+      ? await prisma.cashbackRule.findFirst({
+          where: { id: ruleId, ownerType: 'SUPPLIER', ownerId: supplierId },
+        })
+      : null;
+    if (ruleId && !existingById) {
+      return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
+    }
+
+    const scope = String(body.scope ?? existingById?.scope ?? 'ALL').trim().toUpperCase();
+    if (!['ALL', 'CATEGORY', 'PRODUCT', 'OWN_BRAND'].includes(scope)) {
       return res.status(400).json({ ok: false, error: 'Некорректный scope' } satisfies ApiResponse);
     }
 
-    let rule;
-    if (b.id) {
-      const existing = await prisma.cashbackRule.findFirst({
-        where: { id: b.id, ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
-      });
-      if (!existing) {
-        return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
-      }
-      rule = await prisma.cashbackRule.update({
-        where: { id: existing.id },
-        data: {
-          ...(b.scope !== undefined && { scope: scope as any }),
-          ...(b.scopeKey !== undefined && { scopeKey: b.scopeKey || null }),
-          ...(rateBps > 0 && { rateBps }),
-          ...(b.active !== undefined && { active: !!b.active }),
-          ...(b.startsAt !== undefined && { startsAt: b.startsAt ? new Date(b.startsAt) : null }),
-          ...(b.endsAt !== undefined && { endsAt: b.endsAt ? new Date(b.endsAt) : null }),
-          ...(b.capTenge !== undefined && { capMinor: b.capTenge != null ? tengeToMinor(Number(b.capTenge)) : null }),
-        },
-      });
-    } else {
-      rule = await prisma.cashbackRule.create({
-        data: {
-          id: uid(),
-          ownerType: 'SUPPLIER',
-          ownerId: req.user!.supplierId!,
-          scope: scope as any,
-          scopeKey: b.scopeKey || null,
-          rateBps,
-          capMinor: b.capTenge != null ? tengeToMinor(Number(b.capTenge)) : null,
-          active: b.active !== false,
-          startsAt: b.startsAt ? new Date(b.startsAt) : null,
-          endsAt: b.endsAt ? new Date(b.endsAt) : null,
-        },
-      });
+    const rawRate = body.rateBps ?? (body.percent != null ? Number(body.percent) * 100 : existingById?.rateBps);
+    const numericRate = Number(rawRate);
+    if (!Number.isFinite(numericRate) || numericRate < 0 || numericRate > 1500) {
+      return res.status(400).json({ ok: false, error: 'Кэшбэк должен быть от 0 до 15%' } satisfies ApiResponse);
     }
-    return res.json({ ok: true, data: serializeBigInt(rule) } satisfies ApiResponse);
+    const rateBps = Math.round(numericRate);
+    const active = body.active === undefined ? (existingById?.active ?? true) : body.active;
+    if (typeof active !== 'boolean') {
+      return res.status(400).json({ ok: false, error: 'Поле active должно быть логическим' } satisfies ApiResponse);
+    }
+    if (rateBps === 0 && active) {
+      return res.status(400).json({ ok: false, error: 'Активное правило не может иметь нулевую ставку' } satisfies ApiResponse);
+    }
+
+    const rawScopeKey = body.scopeKey ?? body.productId ?? existingById?.scopeKey ?? null;
+    let scopeKey: string | null = null;
+    if (scope === 'PRODUCT') {
+      if (typeof rawScopeKey !== 'string' || !rawScopeKey.trim() || rawScopeKey.trim().length > 128) {
+        return res.status(400).json({ ok: false, error: 'Для правила товара укажите productId' } satisfies ApiResponse);
+      }
+      scopeKey = rawScopeKey.trim();
+      const ownedProduct = await prisma.product.findFirst({
+        where: { id: scopeKey, supplierId },
+        select: { id: true },
+      });
+      if (!ownedProduct) {
+        return res.status(404).json({ ok: false, error: 'Товар не найден в каталоге вашей компании' } satisfies ApiResponse);
+      }
+    } else if (scope === 'CATEGORY') {
+      if (typeof rawScopeKey !== 'string' || !rawScopeKey.trim() || rawScopeKey.trim().length > 120) {
+        return res.status(400).json({ ok: false, error: 'Для правила категории укажите название категории' } satisfies ApiResponse);
+      }
+      scopeKey = rawScopeKey.trim();
+      const ownedCategoryProduct = await prisma.product.findFirst({
+        where: {
+          supplierId,
+          category: { equals: scopeKey, mode: 'insensitive' },
+        },
+        select: { id: true },
+      });
+      if (!ownedCategoryProduct) {
+        return res.status(404).json({ ok: false, error: 'В вашей компании нет товаров этой категории' } satisfies ApiResponse);
+      }
+    }
+    // ALL and OWN_BRAND are supplier-wide selectors and never retain a foreign key.
+
+    let startsAt: Date | null = null;
+    let endsAt: Date | null = null;
+    if (body.startsAt != null && body.startsAt !== '') {
+      startsAt = new Date(String(body.startsAt));
+      if (!Number.isFinite(startsAt.getTime())) {
+        return res.status(400).json({ ok: false, error: 'Некорректная дата начала действия' } satisfies ApiResponse);
+      }
+    } else if (existingById && body.startsAt === undefined) {
+      startsAt = existingById.startsAt;
+    }
+    if (body.endsAt != null && body.endsAt !== '') {
+      endsAt = new Date(String(body.endsAt));
+      if (!Number.isFinite(endsAt.getTime())) {
+        return res.status(400).json({ ok: false, error: 'Некорректная дата окончания действия' } satisfies ApiResponse);
+      }
+    } else if (existingById && body.endsAt === undefined) {
+      endsAt = existingById.endsAt;
+    }
+    if (startsAt && endsAt && startsAt >= endsAt) {
+      return res.status(400).json({ ok: false, error: 'Дата окончания должна быть позже даты начала' } satisfies ApiResponse);
+    }
+
+    let capMinor: bigint | null | undefined;
+    if (body.capTenge === null) capMinor = null;
+    else if (body.capTenge !== undefined) {
+      const capTenge = Number(body.capTenge);
+      if (!Number.isFinite(capTenge) || capTenge < 0 || capTenge > 1_000_000_000) {
+        return res.status(400).json({ ok: false, error: 'Некорректное ограничение суммы кэшбэка' } satisfies ApiResponse);
+      }
+      capMinor = capTenge > 0 ? tengeToMinor(capTenge) : null;
+    } else {
+      capMinor = existingById?.capMinor;
+    }
+
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-cashback:${supplierId}:${scope}:${scopeKey || ''}`}))`;
+      const existing = ruleId
+        ? await tx.cashbackRule.findFirst({
+            where: { id: ruleId, ownerType: 'SUPPLIER', ownerId: supplierId },
+          })
+        : await tx.cashbackRule.findFirst({
+            where: { ownerType: 'SUPPLIER', ownerId: supplierId, scope: scope as any, scopeKey },
+            orderBy: { updatedAt: 'desc' },
+          });
+      if (ruleId && !existing) return null;
+
+      const data = {
+        scope: scope as any,
+        scopeKey,
+        rateBps,
+        capMinor: capMinor === undefined ? null : capMinor,
+        active,
+        startsAt,
+        endsAt,
+      };
+      const rule = existing
+        ? await tx.cashbackRule.update({ where: { id: existing.id }, data })
+        : await tx.cashbackRule.create({
+            data: {
+              id: uid(),
+              ownerType: 'SUPPLIER',
+              ownerId: supplierId,
+              ...data,
+            },
+          });
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: existing ? 'supplier.cashback_rule_updated' : 'supplier.cashback_rule_created',
+        entity: 'cashback_rule',
+        entityId: rule.id,
+        details: { supplierId, scope, scopeKey, rateBps, active },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return rule;
+    });
+
+    if (!saved) return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(saved) } satisfies ApiResponse);
   } catch (error) {
     console.error('Cashback rules upsert error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось сохранить правило' } satisfies ApiResponse);
@@ -1252,20 +1486,32 @@ supplierWorkspaceRouter.put('/cashback-rules', requireSupplierWrite, async (req:
 
 supplierWorkspaceRouter.delete('/cashback-rules/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
-    const existing = await prisma.cashbackRule.findFirst({
-      where: { id: req.params.id as string, ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.cashbackRule.findFirst({
+        where: { id: req.params.id as string, ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
+      });
+      if (!existing) return null;
+      await tx.cashbackRule.delete({ where: { id: existing.id } });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.cashback_rule_deleted',
+        entity: 'cashback_rule',
+        entityId: existing.id,
+        details: { supplierId: req.user!.supplierId, scope: existing.scope, scopeKey: existing.scopeKey },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return existing;
     });
-    if (!existing) {
-      return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
-    }
-    await prisma.cashbackRule.delete({ where: { id: existing.id } });
-    return res.json({ ok: true, data: { id: existing.id } } satisfies ApiResponse);
+    if (!result) return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
+    return res.json({ ok: true, data: { id: result.id } } satisfies ApiResponse);
   } catch (error) {
+    console.error('Cashback rule deletion error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось удалить правило' } satisfies ApiResponse);
   }
 });
 
-supplierWorkspaceRouter.get('/products', async (req: AuthRequest, res) => {
+
+supplierWorkspaceRouter.get('/products', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   const products = await prisma.product.findMany({
     where: { supplierId: req.user!.supplierId },
     orderBy: { createdAt: 'desc' },
@@ -1330,19 +1576,19 @@ supplierWorkspaceRouter.delete('/products/:id', requireSupplierWrite, async (req
   return res.json({ ok: true, data: { id: existing.id } } satisfies ApiResponse);
 });
 
-supplierWorkspaceRouter.get('/wallet', requireSupplierFinance, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/wallet', requireSupplierBillingRead, async (req: AuthRequest, res) => {
   const wallet = await getOrCreateWallet('SUPPLIER', req.user!.supplierId!);
   return res.json({ ok: true, data: serializeBigInt(wallet) } satisfies ApiResponse);
 });
 
-supplierWorkspaceRouter.post('/payouts', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/payouts', requireSupplierPayout, async (req: AuthRequest, res) => {
   const { amount, amountMinor } = req.body || {};
   if (amount === undefined && amountMinor === undefined) {
     return res.status(400).json({ ok: false, error: 'amount обязателен' } satisfies ApiResponse);
   }
   let minor: bigint;
   try {
-    minor = amountMinor !== undefined ? BigInt(amountMinor) : parseTengeToMinor(amount);
+    minor = amountMinor !== undefined ? parsePayoutAmountMinor(amountMinor) : parseTengeToMinor(amount);
   } catch {
     return res.status(400).json({ ok: false, error: 'Некорректная сумма' } satisfies ApiResponse);
   }
@@ -1352,7 +1598,7 @@ supplierWorkspaceRouter.post('/payouts', requireSupplierWrite, async (req: AuthR
   // available — balance minus everything already requested and unresolved.
   try {
     const payout = await prisma.$transaction(async (tx) => {
-      const created = await requestPayout({ ownerType: 'SUPPLIER', ownerId: req.user!.supplierId!, amountMinor: minor }, tx);
+      const created = await requestPayout({ ownerType: 'SUPPLIER', ownerId: req.user!.supplierId!, amountMinor: minor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx);
       await writeAuditLog({
         action: 'SUPPLIER_PAYOUT_REQUESTED',
         entity: 'payout',
@@ -1371,7 +1617,7 @@ supplierWorkspaceRouter.post('/payouts', requireSupplierWrite, async (req: AuthR
   }
 });
 
-supplierWorkspaceRouter.get('/analytics', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/analytics', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   try {
     const dash = await buildSupplierDashboard(req.user!.supplierId!);
     const analytics = {
@@ -1387,9 +1633,10 @@ supplierWorkspaceRouter.get('/analytics', async (req: AuthRequest, res) => {
       openReturns: dash.kpis.openReturns,
       insights: dash.insights.slice(0, 5),
     };
+    const overrides = await getSupplierScopedPermissionOverrides(req);
     return res.json({
       ok: true,
-      data: projectSupplierAnalyticsForRole(analytics, req.user!.supplierRole),
+      data: projectSupplierAnalyticsForRole(analytics, req.user!.supplierRole, overrides),
     } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier analytics error:', safeErrorKind(error));
@@ -1399,7 +1646,7 @@ supplierWorkspaceRouter.get('/analytics', async (req: AuthRequest, res) => {
 
 // ─── Delivery Zones ───
 
-supplierWorkspaceRouter.get('/delivery-zones', requireSupplierContext, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/delivery-zones', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
     const zones = await prisma.deliveryZone.findMany({
       where: { supplierId: req.user!.supplierId },

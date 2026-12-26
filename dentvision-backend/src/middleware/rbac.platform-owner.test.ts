@@ -51,8 +51,21 @@ describe('platform owner / tenant role boundary', () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(res.status).not.toHaveBeenCalled();
   });
+  it.each(['SUPERADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'DOCTOR', 'ASSISTANT'])(
+    'does not let %s satisfy a PLATFORM_OWNER minimum-role check',
+    (role) => {
+      const req = request(role);
+      const res = response();
+      const next = vi.fn();
 
-  it('allows aggregate platform dashboard but denies tenant BI despite legacy clinic context', async () => {
+      requireMinRole('PLATFORM_OWNER' as any)(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps PLATFORM_OWNER out of tenant BI while permitting aggregate dashboard access', async () => {
     const platformOwnerReq = request('PLATFORM_OWNER', 'clinic-legacy-assignment');
 
     const dashboardRes = response();

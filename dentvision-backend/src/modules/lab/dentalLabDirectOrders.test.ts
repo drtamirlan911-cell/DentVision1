@@ -55,6 +55,7 @@ describe('dental-lab direct B2B manufacturing lifecycle', () => {
       quoteNote: 'Commercial terms',
       paymentStatus: 'unpaid',
       canViewCommercials: true,
+      canViewFinancials: true,
     });
     for (const role of ['technician', 'qc_specialist', 'lab_coordinator', 'courier', 'finance', 'lab_finance']) {
       expect(projectDentalLabDirectOrderCommercialFields(order, role)).toEqual({
@@ -66,9 +67,35 @@ describe('dental-lab direct B2B manufacturing lifecycle', () => {
         quoteNote: null,
         paymentStatus: null,
         canViewCommercials: false,
+        canViewFinancials: false,
       });
     }
   });
+  it('honors personal billing.read DENY without hiding operational practice contact details', () => {
+    const order = {
+      contactNameSnapshot: 'External contact',
+      contactPhoneSnapshot: '+77000000000',
+      contactEmailSnapshot: 'practice@example.test',
+      doctorNameSnapshot: 'External dentist',
+      acceptedAmountMinor: 125000n,
+      quoteNoteSnapshot: 'Commercial terms',
+      paymentStatus: 'unpaid',
+    };
+    expect(projectDentalLabDirectOrderCommercialFields(order, 'lab_manager', false)).toEqual({
+      contactName: 'External contact',
+      contactPhone: '+77000000000',
+      contactEmail: 'practice@example.test',
+      doctorName: 'External dentist',
+      acceptedAmountMinor: null,
+      quoteNote: null,
+      paymentStatus: null,
+      canViewCommercials: true,
+      canViewFinancials: false,
+    });
+    expect(projectDentalLabDirectOrderEventNote('Quoted amount and terms', 'lab_manager', false)).toBeNull();
+    expect(projectDentalLabDirectOrderEventNote('Quoted amount and terms', 'lab_manager', true)).toBe('Quoted amount and terms');
+  });
+
   it('authorizes only role-appropriate status transitions and assigned technicians', () => {
     expect(canChangeDentalLabDirectOrderStatus({ role: 'lab_manager', userId: 'm1', fromStatus: 'accepted', toStatus: 'in_progress' })).toBe(true);
     expect(canChangeDentalLabDirectOrderStatus({ role: 'technician', userId: 't1', assignedTechnicianId: 't1', fromStatus: 'in_progress', toStatus: 'qc' })).toBe(true);

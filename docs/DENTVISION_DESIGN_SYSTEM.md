@@ -33,6 +33,14 @@ Desktop sidebar and mobile bottom navigation must resolve to these same route co
 - Interactive states must include hover/focus/active/disabled/loading/error.
 - Accessible labels are mandatory for icon-only controls.
 
+### Shared workspace hierarchy
+
+- `PageHeader` is the canonical page-level heading across clinic, diagnostic, laboratory, finance and platform-admin workspaces. Use its optional `eyebrow` for the current business area or workspace context; keep the page title in the single semantic `h1`.
+- Header actions remain a wrapping group on small screens and move to the trailing edge on wide screens. Do not create a second title row inside a page just to repeat the current role.
+- `StatCard` is the standard compact KPI surface. Use one semantic tone only when it communicates a real state; neutral operational figures keep the default gold accent. Trend values display one explicit sign and an accessible spoken label.
+- `HeroStat` is reserved for the one leading number in a workflow. Supporting counts should remain visually secondary, with their unit and operational meaning beside the figure.
+- Page-level headers and KPI surfaces use the same raised surface, restrained border and elevation tokens. Avoid per-screen shadow, radius or gradient inventions.
+
 ## Figma handoff contract
 
 When a connected Figma file is available, the canonical pages/components to align are:

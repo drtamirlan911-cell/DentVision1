@@ -13,12 +13,16 @@ REDACTED = "[REDACTED]"
 MAX_ZIP_DEPTH = 8
 
 REDACTION_PATTERNS = [
+    re.compile(r'((?:\\)?"(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)(?:\\)?"\s*:\s*(?:\\)?")(?!\[REDACTED\])((?:\\.|[^"\\])*?)(\\?")', re.I),
+    re.compile(r'("(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
+    re.compile(r'((?:^|[?&])(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword|access_token|refresh_token|id_token|api_key|apiKey)=)(?!\[REDACTED\])[^&#\s,"\\]+', re.I),
     re.compile(r'("name"\s*:\s*"(?:authorization|proxy-authorization|cookie|set-cookie)"\s*,\s*"value"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
-    re.compile(r'("name"\s*:\s*"(?:accessToken|refreshToken|dv_csrf)"\s*,\s*"value"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
+    re.compile(r'("name"\s*:\s*"(?:accessToken|refreshToken|dv_csrf|x-csrf-token|x-xsrf-token)"\s*,\s*"value"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
     re.compile(r'("(?:authorization|proxy-authorization|cookie|set-cookie)"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
-    re.compile(r'("(?:accessToken|refreshToken|dv_csrf)"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
+    re.compile(r'("(?:accessToken|refreshToken|dv_csrf|x-csrf-token|x-xsrf-token)"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
     re.compile(r'((?:authorization|proxy-authorization)\s*:\s*bearer\s+)[A-Za-z0-9._~+/-]+=*', re.I),
     re.compile(r'((?:cookie|set-cookie)\s*:\s*)(?=[^\r\n]*(?:accessToken|refreshToken|dv_csrf)=)[^\r\n]+', re.I),
+    re.compile(r'((?:x-csrf-token|x-xsrf-token)\s*:\s*)(?!\[REDACTED\])([A-Za-z0-9._~+/-]{16,}=*)(?=([\s,;]|$))', re.I),
     # Cookie pairs have no spaces around '='. This avoids changing source code
     # such as a spaced JavaScript assignment embedded in Playwright snapshots.
     re.compile(r'((?:accessToken|refreshToken|dv_csrf)=)[^;\s,"\\]+', re.I),
@@ -26,13 +30,17 @@ REDACTION_PATTERNS = [
 ]
 
 LEAK_PATTERNS = [
+    re.compile(r'(?:\\)?"(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)(?:\\)?"\s*:\s*(?:\\)?"(?!\[REDACTED\])(?:\\.|[^"\\])*?(?:\\)?"', re.I),
+    re.compile(r'"(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
+    re.compile(r'(?:^|[?&])(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword|access_token|refresh_token|id_token|api_key|apiKey)=(?!\[REDACTED\])[^&#\s,"\\]+', re.I),
     re.compile(r'"name"\s*:\s*"(?:authorization|proxy-authorization|cookie|set-cookie)"\s*,\s*"value"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
-    re.compile(r'"name"\s*:\s*"(?:accessToken|refreshToken|dv_csrf)"\s*,\s*"value"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
+    re.compile(r'"name"\s*:\s*"(?:accessToken|refreshToken|dv_csrf|x-csrf-token|x-xsrf-token)"\s*,\s*"value"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
     re.compile(r'"(?:authorization|proxy-authorization|cookie|set-cookie)"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
-    re.compile(r'"(?:accessToken|refreshToken|dv_csrf)"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
+    re.compile(r'"(?:accessToken|refreshToken|dv_csrf|x-csrf-token|x-xsrf-token)"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
     re.compile(r'(?:authorization|proxy-authorization)\s*:\s*bearer\s+(?!\[REDACTED\])[A-Za-z0-9._~+/-]+=*', re.I),
     re.compile(r'(?:cookie|set-cookie)\s*:\s*(?!\[REDACTED\])(?=[^\r\n]*(?:accessToken|refreshToken|dv_csrf)=)[^\r\n]+', re.I),
     re.compile(r'\b(?:accessToken|refreshToken|dv_csrf)=(?!\[REDACTED\])[^;\s,"\\]+', re.I),
+    re.compile(r'(?:x-csrf-token|x-xsrf-token)\s*:\s*(?!\[REDACTED\])[A-Za-z0-9._~+/-]{16,}=*(?=[\s,;]|$)', re.I),
     re.compile(r'\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b'),
 ]
 
@@ -49,7 +57,7 @@ def redact_text(text: str) -> str:
         if match.lastindex is None:
             return REDACTED
         prefix = match.group(1)
-        suffix = match.group(2) if match.lastindex >= 2 else ""
+        suffix = match.group(match.lastindex) if match.lastindex >= 2 else ""
         return prefix + REDACTED + suffix
 
     for pattern in REDACTION_PATTERNS:

@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, Navigate } from 'react-router-dom';
 import { MoreHorizontal, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/auth.store';
@@ -28,7 +28,6 @@ const DIAG_SUBNAV = [
 ];
 
 export default function DiagnosticsLayout() {
-  const navigate = useNavigate();
   const location = useLocation();
   const { user, role, activeWorkspace, loading: authLoading } = useAuth();
   const iam = useIam();
@@ -85,25 +84,24 @@ export default function DiagnosticsLayout() {
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       {!inCenter && !inLab && (
       <header className="shrink-0 border-b border-bdr-subtle bg-surface-1/95 backdrop-blur-xl">
-        <div className="flex flex-col gap-2 px-3 py-2 sm:min-h-14 sm:flex-row sm:items-center sm:gap-2 sm:px-5 sm:py-0">
+        <div className="flex flex-col gap-2 px-3 py-2 xl:min-h-14 xl:flex-row xl:items-center xl:gap-2 xl:px-5 xl:py-0">
           <div className="mr-1 min-w-0 shrink-0">
             <div className="text-sm font-semibold text-txt-primary">{presentation.title}</div>
             <div className="hidden text-[11px] text-txt-muted sm:block">{presentation.subtitle}</div>
           </div>
 
           {!inCenter && !inLab && (
-            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:ml-auto sm:w-auto">
+            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 flex-wrap items-center gap-1 overflow-visible rounded-xl border border-bdr-subtle bg-surface-1 p-1 shadow-elev-1 xl:ml-auto xl:w-auto">
             {primaryItems.map(item => {
               const Icon = item.icon;
               const active = isActive(item.path);
               return (
-                <button key={item.id} type="button" aria-label={item.label} title={item.label}
+                <Link key={item.id} to={item.path} title={item.label}
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => navigate(item.path)}
-                  className={cn('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-colors sm:px-3 sm:text-sm', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
-                  <Icon size={15} />
+                  className={cn('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-[background-color,color,box-shadow] duration-base sm:px-3 sm:text-sm', active ? 'bg-surface-raised text-dv-gold font-semibold shadow-sm ring-1 ring-inset ring-dv-gold/20' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
+                  <Icon size={15} aria-hidden="true" />
                   <span className="whitespace-nowrap">{item.label}</span>
-                </button>
+                </Link>
               );
             })}
             {secondaryItems.length > 0 && (
@@ -117,16 +115,16 @@ export default function DiagnosticsLayout() {
                 {moreOpen && (
                   <>
                     <button type="button" aria-label="Закрыть меню" className="fixed inset-0 z-30 cursor-default" onClick={() => setMoreOpen(false)} />
-                    <div className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-bdr-subtle bg-surface-1 p-2 shadow-2xl">
+                    <div className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-bdr-subtle bg-surface-raised p-2 shadow-elev-2">
                       {secondaryItems.map(item => {
                         const Icon = item.icon;
                         const active = isActive(item.path);
                         return (
-                          <button key={item.id} type="button" aria-current={active ? 'page' : undefined}
-                            onClick={() => { setMoreOpen(false); navigate(item.path); }}
-                            className={cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
-                            <Icon size={16} />{item.label}
-                          </button>
+                          <Link key={item.id} to={item.path} aria-current={active ? 'page' : undefined}
+                            onClick={() => setMoreOpen(false)}
+                            className={cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-[background-color,color,box-shadow] duration-base', active ? 'bg-surface-2 text-dv-gold font-semibold ring-1 ring-inset ring-dv-gold/20' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
+                            <Icon size={16} aria-hidden="true" />{item.label}
+                          </Link>
                         );
                       })}
                     </div>

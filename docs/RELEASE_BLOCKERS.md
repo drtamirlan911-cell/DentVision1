@@ -1,5 +1,125 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-20 — Platform role exclusion from tenant branch scope
+
+- **Source status: IMPLEMENTED; exact-head verification pending.** The shared auth branch-manager classifier now normalizes dotted role keys and explicitly excludes `platform_*` governance roles before applying the tenant owner/admin suffix rule.
+- This keeps platform ownership/support authorization separate from clinic and partner branch scope; canonical tenant roles such as `diagnostic.owner` remain recognized as organization managers.
+- Added regression coverage for PLATFORM_OWNER, platform admin/support aliases and SUPERADMIN. RB-035 remains OPEN / P0 until the full route × role × tenant × branch × session matrix is executed in an approved isolated environment.
+
+## 2026-12-20 — Supplier workspace permission overrides
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier write, finance-read, payout-management and team-management routes now use a single explicit permission policy rather than relying only on the coarse `owner/manager/seller` title.
+- Baselines remain backward-compatible: owner receives shop/finance/team administration; manager receives shop write and finance management but not team administration; seller remains read-only by default.
+- Active, unexpired personal ALLOW/DENY exceptions are loaded only for the authenticated request's exact organization scope. DENY is applied after baseline grants and ALLOW exceptions using the shared permission action hierarchy. No organization-scoped override is borrowed across supplier tenants.
+- Wallet visibility requires `billing.read`; requesting a payout requires `billing.manage`; team operations require `staff.manage`. An owner or authorized manager can grant a narrower capability to an employee through the existing personal-permission mechanism, while an explicit DENY removes inherited access.
+- Added focused policy tests for role baselines, scoped ALLOW, DENY precedence, the finance read/write boundary and unknown-role fail-closed behavior. Tests have not been run in this implementation block, by request.
+- Legacy supplier contexts without a canonical organization keep their existing member-role baseline and do not load personal overrides. They cannot inherit overrides from any other organization.
+- **RB-035 remains OPEN / P0** until the complete route × role × tenant × branch × session matrix is executed on an approved isolated environment. No schema, production data, secrets, payment-provider state or deployment settings were changed.
+
+## 2026-12-20 — Supplier finance projection and workspace permission alignment
+
+- **Source status: IMPLEMENTED; verification pending.** The supplier `/me` response now includes effective permission keys from the active supplier Organization, including personal ALLOW/DENY exceptions.
+- Dashboard and analytics financial fields use the same scoped policy as the wallet endpoint. An explicit `billing.read` DENY removes finance KPIs and payout history even for a baseline owner/manager. A scoped ALLOW can expose finance-read data without granting payout mutation.
+- Supplier navigation and controls now use effective permissions: finance requires `billing.read`, delivery management requires `shop.write`, team requires `staff.manage`, and payout requests require `billing.manage`.
+- The payout route contract protects the dedicated `billing.manage` guard instead of generic catalogue-write permission; the UI hides payout mutation from finance-read-only members.
+- Focused frontend/backend contract tests were updated for scoped permission visibility, DENY-projected tabs and the finance read-versus-mutation boundary. No tests, lint, typecheck, build, E2E or CI were run in this block, by request.
+- No schema, production data, secrets, payment-provider state, deployment settings or `main` changes were made. RB-035 remains OPEN / P0; release remains **NOT READY**.
+
+## 2026-12-20 — Supplier team, invitation and member-access IAM alignment
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier invitations now require the same exact supplier membership and organization-scoped `staff.manage` capability as supplier team routes. Owner keeps the default baseline; manager/seller need an explicit scoped grant. A personal DENY overrides the baseline.
+- IAM member-access GET/PUT resolves the actor and target against canonical `SupplierMember.role` plus active organization-scoped ALLOW/DENY exceptions; it no longer relies on the mirrored legacy `seller` PersonRole or a mismatched `supplier.manage` shortcut.
+- The member-access dialog's role and effective permissions now reflect the real supplier role (`owner/manager/seller`), while scoped exceptions remain editable and audited.
+- Supplier team UI receives the effective `staff.manage` capability from the active workspace read model and does not call team/invitation APIs when the capability is absent.
+- Focused invitation and UI contract coverage is being added in this implementation block. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 remains OPEN / P0 pending the full route × role × tenant × branch × session matrix. No schema, production data, credentials, payments, deployment settings or `main` changes were made. Release remains **NOT READY**.
+
+## 2026-12-20 — Supplier catalogue mutation authorization
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier quick-add, product create, update and delete now require the canonical `shop.write` capability. A read-only seller can no longer mutate products merely because a supplierId is present in the token.
+- The shared middleware re-reads active SupplierMember membership on each request, checks supplier activation/suspension, validates any active Organization claim against the exact supplier, and loads personal ALLOW/DENY only for that organization. Legacy supplier contexts without a canonical Organization retain role baselines but cannot inherit cross-tenant overrides.
+- Authorization is fail-closed: revoked membership or foreign context receives 403; unavailable permission resolution receives 503. The same middleware does not trust supplierRole from a stale JWT.
+- Added focused middleware and route-contract coverage for owner/manager/seller policy, explicit ALLOW/DENY, foreign organization claims, disabled suppliers and failure behavior. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 remains OPEN / P0; final release remains **NOT READY** until the full role × route × tenant × branch × session matrix is executed in an isolated environment.
+
+## 2026-12-20 — Independent supplier storefront discovery
+
+- **Source status: IMPLEMENTED; verification pending.** The public supplier directory now supports company-name search and returns only active `verified` / `official_partner` suppliers with an active-product count, public logo/description/contact details, minimum order value, return policy and configured delivery zones.
+- Supplier legal identity, BIN, legal address, bank details, payout configuration, personal documents and team membership are not serialized in the public directory response. The server may use legalAddress internally to resolve a display city but does not return it.
+- Each directory card opens the supplier's own product catalogue. The marketplace product-list endpoint accepts an exact `supplierId` filter while retaining the same active-and-verified supplier visibility predicate; it cannot expose pending/suspended supplier products.
+- Supplier-specific catalogue mode preserves the supplier filter while searching, selecting categories and changing cities; platform-wide banners/recommendations are hidden in this mode to avoid mixing competitors' products into a partner storefront.
+- API mapping and supplier-integrity contract tests were extended. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY** pending isolated security/tenant verification. No schema, production data, secrets, payments, deployment settings or `main` changes were made.
+
+## 2026-12-20 — Supplier order PII and fulfilment permissions
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier orders and return records are now separately protected from catalogue access. Only `orders.read` exposes order rows containing buyer/clinic identity, delivery address, order-line and return data. Aggregated counters remain available without exposing those records.
+- Supplier owner and manager receive the default `orders.manage` capability (which implies read); seller receives no order access by default. Explicit organization-scoped ALLOW can provide `orders.read` without mutation, and DENY still overrides inherited role grants.
+- `GET /orders` and order fulfilment details require `orders.read`. Shipment creation, proof-of-delivery confirmation, status changes, supplier cancellation/refund retry and dispute responses require `orders.manage`. Dashboard payloads remove `orders` and `returns` arrays if the active member lacks `orders.read`.
+- The supplier workspace now hides Sales and Returns tabs from users without `orders.read`, and disables operational handlers and controls without `orders.manage`.
+- The global supplier context middleware now verifies any organization claim against the live `SupplierMember` for the same supplier before permission overrides are loaded. Archived, foreign, malformed or non-supplier organizations fail closed with `SUPPLIER_CONTEXT_MISMATCH`; legacy no-organization contexts retain only role baseline permissions.
+- Contract coverage was added for buyer-data projection, read/manage separation, fulfillment mutations and exact organization binding. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0. Release remains **NOT READY** pending isolated route/tenant/RLS validation. No schema, production data, credentials, payments, deployment settings or `main` were changed.
+
+## 2026-12-20 — Supplier permission catalog and delegation UX
+
+- **Source status: IMPLEMENTED; verification pending.** Added `shop.write`, `orders.read` and `orders.manage` to the canonical `PERMISSIONS` registry. The existing permission seed reconciles every `Object.values(PERMISSIONS)` key into the IAM Permission table, so these capabilities become selectable in the current personal-permission matrix on the next approved seed rollout; no new role-wide grants are introduced by this registry addition.
+- Permission delegation retains least privilege: a manager who already has `orders.manage` can grant `orders.read`, but only an actor with `staff.manage` can grant a sensitive `*.manage` capability such as `orders.manage`. Owners can delegate the higher capability; DENY remains available to remove inherited rights.
+- The IAM dialog now presents the supplier-specific keys with human-readable labels and descriptions, distinguishing order PII viewing from shipment/status/return mutation.
+- Added focused permission-catalog and delegation-policy coverage. No seed, database, tests, lint, typecheck, build, E2E or CI were run. The next deployment/seed must be approved and performed on a controlled environment.
+- RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY**.
+
+## 2026-12-20 — Supplier self-service onboarding hardening
+
+- **Source status: IMPLEMENTED; verification pending.** Self-registration validates company name, database-defined company kind, Kazakhstan BIN format, international phone and email before creating records. Invalid or unknown input returns a specific `SUPPLIER_REGISTRATION_INVALID` response instead of persisting arbitrary company data.
+- Supplier, owner SupplierMember and canonical Organization are provisioned inside one transaction with an advisory lock for same-user/same-name submissions. A duplicate retry now reuses the existing membership and Organization instead of returning a dead-end 409; this also lets a retry recover a previously failed workspace-context synchronization.
+- New registration is audited in the same transaction. Legal trust package creation and starter product import remain supplementary and non-fatal; a failed context synchronization returns a distinct retryable `SUPPLIER_CONTEXT_SYNC_PENDING` response with the persisted supplier/organization identifiers.
+- The registration form now exposes the valid company types: supplier, manufacturer, distributor and brand representative. A company remains `pending`; copied starter products do not bypass the verified-public-catalogue boundary.
+- Added parser and registration-contract coverage for field validation, transaction/idempotency, context recovery and allowed company kinds. No database seed, tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0. Release remains **NOT READY**. No production data, schema, credentials, payouts, deployments or `main` were modified.
+
+## 2026-12-20 — Supplier cashback rule integrity
+
+- **Source status: IMPLEMENTED; verification pending.** Product-level cashback now uses one canonical `scopeKey` field from the supplier UI through the API, database rule and DentCash resolver. A prior mismatch (`productId` sent by UI, `scopeKey` persisted by API) meant product overrides were not consistently attached or found.
+- Product-scoped rules verify that the target product belongs to the active supplier. Category rules require that the category exists in that supplier's own assortment. `ALL` and `OWN_BRAND` rules clear scope keys rather than carrying unrelated identifiers.
+- Default/category/product rules are upserted by supplier + scope + scope key when an explicit rule id is not supplied, preventing repeated saves from creating duplicate rows. A zero-rate inactive rule can now turn off a product override.
+- Cashback rates, caps and active flags are validated; start/end dates must be valid and ordered. Rule creation, update and deletion are written to the audit log in the same transaction as the mutation.
+- Added focused contract coverage for the UI/API/engine key, cross-supplier product rejection, input bounds and audit events. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY**. No schema, production data, credentials, payouts, deployments or `main` were changed.
+
+## 2026-12-20 — Supplier product photo upload validation
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier product photo upload is now aligned with the existing browser flow: raster Data URLs from JPG, PNG, WEBP and GIF are accepted up to the client-side 5 MiB limit. The previous generic 2,000-character imageUrl limit rejected practically every real photo.
+- The backend validates base64 encoding, decoded byte size and the file signature against the declared MIME type. SVG, malformed or mislabeled Data URLs, javascript/protocol-relative/http URLs, credentials embedded in HTTPS URLs and unknown local paths are rejected.
+- Secure HTTPS CDN URLs and known local storage paths (`/uploads/`, `/storage/`, `/api/storage/`) remain available. An explicit null/empty image still clears the photo on update.
+- The API body parser limit is 10 MiB, sufficient for the 5 MiB source image plus base64/JSON overhead; no global request-limit increase was made.
+- Added parser coverage for accepted photos, unsafe URL schemes, malformed MIME/base64 and oversized uploads. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- No schema, storage bucket, production data, secrets or deployment settings were changed; RB-035 and RB-041 remain OPEN / P0.
+
+## 2026-12-20 — Supplier promotion transaction consistency
+
+- **Source status: IMPLEMENTED; verification pending.** Promotion creation now revalidates the target product inside the supplier-locked transaction and requires that it still be active and owned by the same supplier. A deactivated or reassigned product cannot receive a new public campaign.
+- Cashback percent input is limited to 0–15% with no more than two decimal places, preserving exact basis-point conversion instead of silently rounding an arbitrary floating-point value.
+- Promotion creation, replacement of prior product targets, replacement/deactivation of the old cashback rule, creation of the new rule and the audit entry now commit or roll back together. Audit failure is no longer swallowed after the business mutation has already committed.
+- Added a route contract for lock ordering, active product ownership, atomic audit and precise cashback basis points. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- Release remains **NOT READY**; RB-035 and RB-041 remain OPEN / P0. No database, production data, payments, secrets or deployment settings were changed.
+
+## 2026-12-20 — Supplier profile input and Organization synchronization
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier `PATCH /me` now parses a strict allow-list of editable fields and normalizes company name, BIN, address, city, contact person, phone and email. Length, control characters, BIN digits, phone and email format are validated before any transaction starts.
+- The profile API rejects system-controlled fields such as status, verification, commission rate and activation flags; empty or unknown payloads are rejected instead of silently ignored.
+- Legal identity fields remain locked once the supplier leaves `pending`; phone, email, city and public contact details can still be updated through their separate validated fields.
+- On profile update, canonical active `SUPPLIER_COMPANY` Organization presentation fields (name, phone and email) are synchronized in the same transaction, preventing stale names/contact values in context switching and IAM screens.
+- Profile changes are recorded through the same transaction's audit entry with changed field names only; sensitive field values are not copied into audit details. The profile UI now exposes the public city field used by directory search.
+- Added parser and route-contract coverage. No tests, lint, typecheck, build, E2E or CI were run, by request. RB-035/RB-041 remain OPEN / P0; release remains **NOT READY**.
+
+## 2026-12-20 — Supplier registration BIN uniqueness
+
+- **Source status: IMPLEMENTED; verification pending.** Self-registration now serializes submissions by normalized legal BIN in addition to same-user/same-name idempotency. Concurrent accounts cannot create two supplier records for the same 12-digit BIN through this route.
+- If the current user is already a member of the company with that BIN, registration resumes the existing company/workspace. If the BIN is already claimed by a different supplier account, the route returns `409 SUPPLIER_BIN_ALREADY_REGISTERED` and directs the requester to obtain an owner invitation or contact support; it never auto-attaches an unverified user or discloses the other owner.
+- The uniqueness guard runs inside the same transaction/advisory lock as supplier creation. No schema uniqueness migration or production data mutation was attempted because RB-041 still blocks production-only schema work.
+- Added focused route-contract coverage. No tests, lint, typecheck, build, E2E or CI were run, by request. Release remains **NOT READY**.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.
@@ -1573,3 +1693,14 @@ The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretat
 - **Open production configuration check:** the Render API service has the backend `GOOGLE_CLIENT_ID` plus a `VITE_GOOGLE_CLIENT_ID` key, but this does not prove the Vercel frontend service has the build-time variable. Vercel production/preview environments must be checked and populated with the same Web OAuth Client ID. The GitHub repository variable must also be configured for CI.
 - Do not introduce a dummy ID, OAuth client secret, fake callback or bypass. Backend `/api/auth/google` must keep validating Google's ID token with its configured audience and verified email.
 - **Acceptance outstanding:** fresh exact-head CI, visible official Google control on login and signup, authorized real-account sign-in and signup, correct partner workspace creation/context, and Vercel production/Preview origin validation.
+
+
+
+## RB-043 — Platform Owner / Super Admin bootstrap identity collision
+
+- **Status: OPEN / P0.** The prior production-startup owner bootstrap could promote an existing configured SUPERADMIN user to PLATFORM_OWNER and delete that user's platform-scoped SUPERADMIN PersonRole assignment. This could silently collapse the two distinct platform identities at the next API startup.
+- **Required identity model:** PLATFORM_OWNER is a dedicated governance identity. SUPERADMIN remains a separate day-to-day platform operator identity and the SUPERADMIN role must remain in the application.
+- **Candidate remediation in PR #372:** startup can create a dedicated owner only when the configured email is unused and no other owner exists; or reuse an already active PLATFORM_OWNER without a platform-scoped SUPERADMIN binding. Any SUPERADMIN, tenant-role, inactive-user, existing Super Admin binding or competing-owner collision is fail-closed: log a skip and perform no user or role mutation. No Super Admin PersonRole is deleted.
+- **Regression coverage:** pure policy tests plus production-script source contract assertions. Dedicated operational procedure is recorded in docs/audits/OWNER_SUPERADMIN_SEPARATION_2026-12-19.md.
+- **Acceptance:** inspect Production environment variable names and verify PLATFORM_OWNER_EMAIL and SUPERADMIN_EMAIL identify different accounts without exposing their values; verify owner role and Super Admin role/assignment remain distinct; test positive and negative owner/operator route access; complete controlled login/rollout evidence.
+- **Evidence caveat:** source correction in a draft PR is not Production remediation. No Production Render settings, accounts, database rows, secrets or deployment were changed. Keep RB-043 OPEN until controlled rollout validation.

@@ -104,10 +104,27 @@ export interface LabPlatformPayout {
   updatedAt: string;
 }
 export interface LabPlatformFinance {
-  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string };
-  availableBalanceMinor: string;
+  scope: { kind: 'organization' | 'branch'; branchId: string | null };
+  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string } | null;
+  availableBalanceMinor: string | null;
   canRequestPayout: boolean;
   payouts: LabPlatformPayout[];
+  directOrderCashRegister: {
+    expectedPaidMinor: string;
+    recordedPaidMinor: string;
+    differenceMinor: string;
+    paidOrderCount: number;
+    paymentCount: number;
+    missingPaymentCount: number;
+    orphanPaymentCount: number;
+    duplicateReferenceCount: number;
+    amountMismatchCount: number;
+    complete: boolean;
+    totalPaidOrders: number;
+    totalPaymentRows: number;
+    byMethod: Record<'cash' | 'card' | 'other', { count: number; amountMinor: string }>;
+    records: Array<{ id: string; orderId: string | null; method: string; amountMinor: string; createdAt: string }>;
+  };
   economics: {
     period: { from: string | null; to: string | null };
     totals: {
@@ -135,8 +152,30 @@ export interface LabPlatformFinance {
   };
 }
 export const getLabPlatformFinance = () => request<LabPlatformFinance>('/finance');
-export const requestLabPlatformPayout = (amount: string) =>
-  request<LabPlatformPayout>('/payouts', { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) });
+export interface DentalLabFinanceRefundPayload {
+  operationId: string;
+  amount: string;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+}
+export const getLabPlatformFinanceLedger = (params: { from?: string; to?: string; branchId?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.branchId) query.set('branchId', params.branchId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<any>(`/finance/ledger${suffix}`);
+};
+export const recordLabPlatformFinanceRefund = (payload: DentalLabFinanceRefundPayload) =>
+  request<any>('/finance/refunds', { method: 'POST', body: JSON.stringify(payload) });
+export const getLabPlatformFinancePeriodCloses = (branchId?: string) =>
+  request<any[]>(`/finance/period-closes${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`);
+export const closeLabPlatformFinancePeriod = (payload: { periodStart: string; periodEnd: string; branchId?: string | null }) =>
+  request<any>('/finance/period-closes', { method: 'POST', body: JSON.stringify(payload) });
+
+export const requestLabPlatformPayout = (amount: string, idempotencyKey: string = crypto.randomUUID()) =>
+  request<LabPlatformPayout>('/payouts', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ amount: amount.trim() }) });
 export const getLabPlatformOrders = (status?: string) => request<LabPlatformOrder[]>(status ? `/orders?status=${encodeURIComponent(status)}` : '/orders');
 export interface LabPlatformLifecycleEvent {
   id: string;
@@ -175,7 +214,15 @@ export const createLabPlatformShipment = (id: string, body: { method: 'COURIER' 
 export const confirmLabPlatformDelivery = (id: string, body: { proofUrl: string; recipientName: string; note?: string }) =>
   request<{ order: LabPlatformOrder; shipment: DentalLabShipment; idempotent?: boolean }>(`/orders/${id}/shipment/delivery-confirmation`, { method: 'POST', body: JSON.stringify(body) });
 export const getLabPlatformTeam = () => request<Array<{ id: string; role?: string; firstName: string; lastName: string; email: string; avatar?: string | null }>>('/team');
-export const assignClinicLabOrder = (orderId: string, laboratoryId: string, serviceId?: string) => request<LabPlatformOrder>('/assign', { method: 'POST', body: JSON.stringify({ orderId, laboratoryId, ...(serviceId ? { serviceId } : {}) }) });
+export const assignClinicLabOrder = (
+  orderId: string,
+  laboratoryId: string,
+  serviceId: string | undefined,
+  assignment: { partnerConnectionId: string; partnerWorkLocationId: string; partnerServiceMappingId: string },
+) => request<LabPlatformOrder>('/assign', {
+  method: 'POST',
+  body: JSON.stringify({ orderId, laboratoryId, ...(serviceId ? { serviceId } : {}), ...assignment }),
+});
 
 export interface DentalLabService {
   id: string; labId: string; code: string; name: string; category: string;
@@ -320,6 +367,10 @@ export interface DentalLabDirectOrder {
   quoteNote: string | null;
   status: DentalLabDirectOrderStatus;
   paymentStatus: 'unpaid' | 'pending' | 'paid' | 'partially_refunded' | 'refunded' | null;
+  canViewFinancials: boolean;
+  paymentMethod: string | null;
+  paymentAmountMinor: string | null;
+  paymentAt: string | null;
   branchId: string | null;
   branchName: string | null;
   assignedTechnicianId: string | null;
@@ -334,6 +385,11 @@ export const updateLabPlatformDirectOrderStatus = (id: string, status: DentalLab
   request<Pick<DentalLabDirectOrder, 'id' | 'status' | 'completedAt'>>(
     '/direct-orders/' + encodeURIComponent(id) + '/status',
     { method: 'PATCH', body: JSON.stringify({ status, ...(note ? { note } : {}) }) },
+  );
+export const recordLabPlatformDirectOrderPayment = (id: string, paymentMethod: 'cash' | 'card' | 'other') =>
+  request<{ id: string; paymentStatus: 'paid'; payment: { id: string; provider: string; amountMinor: string; createdAt: string } }>(
+    '/direct-orders/' + encodeURIComponent(id) + '/collect-payment',
+    { method: 'POST', body: JSON.stringify({ paymentMethod }) },
   );
 export const assignLabPlatformDirectOrderTechnician = (id: string, technicianId: string | null) =>
   request<{ id: string; assignedTechnicianId: string | null }>(

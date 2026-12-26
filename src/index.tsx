@@ -89,6 +89,7 @@ const DentalChart = lazyWithRetry(() => import('./pages/crm/DentalChart'));
 const TreatmentPlans = lazyWithRetry(() => import('./pages/crm/TreatmentPlans'));
 const ClinicSettings = lazyWithRetry(() => import('./pages/crm/ClinicSettings'));
 const ClinicBilling = lazyWithRetry(() => import('./pages/crm/ClinicBilling'));
+const PartnerNetworkPage = lazyWithRetry(() => import('./pages/crm/PartnerNetwork'));
 const PatientInbox = lazyWithRetry(() => import('./pages/crm/PatientInbox'));
 const IntegrationsMessaging = lazyWithRetry(() => import('./pages/clinic/IntegrationMessaging'));
 
@@ -358,6 +359,7 @@ if (container) {
                 <Route path="crm/treatment-plans" element={guarded('treatment-plans', <TreatmentPlans />)} />
                 <Route path="crm/finance" element={guarded('finance', <Cashier />)} />
                 <Route path="crm/clinic-settings" element={guarded('clinic-settings', <ClinicSettings />)} />
+                <Route path="crm/partners" element={guarded('partners', <PartnerNetworkPage />)} />
                 <Route path="crm/billing" element={guarded('billing', <ClinicBilling />)} />
                 <Route path="crm/patient-inbox" element={guarded('patient-inbox', <PatientInbox />)} />
                 <Route path="crm/patient-inbox/:id" element={guarded('patient-inbox', <PatientInbox />)} />

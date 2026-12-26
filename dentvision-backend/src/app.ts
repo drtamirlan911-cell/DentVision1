@@ -1,10 +1,12 @@
 import express from 'express';
+import type { RequestHandler } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import prisma from './lib/prisma.js';
+import { createLivenessReport, createReadinessReport } from './lib/serviceHealth.js';
 import { sseManager } from './modules/ai/ai.notifications.routes.js';
 import { csrfProtection } from './middleware/csrf.js';
 import {
@@ -51,6 +53,7 @@ import { disputesRouter } from './modules/finance/disputes.routes.js';
 import { developerRouter } from './modules/developer/developer.routes.js';
 import { v1Router } from './modules/developer/v1.routes.js';
 import { partnersRouter } from './modules/partners/partners.routes.js';
+import { partnerNetworkRouter } from './modules/partner-network/partnerNetwork.routes.js';
 import { workflowRouter } from './modules/workflow/workflow.routes.js';
 import { dataRouter } from './modules/data/data.routes.js';
 import { aiGovernanceRouter } from './modules/ai-governance/ai-governance.routes.js';
@@ -234,21 +237,36 @@ const webhookLimiter = rateLimit({
 });
 app.use('/api/payments/callbacks', webhookLimiter);
 
-app.get('/api/health', async (_req, res) => {
-  const database = await (async () => {
-    const start = Date.now();
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-      return { status: 'ok' as const, latencyMs: Date.now() - start };
-    } catch (err) {
-      // Public health must not disclose database hosts, query details or raw errors.
-      return { status: 'error' as const };
-    }
-  })();
-  const durableQueue = { status: 'postgres' as const };
-  const realtime = { status: 'ok' as const };
-  res.json({ ok: true, service: 'dentvision-backend', version: '2.0.0', timestamp: new Date().toISOString(), checks: { database, durableQueue, realtime } });
+// Liveness must stay independent of database availability so the platform
+// does not restart a healthy process merely because PostgreSQL is unavailable.
+app.get('/api/live', (_req, res) => {
+  res.status(200).json(createLivenessReport());
 });
+
+// Readiness is the deployment health signal. Render must receive a non-2xx
+// response when PostgreSQL is unavailable; otherwise a broken API can appear
+// healthy and continue receiving traffic.
+const readinessHandler: RequestHandler = async (_req, res) => {
+  const start = Date.now();
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    const report = createReadinessReport({
+      status: 'ok',
+      latencyMs: Date.now() - start,
+    });
+    res.status(report.statusCode).json(report.body);
+  } catch {
+    // Never expose database hosts, credentials, query details or raw errors.
+    const report = createReadinessReport({
+      status: 'error',
+      latencyMs: Date.now() - start,
+    });
+    res.status(report.statusCode).json(report.body);
+  }
+};
+
+app.get('/api/ready', readinessHandler);
+app.get('/api/health', readinessHandler);
 
 app.use('/api', compatRouter);
 app.use('/api/auth', authRouter);
@@ -320,6 +338,7 @@ app.use('/api/patient-inbox', patientInboxRouter);
 
 app.use('/api/developer', developerRouter);
 app.use('/api/v1', v1Router);
+app.use('/api/partner-network', partnerNetworkRouter);
 app.use('/api/partners', partnersRouter);
 app.use('/api/workflows', workflowRouter);
 app.use('/api/data', dataRouter);

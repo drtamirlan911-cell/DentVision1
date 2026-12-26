@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { DollarSign, Download, Edit, RotateCcw, Plus, Search, Clock, Percent } from 'lucide-react'
 import { useToast } from '@/components/ui/ds/Toast'
@@ -9,6 +9,8 @@ import { Input, Select } from '../../components/ui/ds/Input'
 import { Badge } from '../../components/ui/ds/Badge'
 import { Modal } from '../../components/ui/ds/Modal'
 import { EmptyState } from '../../components/ui/ds/EmptyState'
+import { QueryError } from '../../components/ui/ds/QueryError'
+import { Skeleton } from '../../components/ui/ds/Skeleton'
 import { StatCard, PageHeader } from '../../components/ui/ds/StatCard'
 import { tg, ALL_SERVICES, SERVICE_CATEGORIES } from '../../utils/constants'
 import { cn } from '../../lib/utils'
@@ -57,10 +59,33 @@ export default function PriceList() {
   const [search, setSearch] = useState('')
   const [newService, setNewService] = useState({ name: '', cat: SERVICE_CATEGORIES[0] || CUSTOM_CAT, price: 0, matCost: 0 })
   const [saving, setSaving] = useState(false)
+  const [priceListStatus, setPriceListStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [priceListScope, setPriceListScope] = useState<string | null>(null)
+  const [priceSaving, setPriceSaving] = useState(false)
+  const [resettingServiceId, setResettingServiceId] = useState<string | null>(null)
+  const requestGenerationRef = useRef(0)
 
-  const reload = async () => {
+  // A context switch hides the old clinic's rows immediately, before its effect runs.
+  const priceListReady = Boolean(clinic?.id && priceListScope === clinic.id && priceListStatus === 'ready')
+  const priceListLoading = Boolean(!clinic?.id || priceListScope !== clinic.id || priceListStatus === 'loading')
+  const priceListError = Boolean(clinic?.id && priceListScope === clinic.id && priceListStatus === 'error')
+
+  const reload = useCallback(async (): Promise<boolean> => {
+    const clinicIdAtStart = clinic?.id || null
+    const requestGeneration = ++requestGenerationRef.current
+
+    setPriceListScope(clinicIdAtStart)
+    setPriceListStatus(clinicIdAtStart ? 'loading' : 'error')
+    setClinicPrices({})
+    setClinicMatCosts({})
+    setCustomServices([])
+
+    if (!clinicIdAtStart) return false
+
     try {
       const rows = await api.getPriceList()
+      if (requestGeneration !== requestGenerationRef.current) return false
+
       const prices: Record<string, number> = {}
       const mats: Record<string, number> = {}
       const customs: ServiceRow[] = []
@@ -84,17 +109,30 @@ export default function PriceList() {
       setClinicPrices(prices)
       setClinicMatCosts(mats)
       setCustomServices(customs)
-    } catch { /* keep defaults */ }
-  }
+      setPriceListStatus('ready')
+      return true
+    } catch {
+      if (requestGeneration === requestGenerationRef.current) {
+        setClinicPrices({})
+        setClinicMatCosts({})
+        setCustomServices([])
+        setPriceListStatus('error')
+      }
+      return false
+    }
+  }, [clinic?.id])
 
   useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      if (cancelled) return
-      await reload()
-    })()
-    return () => { cancelled = true }
-  }, [clinic?.id])
+    setModalOpen(false)
+    setAddOpen(false)
+    setEditingService(null)
+    setNewService({ name: '', cat: SERVICE_CATEGORIES[0] || CUSTOM_CAT, price: 0, matCost: 0 })
+    setPriceSaving(false)
+    setResettingServiceId(null)
+    setSelectedCategory('all')
+    void reload()
+    return () => { requestGenerationRef.current += 1 }
+  }, [reload])
 
   const allServices = useMemo<ServiceRow[]>(() => [
     ...ALL_SERVICES.map(s => ({ ...s, custom: false })),
@@ -127,15 +165,23 @@ export default function PriceList() {
     newPrice: number,
     name?: string,
     matCost?: number,
-  ) => {
-    setClinicPrices(prev => ({ ...prev, [serviceId]: Number(newPrice) }))
-    if (matCost !== undefined) {
-      setClinicMatCosts(prev => ({ ...prev, [serviceId]: Number(matCost) }))
-    }
+  ): Promise<boolean> => {
+    const clinicIdAtStart = clinic?.id
+    const requestGeneration = requestGenerationRef.current
+    if (!priceListReady || !clinicIdAtStart) return false
+
     try {
       await api.upsertPriceListItem({ serviceCode: serviceId, price: Number(newPrice), name, matCost })
+      if (requestGeneration !== requestGenerationRef.current || clinic?.id !== clinicIdAtStart) return false
+      setClinicPrices(prev => ({ ...prev, [serviceId]: Number(newPrice) }))
+      if (matCost !== undefined) {
+        setClinicMatCosts(prev => ({ ...prev, [serviceId]: Number(matCost) }))
+      }
+      return true
     } catch {
-      showToast('Не удалось сохранить на сервер', 'warning')
+      if (requestGeneration !== requestGenerationRef.current || clinic?.id !== clinicIdAtStart) return false
+      showToast('Не удалось сохранить на сервер. Изменения не применены.', 'warning')
+      return false
     }
   }
 
@@ -153,6 +199,7 @@ export default function PriceList() {
   }, [allServices, selectedCategory, search])
 
   const handleExport = () => {
+    if (!priceListReady) return
     downloadCsv(
       `pricelist-${clinic?.name || 'clinic'}.csv`,
       ['Категория', 'Услуга', 'Цена, ₸', 'Материалы, ₸', 'Маржа, ₸', 'Минут'],
@@ -165,14 +212,16 @@ export default function PriceList() {
   }
 
   const openEdit = (service: ServiceRow) => {
+    if (!priceListReady) return
     setEditingService({ ...service, price: getServicePrice(service.id, service.price) })
     setEditMatCost(getMatCost(service))
     setModalOpen(true)
   }
 
   const handleSave = async () => {
-    if (!editingService || editingService.price <= 0) {
-      showToast('Введите корректную цену', 'warning')
+    if (!editingService || editingService.price <= 0 || !priceListReady || priceSaving) {
+      if (editingService && !priceListReady) showToast('Дождитесь загрузки прайса этой клиники', 'warning')
+      if (editingService && editingService.price <= 0) showToast('Введите корректную цену', 'warning')
       return
     }
     if (editMatCost > editingService.price) {
@@ -182,17 +231,27 @@ export default function PriceList() {
     const storedName = editingService.custom
       ? `${editingService.cat} · ${editingService.name}`
       : editingService.name
-    await handleSavePrice(editingService.id, editingService.price, storedName, editMatCost)
-    showToast(`Цена на «${editingService.name}» обновлена`, 'success')
-    setModalOpen(false)
-    setEditingService(null)
+
+    const requestGeneration = requestGenerationRef.current
+    setPriceSaving(true)
+    try {
+      const saved = await handleSavePrice(editingService.id, editingService.price, storedName, editMatCost)
+      if (!saved) return
+      showToast(`Цена на «${editingService.name}» обновлена`, 'success')
+      setModalOpen(false)
+      setEditingService(null)
+    } finally {
+      if (requestGenerationRef.current === requestGeneration) setPriceSaving(false)
+    }
   }
 
   const handleReset = async (serviceId: string) => {
     const base = ALL_SERVICES.find(s => s.id === serviceId)
-    if (!base) return
-    setClinicPrices(prev => { const next = { ...prev }; delete next[serviceId]; return next })
-    setClinicMatCosts(prev => { const next = { ...prev }; delete next[serviceId]; return next })
+    const clinicIdAtStart = clinic?.id
+    const requestGeneration = requestGenerationRef.current
+    if (!base || !priceListReady || !clinicIdAtStart || resettingServiceId) return
+
+    setResettingServiceId(serviceId)
     try {
       await api.upsertPriceListItem({
         serviceCode: serviceId,
@@ -200,8 +259,19 @@ export default function PriceList() {
         name: base.name,
         matCost: base.matCost ?? 0,
       })
-    } catch { /* ignore */ }
-    showToast('Цена сброшена к справочной', 'success')
+      if (requestGeneration !== requestGenerationRef.current || clinic?.id !== clinicIdAtStart) return
+      setClinicPrices(prev => { const next = { ...prev }; delete next[serviceId]; return next })
+      setClinicMatCosts(prev => { const next = { ...prev }; delete next[serviceId]; return next })
+      showToast('Цена сброшена к справочной', 'success')
+    } catch {
+      if (requestGeneration === requestGenerationRef.current && clinic?.id === clinicIdAtStart) {
+        showToast('Не удалось сбросить цену. Текущие значения сохранены.', 'warning')
+      }
+    } finally {
+      if (requestGenerationRef.current === requestGeneration && clinic?.id === clinicIdAtStart) {
+        setResettingServiceId(null)
+      }
+    }
   }
 
   const handleAddService = async () => {
@@ -213,6 +283,13 @@ export default function PriceList() {
       showToast('Укажите цену', 'warning')
       return
     }
+    if (!priceListReady) {
+      showToast('Сначала загрузите прайс этой клиники', 'warning')
+      return
+    }
+
+    const clinicIdAtStart = clinic?.id
+    const requestGeneration = requestGenerationRef.current
     setSaving(true)
     try {
       const row = await api.addPriceListService({
@@ -221,9 +298,8 @@ export default function PriceList() {
         category: newService.cat || CUSTOM_CAT,
         matCost: Number(newService.matCost || 0),
       })
-      showToast(`Услуга «${newService.name.trim()}» добавлена`, 'success')
-      setAddOpen(false)
-      setNewService({ name: '', cat: SERVICE_CATEGORIES[0] || CUSTOM_CAT, price: 0, matCost: 0 })
+      if (requestGeneration !== requestGenerationRef.current || clinic?.id !== clinicIdAtStart) return
+
       if (row?.serviceCode) {
         setClinicPrices(prev => ({ ...prev, [row.serviceCode]: Number(row.price) }))
         setClinicMatCosts(prev => ({ ...prev, [row.serviceCode]: Number(row.matCost || 0) }))
@@ -240,10 +316,21 @@ export default function PriceList() {
           },
         ])
       } else {
-        await reload()
+        const refreshed = await reload()
+        if (!refreshed) {
+          showToast('Услуга создана, но список не обновился. Повторите загрузку прайса над таблицей.', 'warning')
+          setAddOpen(false)
+          return
+        }
       }
+
+      showToast(`Услуга «${newService.name.trim()}» добавлена`, 'success')
+      setAddOpen(false)
+      setNewService({ name: '', cat: SERVICE_CATEGORIES[0] || CUSTOM_CAT, price: 0, matCost: 0 })
     } catch (err: any) {
-      showToast(err?.message || 'Не удалось добавить услугу', 'error')
+      if (requestGeneration === requestGenerationRef.current && clinic?.id === clinicIdAtStart) {
+        showToast(err?.message || 'Не удалось добавить услугу', 'error')
+      }
     } finally {
       setSaving(false)
     }
@@ -280,11 +367,11 @@ export default function PriceList() {
         icon={<DollarSign size={20} />}
         actions={
           <div className="flex gap-2 flex-wrap">
-            <Button icon={<Plus size={16} />} onClick={() => setAddOpen(true)} className="min-h-11">
+            <Button icon={<Plus size={16} />} onClick={() => setAddOpen(true)} disabled={!priceListReady || saving} className="min-h-11">
               Добавить услугу
             </Button>
             <Button variant="secondary" icon={<Download size={16} />}
-              onClick={handleExport} className="min-h-11">
+              onClick={handleExport} disabled={!priceListReady} className="min-h-11">
               Экспорт
             </Button>
           </div>
@@ -316,8 +403,32 @@ export default function PriceList() {
         ))}
       </div>
 
-      <Card padding="none" className="overflow-hidden mb-5">
-        {filteredServices.length === 0 ? (
+      {priceListLoading ? (
+        <Card
+          role="status"
+          aria-label="Загрузка прайса клиники"
+          aria-busy="true"
+          padding="md"
+          className="mb-5 space-y-3"
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-4 rounded-md" />
+            ))}
+          </div>
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-12 rounded-lg" />
+          ))}
+        </Card>
+      ) : priceListError ? (
+        <QueryError
+          what="прайс-лист и себестоимость этой клиники"
+          onRetry={() => { void reload() }}
+          className="mb-5"
+        />
+      ) : (
+        <Card padding="none" className="overflow-hidden mb-5">
+          {filteredServices.length === 0 ? (
           <EmptyState
             icon={<Search size={28} />}
             title="Ничего не нашлось"
@@ -387,7 +498,7 @@ export default function PriceList() {
                           <Button variant="ghost" size="icon-sm" icon={<Edit size={14} />} onClick={() => openEdit(service)} aria-label={`Изменить цену: ${service.name}`} className="min-h-11 min-w-11" />
                           {isCustomPrice && (
                             <Button variant="ghost" size="icon-sm" icon={<RotateCcw size={14} />}
-                              onClick={() => handleReset(service.id)} className="text-error/60 hover:text-error min-h-11 min-w-11" aria-label={`Сбросить цену к справочной: ${service.name}`} />
+                              onClick={() => handleReset(service.id)} loading={resettingServiceId === service.id} disabled={!priceListReady || resettingServiceId !== null || priceSaving || saving} className="text-error/60 hover:text-error min-h-11 min-w-11" aria-label={`Сбросить цену к справочной: ${service.name}`} />
                           )}
                         </div>
                       </td>
@@ -399,13 +510,16 @@ export default function PriceList() {
           </div>
         )}
       </Card>
+      )}
 
+      {priceListReady && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard label="Изменённых цен" value={changedCount} icon={<Edit size={18} />} />
         <StatCard label="Своих услуг" value={customServices.length} icon={<Plus size={18} />} />
         <StatCard label="Всего услуг" value={allServices.length} icon={<DollarSign size={18} />} />
         <StatCard label="Средняя маржа" value={`${avgMarginPct}%`} icon={<Percent size={18} />} />
       </div>
+      )}
 
       <Modal
         open={modalOpen}
@@ -420,6 +534,7 @@ export default function PriceList() {
               label="Цена для клиники (₸)"
               type="number"
               value={editingService.price}
+              disabled={priceSaving}
               onChange={e => setEditingService({ ...editingService, price: Number(e.target.value) })}
               autoFocus
               className="min-h-11"
@@ -428,6 +543,7 @@ export default function PriceList() {
               label="Себестоимость материалов (₸)"
               type="number"
               value={editMatCost || ''}
+              disabled={priceSaving}
               onChange={e => setEditMatCost(Number(e.target.value))}
               placeholder="0"
               className="min-h-11"
@@ -455,7 +571,7 @@ export default function PriceList() {
               </p>
             )}
             <div className="flex gap-2 pt-2">
-              <Button onClick={handleSave} className="flex-1 min-h-11">Сохранить</Button>
+              <Button onClick={handleSave} loading={priceSaving} disabled={!priceListReady || priceSaving} className="flex-1 min-h-11">Сохранить</Button>
               <Button variant="ghost" onClick={() => setModalOpen(false)} className="min-h-11">Отмена</Button>
             </div>
           </div>
@@ -473,6 +589,7 @@ export default function PriceList() {
           <Input
             label="Название *"
             value={newService.name}
+            disabled={saving}
             onChange={e => setNewService({ ...newService, name: e.target.value })}
             placeholder="Профгигиена AirFlow"
             autoFocus
@@ -481,6 +598,7 @@ export default function PriceList() {
           <Select
             label="Категория"
             value={newService.cat}
+            disabled={saving}
             onChange={e => setNewService({ ...newService, cat: e.target.value })}
             options={categoryOptions}
             className="min-h-11"
@@ -489,6 +607,7 @@ export default function PriceList() {
             label="Цена (₸) *"
             type="number"
             value={newService.price || ''}
+            disabled={saving}
             onChange={e => setNewService({ ...newService, price: Number(e.target.value) })}
             placeholder="15000"
             className="min-h-11"
@@ -497,13 +616,14 @@ export default function PriceList() {
             label="Себестоимость материалов (₸)"
             type="number"
             value={newService.matCost || ''}
+            disabled={saving}
             onChange={e => setNewService({ ...newService, matCost: Number(e.target.value) })}
             placeholder="2000"
             className="min-h-11"
           />
           <p className="text-2xs text-txt-muted -mt-2">Учитывается в зарплате врача: (цена − материалы) × %</p>
           <div className="flex gap-2 pt-2">
-            <Button onClick={handleAddService} disabled={saving} className="flex-1 min-h-11">
+            <Button onClick={handleAddService} disabled={!priceListReady || saving} className="flex-1 min-h-11">
               {saving ? 'Сохранение…' : 'Добавить'}
             </Button>
             <Button variant="ghost" onClick={() => setAddOpen(false)} className="min-h-11">Отмена</Button>

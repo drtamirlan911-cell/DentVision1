@@ -34,31 +34,42 @@ interface StatCardProps {
 function StatCard({ label, value, icon, change, tone = 'gold', hint, className, onClick }: StatCardProps) {
   return (
     <div
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `${label}: ${value}` : undefined}
       onClick={onClick}
+      onKeyDown={onClick ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onClick()
+        }
+      } : undefined}
+      data-dv-stat-card
       className={cn(
-        'rounded-xl border border-bdr-subtle bg-surface-raised p-3.5 sm:p-4 transition-[background-color,border-color,box-shadow] duration-base ease-dv',
-        onClick && 'hover:bg-surface-raised-hover hover:border-bdr/50 cursor-pointer',
+        'group relative min-w-0 overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 transition-[background-color,border-color,box-shadow,transform] duration-base ease-dv sm:p-[18px]',
+        onClick && 'cursor-pointer hover:-translate-y-0.5 hover:bg-surface-raised-hover hover:border-dv-gold/25 hover:shadow-elev-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0',
         className
       )}
     >
       <div className="flex items-start justify-between mb-2.5">
-        <div className={cn('flex h-8 w-8 items-center justify-center rounded-lg sm:h-9 sm:w-9', TONE_RING[tone])}>
+        <div aria-hidden="true" className={cn('flex h-9 w-9 items-center justify-center rounded-xl border border-current/10 sm:h-10 sm:w-10', TONE_RING[tone])}>
           {icon}
         </div>
         {change && (
           <span
+            aria-label={`${change.positive ? 'Рост' : 'Снижение'} на ${Math.abs(change.value)} процентов`}
             className={cn(
-              'text-xs font-medium px-1.5 py-0.5 rounded',
+              'rounded-full px-2 py-1 text-[11px] font-semibold tabular-nums',
               change.positive ? 'text-success bg-success/10' : 'text-error bg-error/10'
             )}
           >
-            {change.positive ? '+' : ''}{change.value}%
+            {change.positive ? '+' : '−'}{Math.abs(change.value)}%
           </span>
         )}
       </div>
       <p className="min-w-0 text-2xl sm:text-3xl font-semibold text-txt-primary tracking-tight tabular-nums [overflow-wrap:anywhere]">{value}</p>
-      <p className="min-w-0 text-sm text-txt-muted mt-0.5 [overflow-wrap:anywhere]">{label}</p>
-      {hint && <p className="min-w-0 text-xs text-txt-ghost mt-0.5 [overflow-wrap:anywhere]">{hint}</p>}
+      <p className="min-w-0 text-sm text-txt-secondary mt-0.5 [overflow-wrap:anywhere]">{label}</p>
+      {hint && <p className="min-w-0 text-xs text-txt-secondary mt-0.5 [overflow-wrap:anywhere]">{hint}</p>}
     </div>
   )
 }
@@ -66,6 +77,7 @@ function StatCard({ label, value, icon, change, tone = 'gold', hint, className, 
 function PageHeader({
   title,
   subtitle,
+  eyebrow,
   icon,
   actions,
   className,
@@ -78,27 +90,40 @@ function PageHeader({
    */
   title: React.ReactNode
   subtitle?: React.ReactNode
+  /** Small contextual label above the title, e.g. workspace and business area. */
+  eyebrow?: React.ReactNode
   icon?: React.ReactNode
   actions?: React.ReactNode
   className?: string
 }) {
   return (
-    <div className={cn('flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-5 lg:mb-6', className)}>
-      <div className="flex items-start gap-3 min-w-0">
+    <div
+      data-dv-page-header
+      className={cn(
+        'relative mb-5 flex min-w-0 flex-col gap-4 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 sm:p-5 lg:mb-6 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between',
+        className
+      )}
+    >
+      <div className="flex min-w-0 items-start gap-3 sm:gap-4 lg:min-w-[16rem] lg:flex-1 lg:basis-64">
         {icon && (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-dv-gold/10 text-dv-gold sm:h-12 sm:w-12">
+          <div aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dv-gold/15 bg-dv-gold/10 text-dv-gold shadow-sm sm:h-12 sm:w-12">
             {icon}
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl sm:text-3xl font-semibold text-txt-primary tracking-tight leading-tight break-words">{title}</h1>
+          {eyebrow && (
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.15em] text-dv-gold">
+              {eyebrow}
+            </p>
+          )}
+          <h1 className="break-words text-2xl font-semibold leading-tight tracking-tight text-txt-primary sm:text-[1.75rem] lg:text-3xl">{title}</h1>
           {subtitle && (
-            <p className="text-sm text-txt-secondary mt-1 leading-snug break-words">{subtitle}</p>
+            <p className="mt-1.5 break-words text-sm leading-snug text-txt-secondary">{subtitle}</p>
           )}
         </div>
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:justify-end shrink-0">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-full lg:shrink-0 lg:justify-end">
           {actions}
         </div>
       )}
@@ -148,7 +173,7 @@ function HeroStat({
         </div>
       )}
       <div className="min-w-0">
-        <p className="text-6xl font-semibold leading-none tracking-tight text-txt-primary sm:text-7xl tabular-nums">
+        <p data-dv-hero-stat className="text-[clamp(2.5rem,5vw,4.5rem)] font-semibold leading-none tracking-tight text-txt-primary tabular-nums [overflow-wrap:anywhere]">
           {value}
         </p>
         <p className="mt-2 text-base font-medium text-txt-primary">{label}</p>

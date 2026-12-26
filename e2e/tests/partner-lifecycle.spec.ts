@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { makeIin } from '../helpers/iin';
 import { PrismaClient } from '../../dentvision-backend/node_modules/@prisma/client/default.js';
 import { createTestUser } from '../helpers/factories';
+import { createPartnerNetworkFixture, type PartnerNetworkFixture } from '../helpers/partner-network';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -90,6 +91,8 @@ test.describe('Partner operational lifecycle', () => {
   let medicalLabValidatorToken = '';
   let medicalLabDoctorToken = '';
   let medicalLabFinanceToken = '';
+  let medicalLabManagerToken = '';
+  let medicalLabManagerId = '';
   const medicalLabUserIds: string[] = [];
   const medicalLabOrderIds: string[] = [];
   const medicalLabDirectIntakeIds: string[] = [];
@@ -107,6 +110,9 @@ test.describe('Partner operational lifecycle', () => {
   const rb037VisitIds: string[] = [];
   const rb037PersonRoleIds: string[] = [];
   const rb037PersonIds: string[] = [];
+  const partnerNetworkFixtures: PartnerNetworkFixture[] = [];
+  const partnerReferralIds: string[] = [];
+  const partnerLabOrderIds: string[] = [];
 
   test.beforeAll(async ({ playwright }) => {
     api = await playwright.request.newContext();
@@ -236,6 +242,22 @@ test.describe('Partner operational lifecycle', () => {
     expect(branchList.status()).toBe(200);
     const partnerBranches = (await branchList.json()).data || [];
     expect(partnerBranches.length).toBeGreaterThanOrEqual(1);
+    const centerDefaultBranch = partnerBranches.find((item: any) => item.isDefault) || partnerBranches[0];
+    const centerContextsResponse = await api.get(BASE + '/api/iam/me/contexts', { headers: auth(centerOwnerToken) });
+    expect(centerContextsResponse.status()).toBe(200);
+    const centerContexts = (await centerContextsResponse.json()).data?.contexts || [];
+    const centerContext = centerContexts.find((item: any) => item.scopeType === 'DIAGNOSTIC_CENTER' && item.organizationId === centerOrgId);
+    expect(centerContext).toBeTruthy();
+    const switchCenterContext = await api.post(BASE + '/api/iam/switch-context', {
+      headers: auth(centerOwnerToken),
+      data: { scopeType: centerContext.scopeType, scopeId: centerContext.scopeId, branchId: centerDefaultBranch.id },
+    });
+    const switchedCenterBody = await switchCenterContext.json();
+    expect(switchCenterContext.status(), JSON.stringify(switchedCenterBody)).toBe(200);
+    centerOwnerToken = switchedCenterBody.data.accessToken;
+    const centerScopedClaims = JSON.parse(Buffer.from(centerOwnerToken.split('.')[1], 'base64url').toString('utf8')) as { branchId?: string; organizationId?: string };
+    expect(centerScopedClaims.organizationId).toBe(centerOrgId);
+    expect(centerScopedClaims.branchId).toBe(centerDefaultBranch.id);
 
     const labOwner = await createTestUser({ email: `medical-lab-owner-${Date.now()}@test.dentvision`, firstName: 'Medical Lab', lastName: 'Owner', role: 'STUDENT' as any });
     labOwnerId = labOwner.id;
@@ -284,8 +306,8 @@ test.describe('Partner operational lifecycle', () => {
         },
       });
       let assignedBranchId: string | undefined;
-      if (roleKey === 'medical_lab_technician') {
-        // This role is branch-scoped. An organization-level PersonRole is not
+      if (roleKey === 'medical_lab_technician' || roleKey === 'medical_lab_manager') {
+        // These roles are branch-scoped. An organization-level PersonRole is not
         // enough to enter the workspace; the member must be assigned to a real,
         // active branch in this exact organization.
         const defaultBranch = await prisma.branch.findFirst({
@@ -319,7 +341,7 @@ test.describe('Partner operational lifecycle', () => {
       expect(switched.status(), await switched.text()).toBe(200);
       const token = (await switched.json()).data.accessToken as string;
       expect(token).toBeTruthy();
-      if (roleKey === 'medical_lab_technician') {
+      if (roleKey === 'medical_lab_technician' || roleKey === 'medical_lab_manager') {
         const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as { branchId?: string };
         expect(claims.branchId).toBe(assignedBranchId);
       }
@@ -340,6 +362,9 @@ test.describe('Partner operational lifecycle', () => {
     medicalLabDoctorToken = medicalDoctor.token;
     const medicalFinance = await createMedicalLabRole('finance', 'medical_lab_finance');
     medicalLabFinanceToken = medicalFinance.token;
+    const medicalManager = await createMedicalLabRole('manager', 'medical_lab_manager');
+    medicalLabManagerId = medicalManager.id;
+    medicalLabManagerToken = medicalManager.token;
 
     const medicalLabTeam = await api.get(`${BASE}/api/lab-orders/medical-laboratory/team`, { headers: auth(labOwnerToken) });
     expect(medicalLabTeam.status(), await medicalLabTeam.text()).toBe(200);
@@ -546,6 +571,17 @@ test.describe('Partner operational lifecycle', () => {
       await prisma.person.deleteMany({ where: { userId: centerRadiologistId } }).catch(() => {});
       await prisma.user.delete({ where: { id: centerRadiologistId } }).catch(() => {});
     }
+    if (partnerLabOrderIds.length) {
+      await prisma.labOrder.deleteMany({ where: { id: { in: partnerLabOrderIds } } }).catch(() => {});
+    }
+    if (partnerReferralIds.length) {
+      await prisma.referral.deleteMany({ where: { id: { in: partnerReferralIds } } }).catch(() => {});
+    }
+    for (const fixture of partnerNetworkFixtures) {
+      await prisma.partnerAgreement.deleteMany({ where: { connectionId: fixture.connectionId } }).catch(() => {});
+      await prisma.partnerConnection.deleteMany({ where: { id: fixture.connectionId } }).catch(() => {});
+      await prisma.partnerWorkLocation.deleteMany({ where: { id: fixture.workLocationId } }).catch(() => {});
+    }
     await api.dispose();
     await prisma.$disconnect();
   });
@@ -599,6 +635,220 @@ test.describe('Partner operational lifecycle', () => {
     expect(crossOrganizationFinance.status(), crossOrganizationFinanceText).toBe(403);
   });
 
+  test('RB-035: diagnostic settlements stay isolated to the active partner organization', async () => {
+    expect(fixtureCenterId).toBeTruthy();
+    expect(fixtureLabId).toBeTruthy();
+    expect(centerOwnerToken).toBeTruthy();
+
+    const ownSettlementId = randomUUID();
+    const foreignSettlementId = randomUUID();
+    const periodStart = new Date('2026-11-01T00:00:00.000Z');
+    const periodEnd = new Date('2026-12-01T00:00:00.000Z');
+
+    await prisma.settlement.createMany({
+      data: [
+        {
+          id: ownSettlementId,
+          ownerType: 'CENTER',
+          ownerId: fixtureCenterId,
+          periodStart,
+          periodEnd,
+          referralCount: 1,
+          commissionMinor: 12345n,
+          status: 'open',
+        },
+        {
+          id: foreignSettlementId,
+          ownerType: 'LAB',
+          ownerId: fixtureLabId,
+          periodStart,
+          periodEnd,
+          referralCount: 1,
+          commissionMinor: 67890n,
+          status: 'open',
+        },
+      ],
+    });
+
+    try {
+      const list = await api.get(`${BASE}/api/diagnostics/settlements`, {
+        headers: auth(centerOwnerToken),
+      });
+      const listBody = await list.json();
+      expect(list.status(), JSON.stringify(listBody)).toBe(200);
+      const settlementIds = (listBody.data?.items || []).map((item: any) => item.id);
+      expect(settlementIds).toContain(ownSettlementId);
+      expect(settlementIds).not.toContain(foreignSettlementId);
+
+      const widenedList = await api.get(
+        `${BASE}/api/diagnostics/settlements?ownerType=LAB&ownerId=${encodeURIComponent(fixtureLabId)}`,
+        { headers: auth(centerOwnerToken) },
+      );
+      expect(widenedList.status(), await widenedList.text()).toBe(400);
+
+      const paymentCountBefore = await prisma.payment.count({
+        where: { refType: 'settlement', refId: foreignSettlementId },
+      });
+      const reservationCountBefore = await prisma.idempotencyRecord.count({
+        where: { key: `settlement-payment:${foreignSettlementId}` },
+      });
+      const crossOrganizationPayment = await api.post(
+        `${BASE}/api/diagnostics/settlements/${foreignSettlementId}/pay`,
+        { headers: auth(centerOwnerToken), data: {} },
+      );
+      expect(crossOrganizationPayment.status(), await crossOrganizationPayment.text()).toBe(404);
+      expect(await prisma.payment.count({
+        where: { refType: 'settlement', refId: foreignSettlementId },
+      })).toBe(paymentCountBefore);
+      expect(await prisma.idempotencyRecord.count({
+        where: { key: `settlement-payment:${foreignSettlementId}` },
+      })).toBe(reservationCountBefore);
+    } finally {
+      await prisma.idempotencyRecord.deleteMany({
+        where: { key: { in: [
+          `settlement-payment:${ownSettlementId}`,
+          `settlement-payment:${foreignSettlementId}`,
+          `audit:diagnostics.settlement.payment.requested:${ownSettlementId}`,
+          `audit:diagnostics.settlement.payment.requested:${foreignSettlementId}`,
+        ] } },
+      });
+      await prisma.settlement.deleteMany({
+        where: { id: { in: [ownSettlementId, foreignSettlementId] } },
+      });
+    }
+  });
+
+  test('RB-035: clinic cashier marks a clinic-only diagnostic referral paid within clinic scope', async () => {
+    const clinic = await prisma.clinic.findFirst({
+      where: { name: 'E2E Clinic A' },
+      select: { id: true },
+    });
+    expect(clinic?.id).toBeTruthy();
+    const branches = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM branches
+       WHERE clinic_id = ${clinic!.id}
+         AND "isDefault" = true
+       LIMIT 1
+    `;
+    expect(branches[0]?.id).toBeTruthy();
+
+    const ownerContextsResponse = await api.get(`${BASE}/api/iam/me/contexts`, {
+      headers: auth(ownerToken),
+    });
+    expect(ownerContextsResponse.status(), await ownerContextsResponse.text()).toBe(200);
+    const ownerContexts = (await ownerContextsResponse.json()).data?.contexts || [];
+    const clinicContext = ownerContexts.find((context: any) =>
+      context.scopeType === 'CLINIC' && context.scopeId === clinic!.id,
+    );
+    expect(clinicContext, 'active clinic workspace for cashier regression').toBeTruthy();
+    const switchedClinicContext = await api.post(`${BASE}/api/iam/switch-context`, {
+      headers: auth(ownerToken),
+      data: {
+        scopeType: clinicContext.scopeType,
+        scopeId: clinicContext.scopeId,
+      },
+    });
+    expect(switchedClinicContext.status(), await switchedClinicContext.text()).toBe(200);
+    const clinicCashierToken = (await switchedClinicContext.json()).data.accessToken as string;
+    expect(clinicCashierToken).toBeTruthy();
+    const clinicClaims = JSON.parse(Buffer.from(clinicCashierToken.split('.')[1], 'base64url').toString('utf8')) as {
+      clinicId?: string;
+      organizationType?: string;
+    };
+    expect(clinicClaims).toMatchObject({ clinicId: clinic!.id, organizationType: 'CLINIC' });
+
+    const created = await api.post(`${BASE}/api/diagnostics/referrals`, {
+      headers: auth(clinicCashierToken),
+      data: {
+        clinicId: clinic!.id,
+        branchId: branches[0].id,
+        patientId,
+        doctorId,
+        patientName: 'Clinic cashier E2E',
+        category: 'CBCT',
+        studyType: 'Clinic-only cashier regression',
+        complaints: 'Synthetic E2E fixture',
+      },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const referral = (await created.json()).data;
+    expect(referral.centerId).toBeFalsy();
+    expect(referral.labId).toBeFalsy();
+
+    let partnerAssignedReferralId: string | undefined;
+    try {
+      const partnerAssigned = await prisma.referral.create({
+        data: {
+          id: randomUUID(),
+          clinicId: clinic!.id,
+          branchId: branches[0].id,
+          patientId,
+          doctorId,
+          patientName: 'Clinic cannot collect partner-owned referral',
+          category: 'CBCT',
+          studyType: 'Partner-owned cashier regression',
+          complaints: 'Synthetic E2E fixture',
+          centerId: fixtureCenterId,
+          status: 'SENT',
+        },
+        select: { id: true },
+      });
+      partnerAssignedReferralId = partnerAssigned.id;
+
+      const clinicCannotCollectPartnerOwnedReferral = await api.post(
+        `${BASE}/api/diagnostics/referrals/${partnerAssignedReferralId}/mark-paid`,
+        { headers: auth(clinicCashierToken), data: { cost: '1250.50' } },
+      );
+      expect(clinicCannotCollectPartnerOwnedReferral.status(), await clinicCannotCollectPartnerOwnedReferral.text()).toBe(403);
+
+      const collected = await api.post(
+        `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
+        { headers: auth(clinicCashierToken), data: { cost: '1250.50' } },
+      );
+      const collectedBody = await collected.json();
+      expect(collected.status(), JSON.stringify(collectedBody)).toBe(200);
+      expect(collectedBody.data).toMatchObject({ id: referral.id, paid: true });
+      expect(collectedBody.data.centerId).toBeFalsy();
+      expect(collectedBody.data.labId).toBeFalsy();
+
+      const persisted = await prisma.referral.findUnique({
+        where: { id: referral.id },
+        select: { clinicId: true, centerId: true, labId: true, paid: true, cost: true },
+      });
+      expect(persisted).toMatchObject({
+        clinicId: clinic!.id,
+        centerId: null,
+        labId: null,
+        paid: true,
+      });
+      expect(String(persisted?.cost)).toBe('1250.5');
+
+      const auditCount = await prisma.auditLog.count({
+        where: {
+          action: 'diagnostics.referral.mark_paid',
+          entity: 'referral',
+          entityId: referral.id,
+        },
+      });
+      expect(auditCount).toBe(1);
+
+      const duplicate = await api.post(
+        `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
+        { headers: auth(clinicCashierToken), data: { cost: '1250.50' } },
+      );
+      expect(duplicate.status(), await duplicate.text()).toBe(409);
+      expect(await prisma.auditLog.count({
+        where: { action: 'diagnostics.referral.mark_paid', entityId: referral.id },
+      })).toBe(1);
+    } finally {
+      const cleanupReferralIds = [referral.id, partnerAssignedReferralId].filter((id): id is string => Boolean(id));
+      await prisma.auditLog.deleteMany({
+        where: { entity: 'referral', entityId: { in: cleanupReferralIds } },
+      });
+      await prisma.referral.deleteMany({ where: { id: { in: cleanupReferralIds } } });
+    }
+  });
+
   test('PARTNER-001: diagnostic center referral → accept → process → result → clinic visibility', async () => {
     const centerId = fixtureCenterId;
     expect(centerId).toBeTruthy();
@@ -606,9 +856,49 @@ test.describe('Partner operational lifecycle', () => {
     const clinic = await prisma.clinic.findFirst({ where: { name: 'E2E Clinic A' }, select: { id: true } });
     const clinicId = clinic?.id;
     const branchRows = clinicId ? await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM branches WHERE clinic_id = ${clinicId} AND "isDefault" = true LIMIT 1` : [];
-    const branchId = branchRows[0]?.id;
+    const patientBranch = await prisma.patient.findUnique({ where: { id: patientId }, select: { branchId: true } });
+    const branchId = patientBranch?.branchId || branchRows[0]?.id;
     expect(clinicId).toBeTruthy();
     expect(branchId).toBeTruthy();
+    const clinicOrganization = await prisma.organization.findFirst({
+      where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+      select: { id: true },
+    });
+    expect(clinicOrganization?.id).toBeTruthy();
+    const centerClaims = JSON.parse(Buffer.from(centerOwnerToken.split('.')[1], 'base64url').toString('utf8')) as { organizationId?: string };
+    expect(centerClaims.organizationId).toBeTruthy();
+    const centerBranch = await prisma.branch.findFirst({
+      where: { organizationId: centerClaims.organizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    expect(centerBranch?.id).toBeTruthy();
+    let partnerStudy = await prisma.diagnosticStudy.findFirst({
+      where: { centerId, name: 'Конусно-лучевая КТ (КЛКТ)', active: true },
+      select: { id: true },
+    });
+    if (!partnerStudy) {
+      partnerStudy = await prisma.diagnosticStudy.create({
+        data: { id: randomUUID(), centerId, name: 'Конусно-лучевая КТ (КЛКТ)', category: 'CBCT', price: 10000, durationMin: 30, active: true },
+        select: { id: true },
+      });
+    }
+    const diagnosticNetwork = await createPartnerNetworkFixture({
+      request: api,
+      baseUrl: BASE,
+      clinicAccessToken: ownerToken,
+      partnerAccessToken: centerOwnerToken,
+      platformOpsToken: superadminToken,
+      clinicOrganizationId: clinicOrganization!.id,
+      clinicBranchId: branchId!,
+      partnerOrganizationId: centerClaims.organizationId!,
+      partnerBranchId: centerBranch!.id,
+      partnerName: 'Diagnostic Center',
+      serviceId: partnerStudy.id,
+      serviceVertical: 'DIAGNOSTIC_STUDY',
+      serviceCategory: 'CBCT',
+    });
+    partnerNetworkFixtures.push(diagnosticNetwork);
 
     const referralRes = await api.post(`${BASE}/api/diagnostics/referrals`, {
       headers: auth(ownerToken),
@@ -621,6 +911,9 @@ test.describe('Partner operational lifecycle', () => {
         category: 'CBCT',
         studyType: 'Конусно-лучевая КТ (КЛКТ)',
         centerId,
+        partnerConnectionId: diagnosticNetwork.connectionId,
+        partnerWorkLocationId: diagnosticNetwork.workLocationId,
+        partnerServiceMappingId: diagnosticNetwork.serviceMappingId,
         complaints: 'E2E diagnostic workflow',
         preliminaryDx: 'Confidential preliminary diagnosis',
         allergies: 'E2E allergy: latex',
@@ -630,6 +923,7 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(referralRes.status()).toBe(201);
     const referral = (await referralRes.json()).data;
+    partnerReferralIds.push(referral.id);
     expect(referral.status).toBe('SENT');
 
     // Diagnostic-center equipment is owned by the center, assigned only to its
@@ -825,15 +1119,20 @@ test.describe('Partner operational lifecycle', () => {
         data: {
           clinicId,
           branchId,
+          patientId,
           doctorId,
           patientName: 'Different DICOM referral',
           category: 'CBCT',
           studyType: 'Конусно-лучевая КТ (КЛКТ)',
           centerId,
+          partnerConnectionId: diagnosticNetwork.connectionId,
+          partnerWorkLocationId: diagnosticNetwork.workLocationId,
+          partnerServiceMappingId: diagnosticNetwork.serviceMappingId,
         },
       });
       expect(otherReferralResponse.status()).toBe(201);
       const otherReferral = (await otherReferralResponse.json()).data;
+      partnerReferralIds.push(otherReferral.id);
       const crossReferralDownload = await api.get(
         `${BASE}/api/diagnostics/referrals/${otherReferral.id}/files/${uploadedDicom.id}/download-url`,
         { headers: auth(centerOwnerToken) },
@@ -1055,6 +1354,44 @@ test.describe('Partner operational lifecycle', () => {
     expect(secondarySwitch.status(), await secondarySwitch.text()).toBe(200);
     const secondaryManagerToken = (await secondarySwitch.json()).data.accessToken as string;
 
+    const managerMembership = await prisma.branchMember.findUnique({
+      where: { personId_branchId: { personId: secondaryManagerPerson!.id, branchId: secondaryBranch.id } },
+      select: { id: true, active: true },
+    });
+    expect(managerMembership).toMatchObject({ active: true });
+
+    const managerBeforeRevocation = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(managerBeforeRevocation.status(), await managerBeforeRevocation.text()).toBe(200);
+
+    const deactivatedManagerMembership = await prisma.branchMember.updateMany({
+      where: { id: managerMembership!.id, active: true },
+      data: { active: false },
+    });
+    expect(deactivatedManagerMembership.count).toBe(1);
+
+    try {
+      // Reuse the issued branch token after removing the current assignment.
+      const staleManagerSession = await api.get(
+        `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
+        { headers: auth(secondaryManagerToken) },
+      );
+      expect(staleManagerSession.status(), await staleManagerSession.text()).toBe(403);
+    } finally {
+      await prisma.branchMember.updateMany({
+        where: { id: managerMembership!.id },
+        data: { active: true },
+      });
+    }
+
+    const restoredManagerSession = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(restoredManagerSession.status(), await restoredManagerSession.text()).toBe(200);
+
     const operatorOperationalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
       { headers: auth(operatorScopedToken) },
@@ -1247,16 +1584,22 @@ test.describe('Partner operational lifecycle', () => {
     );
     expect(radiologistCannotAssignEquipment.status()).toBe(403);
 
-    await prisma.diagnosticStudy.create({
-      data: {
-        id: randomUUID(),
-        centerId,
-        name: 'Конусно-лучевая КТ (КЛКТ)',
-        category: 'CBCT',
-        price: 10000,
-        durationMin: 30,
-      },
+    const existingPartnerStudy = await prisma.diagnosticStudy.findFirst({
+      where: { centerId, name: 'Конусно-лучевая КТ (КЛКТ)', active: true },
+      select: { id: true },
     });
+    if (!existingPartnerStudy) {
+      await prisma.diagnosticStudy.create({
+        data: {
+          id: randomUUID(),
+          centerId,
+          name: 'Конусно-лучевая КТ (КЛКТ)',
+          category: 'CBCT',
+          price: 10000,
+          durationMin: 30,
+        },
+      });
+    }
 
     const assignedRadiologistCannotSignBeforeAcquisition = await api.post(`${BASE}/api/diagnostics/referrals/${referral.id}/results/sign`, {
       headers: auth(centerRadiologistToken),
@@ -1429,6 +1772,176 @@ test.describe('Partner operational lifecycle', () => {
       lastName: 'Radiologist',
     });
     expect(clinicReferral.result.versions[1].signer.id).toBe(centerRadiologistId);
+
+    const invalidFractionalCollection = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(centerOwnerToken), data: { referralId: referral.id, cost: 1250.001 } },
+    );
+    expect(invalidFractionalCollection.status(), await invalidFractionalCollection.text()).toBe(400);
+    expect((await prisma.referral.findUnique({
+      where: { id: referral.id },
+      select: { paid: true },
+    }))?.paid).toBe(false);
+    expect(await prisma.auditLog.count({
+      where: { action: 'diagnostics.center.cashier.collect', entityId: referral.id },
+    })).toBe(0);
+
+    const cashierCollection = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(centerOwnerToken), data: { referralId: referral.id, cost: 1250 } },
+    );
+    const cashierBody = await cashierCollection.json();
+    expect(cashierCollection.status(), JSON.stringify(cashierBody)).toBe(200);
+    expect(cashierBody.data.id).toBe(referral.id);
+    expect(cashierBody.data.patientId).toBeUndefined();
+    expect(cashierBody.data.patientName).toBeUndefined();
+    expect(cashierBody.data.patientIin).toBeUndefined();
+    expect(cashierBody.data.result).toBeUndefined();
+
+    const persistedPayment = await prisma.referral.findUnique({
+      where: { id: referral.id },
+      select: { paid: true, cost: true },
+    });
+    expect(persistedPayment?.paid).toBe(true);
+    expect(Number(persistedPayment?.cost)).toBe(1250);
+
+    const paymentAuditCount = await prisma.auditLog.count({
+      where: {
+        action: 'diagnostics.center.cashier.collect',
+        entity: 'referral',
+        entityId: referral.id,
+      },
+    });
+    expect(paymentAuditCount).toBe(1);
+
+    const duplicateCollection = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(centerOwnerToken), data: { referralId: referral.id, cost: 1250 } },
+    );
+    expect(duplicateCollection.status(), await duplicateCollection.text()).toBe(409);
+    expect(await prisma.auditLog.count({
+      where: { action: 'diagnostics.center.cashier.collect', entityId: referral.id },
+    })).toBe(1);
+  });
+
+  test('RB-035: independent diagnostic-center booking payment is idempotent and reconciles in the cash register', async () => {
+    const claims = JSON.parse(Buffer.from(centerOwnerToken.split('.')[1], 'base64url').toString('utf8')) as {
+      branchId?: string;
+      organizationId?: string;
+    };
+    expect(claims.organizationId).toBeTruthy();
+    expect(claims.branchId).toBeTruthy();
+
+    const booking = await prisma.diagnosticBooking.create({
+      data: {
+        centerId: fixtureCenterId,
+        branchId: claims.branchId!,
+        patientName: 'RB-035 direct cashier E2E',
+        patientPhone: '+77010000000',
+        date: new Date(),
+        time: '15:30',
+        status: 'confirmed',
+        source: 'WALK_IN',
+        priceMinorSnapshot: 125055n,
+        createdByUserId: null,
+      },
+      select: { id: true, priceMinorSnapshot: true },
+    });
+
+    try {
+      const queue = await api.get(
+        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings`,
+        { headers: auth(centerOwnerToken) },
+      );
+      const queueBody = await queue.json();
+      expect(queue.status(), JSON.stringify(queueBody)).toBe(200);
+      expect(queueBody.data).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: booking.id,
+          source: 'WALK_IN',
+          priceMinorSnapshot: '125055',
+        }),
+      ]));
+
+      const concurrentCollections = await Promise.all([
+        api.post(
+          `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
+          { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
+        ),
+        api.post(
+          `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
+          { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
+        ),
+      ]);
+      const concurrentBodies = await Promise.all(concurrentCollections.map((response) => response.json()));
+      expect(
+        concurrentCollections.map((response) => response.status()).sort((a, b) => a - b),
+        JSON.stringify(concurrentBodies),
+      ).toEqual([200, 409]);
+      const successfulCollectionIndex = concurrentCollections.findIndex((response) => response.status() === 200);
+      expect(successfulCollectionIndex).toBeGreaterThanOrEqual(0);
+      const collectedBody = concurrentBodies[successfulCollectionIndex];
+      expect(collectedBody.data).toMatchObject({
+        amountMinor: '125055',
+        paymentMethod: 'cash',
+      });
+      expect(collectedBody.data.id).toBeTruthy();
+
+      const paymentRows = await prisma.payment.findMany({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'DIAGNOSTIC_CENTER',
+          sellerId: fixtureCenterId,
+          refType: 'diagnostic_booking',
+          refId: booking.id,
+          status: 'paid',
+        },
+        select: { id: true, amount: true, currency: true, provider: true, meta: true },
+      });
+      expect(paymentRows).toHaveLength(1);
+      expect(paymentRows[0]).toMatchObject({
+        amount: 125055n,
+        currency: 'KZT',
+        provider: 'cash',
+      });
+      expect((paymentRows[0].meta as Record<string, unknown>)?.branchId).toBe(claims.branchId);
+
+      const collectedAt = new Date(collectedBody.data.createdAt).getTime();
+      expect(Number.isFinite(collectedAt)).toBe(true);
+      const from = new Date(collectedAt - 1).toISOString();
+      const to = new Date(collectedAt + 1).toISOString();
+      const register = await api.get(
+        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/register?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+        { headers: auth(centerOwnerToken) },
+      );
+      const registerBody = await register.json();
+      expect(register.status(), JSON.stringify(registerBody)).toBe(200);
+      expect(registerBody.data.records).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          referralId: booking.id,
+          source: 'booking',
+          method: 'cash',
+          amountMinor: '125055',
+        }),
+      ]));
+      expect(registerBody.data.reconciliation).toMatchObject({
+        expectedPaidMinor: '125055',
+        recordedPaidMinor: '125055',
+        differenceMinor: '0',
+        directBookingCount: 1,
+        directBookingPaymentCount: 1,
+        directBookingMismatchCount: 0,
+        complete: true,
+      });
+    } finally {
+      await prisma.auditLog.deleteMany({
+        where: { entity: 'diagnostic_booking', entityId: booking.id },
+      });
+      await prisma.payment.deleteMany({
+        where: { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', sellerId: fixtureCenterId, refType: 'diagnostic_booking', refId: booking.id },
+      });
+      await prisma.diagnosticBooking.deleteMany({ where: { id: booking.id } });
+    }
   });
 
   test('RB-037: clinic diagnostic confirmation and signing are doctor-only', async () => {
@@ -1681,6 +2194,94 @@ test.describe('Partner operational lifecycle', () => {
       id: fixtureLabId,
       active: true,
     });
+    const clinicPatientContext = await prisma.patient.findUnique({ where: { id: patientId }, select: { branchId: true } });
+    const clinicOrganization = await prisma.organization.findFirst({
+      where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+      select: { id: true },
+    });
+    expect(clinicOrganization?.id).toBeTruthy();
+    const clinicBranches = await prisma.branch.findMany({
+      where: { organizationId: clinicOrganization!.id, clinicId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    const clinicBranchId = clinicPatientContext?.branchId || clinicBranches[0]?.id;
+    expect(clinicBranchId).toBeTruthy();
+    const medicalLabBranch = await prisma.branch.findFirst({
+      where: { organizationId: fixtureLabOrganizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    expect(medicalLabBranch?.id).toBeTruthy();
+    const medicalLabServiceName = 'Глюкоза E2E ' + Date.now();
+    const medicalLabService = await prisma.laboratoryTest.create({
+      data: {
+        labId: fixtureLabId,
+        name: medicalLabServiceName,
+        category: 'BLOOD',
+        description: 'Partner-network medical lab referral fixture',
+        price: '1500.00',
+        turnaroundHr: 24,
+        active: true,
+        directOrderingEnabled: false,
+        prescriptionRequired: true,
+      },
+      select: { id: true },
+    });
+    medicalLabPublicTestIds.push(medicalLabService.id);
+    const medicalLabNetwork = await createPartnerNetworkFixture({
+      request: api,
+      baseUrl: BASE,
+      clinicAccessToken: ownerToken,
+      partnerAccessToken: labOwnerToken,
+      platformOpsToken: superadminToken,
+      clinicOrganizationId: clinicOrganization!.id,
+      clinicBranchId: clinicBranchId!,
+      partnerOrganizationId: fixtureLabOrganizationId,
+      partnerBranchId: medicalLabBranch!.id,
+      partnerName: 'Medical laboratory',
+      serviceId: medicalLabService.id,
+      serviceVertical: 'MEDICAL_LAB_TEST',
+      serviceCategory: 'BLOOD',
+    });
+    partnerNetworkFixtures.push(medicalLabNetwork);
+    const medicalLabReferralResponse = await api.post(BASE + '/api/diagnostics/referrals', {
+      headers: auth(ownerToken),
+      data: {
+        clinicId,
+        branchId: clinicBranchId,
+        patientId,
+        doctorId,
+        patientName: 'Partner Lifecycle Medical Lab',
+        category: 'BLOOD',
+        studyType: medicalLabServiceName,
+        labId: fixtureLabId,
+        partnerConnectionId: medicalLabNetwork.connectionId,
+        partnerWorkLocationId: medicalLabNetwork.workLocationId,
+        partnerServiceMappingId: medicalLabNetwork.serviceMappingId,
+        commentForLab: 'E2E referral through an approved partner network.',
+      },
+    });
+    const medicalLabReferralBody = await medicalLabReferralResponse.json();
+    expect(medicalLabReferralResponse.status(), JSON.stringify(medicalLabReferralBody)).toBe(201);
+    const medicalLabReferralId = medicalLabReferralBody.data.id as string;
+    partnerReferralIds.push(medicalLabReferralId);
+    const savedMedicalLabReferral = await prisma.referral.findUnique({
+      where: { id: medicalLabReferralId },
+      select: { labId: true, partnerConnectionId: true, partnerWorkLocationId: true, partnerServiceMappingId: true },
+    });
+    expect(savedMedicalLabReferral).toMatchObject({
+      labId: fixtureLabId,
+      partnerConnectionId: medicalLabNetwork.connectionId,
+      partnerWorkLocationId: medicalLabNetwork.workLocationId,
+      partnerServiceMappingId: medicalLabNetwork.serviceMappingId,
+    });
+    const medicalLabReferralQueue = await api.get(BASE + '/api/diagnostics/referrals', {
+      headers: auth(labOwnerToken),
+      params: { labId: fixtureLabId },
+    });
+    expect(medicalLabReferralQueue.status(), await medicalLabReferralQueue.text()).toBe(200);
+    expect((await medicalLabReferralQueue.json()).data.items.some((item: any) => item.id === medicalLabReferralId)).toBe(true);
 
     const orderResponse = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders', {
       headers: auth(ownerToken),
@@ -1927,6 +2528,52 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(otherPartnerRead.status()).toBe(403);
   });
+  test('RB-035: deactivating a medical-lab branch membership revokes an already-issued token', async () => {
+    expect(medicalLabTechnicianId).toBeTruthy();
+    expect(medicalLabTechnicianToken).toBeTruthy();
+    expect(fixtureLabOrganizationId).toBeTruthy();
+
+    const person = await prisma.person.findUnique({
+      where: { userId_organizationId: { userId: medicalLabTechnicianId, organizationId: fixtureLabOrganizationId } },
+      select: {
+        id: true,
+        branchMemberships: {
+          where: { active: true },
+          select: { id: true, branchId: true },
+          orderBy: { createdAt: 'asc' },
+          take: 2,
+        },
+      },
+    });
+    expect(person?.branchMemberships).toHaveLength(1);
+    const membership = person!.branchMemberships[0];
+
+    const revoked = await prisma.branchMember.updateMany({
+      where: { id: membership.id, active: true },
+      data: { active: false },
+    });
+    expect(revoked.count).toBe(1);
+
+    try {
+      // Deliberately reuse the original JWT: server-side membership is the
+      // authority, not the branchId claim captured when the user signed in.
+      const staleSessionRead = await api.get(BASE + '/api/lab-orders/medical-laboratory/orders', {
+        headers: auth(medicalLabTechnicianToken),
+      });
+      expect(staleSessionRead.status(), await staleSessionRead.text()).toBe(403);
+    } finally {
+      await prisma.branchMember.updateMany({
+        where: { id: membership.id },
+        data: { active: true },
+      });
+    }
+
+    const restoredSessionRead = await api.get(BASE + '/api/lab-orders/medical-laboratory/orders', {
+      headers: auth(medicalLabTechnicianToken),
+    });
+    expect(restoredSessionRead.status(), await restoredSessionRead.text()).toBe(200);
+  });
+
   test('PARTNER-002-FINANCE: medical-lab owner and finance role can view finances; bench roles cannot', async () => {
     expect(labOwnerToken).toBeTruthy();
     expect(medicalLabFinanceToken).toBeTruthy();
@@ -1938,6 +2585,42 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(ownerCapabilities.status()).toBe(200);
     expect((await ownerCapabilities.json()).data.capabilities).toEqual(expect.arrayContaining(['finance.read', 'finance.manage']));
+
+    const financeContexts = await api.get(BASE + '/api/iam/me/contexts', {
+      headers: auth(medicalLabFinanceToken),
+    });
+    expect(financeContexts.status(), await financeContexts.text()).toBe(200);
+    const labFinanceContext = ((await financeContexts.json()).data?.contexts || []).find((context: any) =>
+      context.scopeType === 'LABORATORY' && context.organizationId === fixtureLabOrganizationId,
+    );
+    expect(labFinanceContext?.scopeId).toBe(fixtureLabId);
+
+    const referralCashRegister = await api.get(
+      `${BASE}/api/diagnostics/laboratories/${encodeURIComponent(labFinanceContext.scopeId)}/cashier/register`,
+      { headers: auth(medicalLabFinanceToken) },
+    );
+    const referralCashRegisterBody = await referralCashRegister.json();
+    expect(referralCashRegister.status(), JSON.stringify(referralCashRegisterBody)).toBe(200);
+    expect(referralCashRegisterBody.data.reconciliation).toMatchObject({
+      expectedPaidMinor: '0',
+      recordedPaidMinor: '0',
+      differenceMinor: '0',
+      complete: true,
+    });
+
+    const technicianCannotReadReferralCashRegister = await api.get(
+      `${BASE}/api/diagnostics/laboratories/${encodeURIComponent(fixtureLabId)}/cashier/register`,
+      { headers: auth(medicalLabTechnicianToken) },
+    );
+    expect(technicianCannotReadReferralCashRegister.status()).toBe(403);
+
+    const branchManagerCashRegister = await api.get(
+      `${BASE}/api/diagnostics/laboratories/${encodeURIComponent(fixtureLabId)}/cashier/register`,
+      { headers: auth(medicalLabManagerToken) },
+    );
+    const branchManagerCashRegisterBody = await branchManagerCashRegister.json();
+    expect(branchManagerCashRegister.status(), JSON.stringify(branchManagerCashRegisterBody)).toBe(200);
+    expect(branchManagerCashRegisterBody.data.reconciliation.complete).toBe(true);
 
     const financeRead = await api.get(BASE + '/api/lab-orders/medical-laboratory/finance', {
       headers: auth(medicalLabFinanceToken),
@@ -1968,6 +2651,229 @@ test.describe('Partner operational lifecycle', () => {
       headers: auth(medicalLabQualityToken),
     });
     expect(qualityFinance.status()).toBe(403);
+
+    const cashierPath = `${BASE}/api/diagnostics/laboratories/${fixtureLabId}/cashier/collect`;
+    const cashierRequest = () => api.post(cashierPath, {
+      headers: auth(medicalLabManagerToken),
+      data: { referralId: randomUUID(), cost: '100.00' },
+    });
+
+    // A manager role has billing.read, not billing.manage: title alone must
+    // never authorize collecting payments in the diagnostic partner API.
+    const managerCannotCollect = await cashierRequest();
+    expect(managerCannotCollect.status(), await managerCannotCollect.text()).toBe(403);
+
+    const managerPerson = await prisma.person.findUnique({
+      where: { userId_organizationId: { userId: medicalLabManagerId, organizationId: fixtureLabOrganizationId } },
+      select: { id: true },
+    });
+    const billingManagePermission = await prisma.permission.findUnique({
+      where: { key: 'billing.manage' },
+      select: { id: true },
+    });
+    expect(managerPerson?.id).toBeTruthy();
+    expect(billingManagePermission?.id).toBeTruthy();
+
+    const managerOverride = await prisma.personPermissionOverride.create({
+      data: {
+        id: randomUUID(),
+        personId: managerPerson!.id,
+        permissionId: billingManagePermission!.id,
+        scopeType: 'organization',
+        scopeId: fixtureLabOrganizationId,
+        scopeKey: `organization:${fixtureLabOrganizationId}`,
+        effect: 'ALLOW',
+        reason: 'E2E verifies a scoped personal permission grant',
+        createdBy: labOwnerId,
+      },
+    });
+    try {
+      const managerAllowedByOverride = await cashierRequest();
+      // Explicit ALLOW passes the permission gate; the deliberately missing
+      // referral is then concealed by the endpoint's normal 404 response.
+      expect(managerAllowedByOverride.status(), await managerAllowedByOverride.text()).toBe(404);
+
+      await prisma.personPermissionOverride.update({
+        where: { id: managerOverride.id },
+        data: { effect: 'DENY' },
+      });
+      const managerDeniedByOverride = await cashierRequest();
+      expect(managerDeniedByOverride.status(), await managerDeniedByOverride.text()).toBe(403);
+    } finally {
+      await prisma.personPermissionOverride.deleteMany({ where: { id: managerOverride.id } });
+    }
+
+    const financeRoleHasBillingManagement = await api.post(cashierPath, {
+      headers: auth(medicalLabFinanceToken),
+      data: { referralId: randomUUID(), cost: '100.00' },
+    });
+    expect(financeRoleHasBillingManagement.status(), await financeRoleHasBillingManagement.text()).toBe(404);
+
+    const cashierClinic = await prisma.clinic.findFirst({
+      where: { name: 'E2E Clinic A' },
+      select: { id: true },
+    });
+    expect(cashierClinic?.id).toBeTruthy();
+    const cashierBranch = await prisma.branch.findFirst({
+      where: { clinicId: cashierClinic!.id, isDefault: true },
+      select: { id: true },
+    });
+    const labCashierBranch = await prisma.branch.findFirst({
+      where: { organizationId: fixtureLabOrganizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      select: { id: true },
+    });
+    expect(labCashierBranch?.id).toBeTruthy();
+    const managerClaims = JSON.parse(Buffer.from(medicalLabManagerToken.split('.')[1], 'base64url').toString('utf8')) as { branchId?: string };
+    expect(managerClaims.branchId).toBe(labCashierBranch!.id);
+
+    const directCashReferral = await prisma.referral.create({
+      data: {
+        id: randomUUID(),
+        clinicId: cashierClinic!.id,
+        branchId: cashierBranch?.id ?? null,
+        patientId,
+        doctorId,
+        patientName: 'RB-035 laboratory cashier E2E',
+        category: 'HISTOLOGY',
+        studyType: 'Independent laboratory direct cashier',
+        complaints: 'Synthetic E2E fixture',
+        labId: fixtureLabId,
+        status: 'SENT',
+      },
+      select: { id: true },
+    });
+    try {
+      const directCashBooking = await prisma.diagnosticBooking.create({
+        data: {
+          id: randomUUID(),
+          referralId: directCashReferral.id,
+          labId: fixtureLabId,
+          branchId: labCashierBranch!.id,
+          patientName: 'RB-035 laboratory cashier E2E',
+          date: new Date(),
+          time: '16:10',
+          status: 'confirmed',
+          source: 'CLINIC_REFERRAL',
+        },
+        select: { id: true, branchId: true },
+      });
+      expect(directCashBooking.id).toBeTruthy();
+      expect(directCashBooking.branchId).toBe(labCashierBranch!.id);
+      const concurrentLabCollections = await Promise.all([
+        api.post(cashierPath, {
+          headers: auth(medicalLabFinanceToken),
+          data: { referralId: directCashReferral.id, cost: '1250.55', paymentMethod: 'cash' },
+        }),
+        api.post(cashierPath, {
+          headers: auth(medicalLabFinanceToken),
+          data: { referralId: directCashReferral.id, cost: '1250.55', paymentMethod: 'cash' },
+        }),
+      ]);
+      const concurrentLabBodies = await Promise.all(concurrentLabCollections.map((response) => response.json()));
+      expect(
+        concurrentLabCollections.map((response) => response.status()).sort((a, b) => a - b),
+        JSON.stringify(concurrentLabBodies),
+      ).toEqual([200, 409]);
+
+      const directCashPayment = await prisma.payment.findMany({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'PARTNER',
+          sellerId: fixtureLabId,
+          refType: 'partner_referral_cash',
+          refId: directCashReferral.id,
+          status: 'paid',
+        },
+        select: { id: true, amount: true, provider: true, createdAt: true },
+      });
+      expect(directCashPayment).toHaveLength(1);
+      expect(directCashPayment[0]).toMatchObject({ amount: 125055n, provider: 'cash' });
+
+      const directCashReferralRow = await prisma.referral.findUnique({
+        where: { id: directCashReferral.id },
+        select: { paid: true, paidAt: true, cost: true },
+      });
+      expect(directCashReferralRow?.paid).toBe(true);
+      expect(String(directCashReferralRow?.cost)).toBe('1250.55');
+      expect(directCashReferralRow?.paidAt).toBeTruthy();
+
+      const cashEventStart = Math.min(
+        directCashPayment[0].createdAt.getTime(),
+        directCashReferralRow!.paidAt!.getTime(),
+      ) - 1000;
+      const cashEventEnd = Math.max(
+        directCashPayment[0].createdAt.getTime(),
+        directCashReferralRow!.paidAt!.getTime(),
+      ) + 1000;
+      const directCashRegister = await api.get(
+        `${BASE}/api/diagnostics/laboratories/${fixtureLabId}/cashier/register?from=${encodeURIComponent(new Date(cashEventStart).toISOString())}&to=${encodeURIComponent(new Date(cashEventEnd).toISOString())}`,
+        { headers: auth(medicalLabFinanceToken) },
+      );
+      const directCashRegisterBody = await directCashRegister.json();
+      expect(directCashRegister.status(), JSON.stringify(directCashRegisterBody)).toBe(200);
+      expect(directCashRegisterBody.data.records).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          referralId: directCashReferral.id,
+          source: 'referral',
+          method: 'cash',
+          amountMinor: '125055',
+        }),
+      ]));
+      expect(directCashRegisterBody.data.reconciliation).toMatchObject({
+        expectedPaidMinor: '125055',
+        recordedPaidMinor: '125055',
+        differenceMinor: '0',
+        paymentCount: 1,
+        paidOperationCount: 1,
+        missingPaymentCount: 0,
+        orphanPaymentCount: 0,
+        duplicateReferenceCount: 0,
+        amountMismatchCount: 0,
+      });
+      const branchScopedCashRegister = await api.get(
+        `${BASE}/api/diagnostics/laboratories/${fixtureLabId}/cashier/register?from=${encodeURIComponent(new Date(cashEventStart).toISOString())}&to=${encodeURIComponent(new Date(cashEventEnd).toISOString())}`,
+        { headers: auth(medicalLabManagerToken) },
+      );
+      const branchScopedCashRegisterBody = await branchScopedCashRegister.json();
+      expect(branchScopedCashRegister.status(), JSON.stringify(branchScopedCashRegisterBody)).toBe(200);
+      expect(branchScopedCashRegisterBody.data.records).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          referralId: directCashReferral.id,
+          source: 'referral',
+          method: 'cash',
+          amountMinor: '125055',
+        }),
+      ]));
+      expect(branchScopedCashRegisterBody.data.reconciliation).toMatchObject({
+        expectedPaidMinor: '125055',
+        recordedPaidMinor: '125055',
+        differenceMinor: '0',
+        paymentCount: 1,
+        paidOperationCount: 1,
+        missingPaymentCount: 0,
+        orphanPaymentCount: 0,
+        duplicateReferenceCount: 0,
+        amountMismatchCount: 0,
+      });
+    } finally {
+      await prisma.auditLog.deleteMany({
+        where: { entity: 'referral', entityId: directCashReferral.id },
+      });
+      await prisma.diagnosticBooking.deleteMany({
+        where: { referralId: directCashReferral.id, labId: fixtureLabId },
+      });
+      await prisma.payment.deleteMany({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'PARTNER',
+          sellerId: fixtureLabId,
+          refType: 'partner_referral_cash',
+          refId: directCashReferral.id,
+        },
+      });
+      await prisma.referral.deleteMany({ where: { id: directCashReferral.id } });
+    }
 
     const technicianPayout = await api.post(BASE + '/api/lab-orders/medical-laboratory/payouts', {
       headers: auth(medicalLabTechnicianToken),
@@ -2213,6 +3119,7 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(createOrder.status()).toBe(201);
     const order = (await createOrder.json()).data;
+    partnerLabOrderIds.push(order.id);
     expect(order.status).toBe('pending');
 
     const availablePartners = await api.get(`${BASE}/api/lab-orders/platform/available-laboratories`, { headers: auth(ownerToken) });
@@ -2246,9 +3153,58 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(clinicCannotCreatePartnerService.status()).toBe(403);
 
+    const dentalClinic = await prisma.clinic.findFirst({ where: { name: 'E2E Clinic A' }, select: { id: true } });
+    expect(dentalClinic?.id).toBeTruthy();
+    const dentalOrderContext = await prisma.labOrder.findUnique({
+      where: { id: order.id },
+      select: { branchId: true, patient: { select: { branchId: true } } },
+    });
+    const dentalClinicOrganization = await prisma.organization.findFirst({
+      where: { type: 'CLINIC', originalType: 'Clinic', originalId: dentalClinic!.id, archivedAt: null },
+      select: { id: true },
+    });
+    expect(dentalClinicOrganization?.id).toBeTruthy();
+    const dentalClinicBranch = await prisma.branch.findFirst({
+      where: { organizationId: dentalClinicOrganization!.id, clinicId: dentalClinic!.id, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    const dentalClinicBranchId = dentalOrderContext?.branchId || dentalOrderContext?.patient?.branchId || dentalClinicBranch?.id;
+    expect(dentalClinicBranchId).toBeTruthy();
+    const dentalPartnerBranch = await prisma.branch.findFirst({
+      where: { organizationId: fixtureDentalLabOrganizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    expect(dentalPartnerBranch?.id).toBeTruthy();
+    const dentalNetwork = await createPartnerNetworkFixture({
+      request: api,
+      baseUrl: BASE,
+      clinicAccessToken: ownerToken,
+      partnerAccessToken: dentalLabOwnerToken,
+      platformOpsToken: superadminToken,
+      clinicOrganizationId: dentalClinicOrganization!.id,
+      clinicBranchId: dentalClinicBranchId!,
+      partnerOrganizationId: fixtureDentalLabOrganizationId,
+      partnerBranchId: dentalPartnerBranch!.id,
+      partnerName: 'Dental laboratory',
+      serviceId: dentalService.id,
+      serviceVertical: 'DENTAL_LAB_SERVICE',
+      serviceCategory: 'crown',
+    });
+    partnerNetworkFixtures.push(dentalNetwork);
+    const dentalAssignmentData = {
+      orderId: order.id,
+      laboratoryId: fixtureDentalLabId,
+      serviceId: dentalService.id,
+      partnerConnectionId: dentalNetwork.connectionId,
+      partnerWorkLocationId: dentalNetwork.workLocationId,
+      partnerServiceMappingId: dentalNetwork.serviceMappingId,
+    };
+
     const assignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
       headers: auth(ownerToken),
-      data: { orderId: order.id, laboratoryId: fixtureDentalLabId, serviceId: dentalService.id },
+      data: dentalAssignmentData,
     });
     expect(assignment.status()).toBe(200);
 
@@ -2263,7 +3219,7 @@ test.describe('Partner operational lifecycle', () => {
     expect((await immutableSnapshot.json()).data.order).toMatchObject({ servicePriceSnapshot: 52000, price: 52000 });
     const repeatedAssignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
       headers: auth(ownerToken),
-      data: { orderId: order.id, laboratoryId: fixtureDentalLabId, serviceId: dentalService.id },
+      data: dentalAssignmentData,
     });
     expect(repeatedAssignment.status()).toBe(200);
     expect((await repeatedAssignment.json()).data.assignmentIdempotent).toBe(true);
@@ -2272,7 +3228,7 @@ test.describe('Partner operational lifecycle', () => {
 
     const reassignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
       headers: auth(ownerToken),
-      data: { orderId: order.id, laboratoryId: fixtureAlternativeDentalLabId },
+      data: { ...dentalAssignmentData, laboratoryId: fixtureAlternativeDentalLabId },
     });
     const reassignmentBody = await reassignment.json();
     expect(reassignment.status(), JSON.stringify(reassignmentBody)).toBe(409);
@@ -2312,8 +3268,9 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(unrelatedOrderRes.status()).toBe(201);
     const unrelatedOrder = (await unrelatedOrderRes.json()).data;
+    partnerLabOrderIds.push(unrelatedOrder.id);
     const unrelatedAssignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
-      headers: auth(ownerToken), data: { orderId: unrelatedOrder.id, laboratoryId: fixtureDentalLabId },
+      headers: auth(ownerToken), data: { ...dentalAssignmentData, orderId: unrelatedOrder.id },
     });
     expect(unrelatedAssignment.status()).toBe(200);
 
@@ -2788,6 +3745,111 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(settledEconomicsRows).toHaveLength(1);
     expect(settledEconomicsRows[0].ledgerEntries.reduce((sum: bigint, entry: any) => sum + entry.amount, 0n)).toBe(10_400_000n);
+
+    const payoutFinance = await api.get(`${BASE}/api/lab-orders/platform/finance`, {
+      headers: auth(dentalLabOwnerToken),
+    });
+    const payoutFinanceBody = await payoutFinance.json();
+    expect(payoutFinance.status(), JSON.stringify(payoutFinanceBody)).toBe(200);
+    const payoutAvailableMinor = BigInt(String(payoutFinanceBody.data.availableBalanceMinor || '0'));
+    expect(payoutAvailableMinor).toBeGreaterThan(0n);
+    const payoutAmountTenge = `${payoutAvailableMinor / 100n}.${(payoutAvailableMinor % 100n).toString().padStart(2, '0')}`;
+    const partnerWalletBeforePayout = await prisma.wallet.findFirst({
+      where: { ownerType: 'PARTNER', ownerId: fixtureDentalLabId, currency: 'KZT' },
+      select: { id: true, balance: true },
+    });
+    expect(partnerWalletBeforePayout).toBeTruthy();
+    expect(partnerWalletBeforePayout!.balance).toBeGreaterThanOrEqual(payoutAvailableMinor);
+
+    const payoutRequestKey = `partner-003-positive-payout-${order.id}`;
+    const concurrentPayoutRequests = await Promise.all([
+      api.post(`${BASE}/api/lab-orders/platform/payouts`, {
+        headers: { ...auth(dentalLabOwnerToken), 'Idempotency-Key': payoutRequestKey },
+        data: { amount: payoutAmountTenge },
+      }),
+      api.post(`${BASE}/api/lab-orders/platform/payouts`, {
+        headers: { ...auth(dentalLabOwnerToken), 'Idempotency-Key': payoutRequestKey },
+        data: { amount: payoutAmountTenge },
+      }),
+    ]);
+    const concurrentPayoutBodies = await Promise.all(concurrentPayoutRequests.map((response) => response.json()));
+    expect(
+      concurrentPayoutRequests.map((response) => response.status()).sort((a, b) => a - b),
+      JSON.stringify(concurrentPayoutBodies),
+    ).toEqual([201, 201]);
+    const payoutIds = new Set(concurrentPayoutBodies.map((body) => body.data.id));
+    expect(payoutIds.size).toBe(1);
+    const payoutId = String(concurrentPayoutBodies[0].data.id);
+
+    const conflictingPayoutRetry = await api.post(`${BASE}/api/lab-orders/platform/payouts`, {
+      headers: { ...auth(dentalLabOwnerToken), 'Idempotency-Key': payoutRequestKey },
+      data: { amount: `${(payoutAvailableMinor + 1n) / 100n}.${((payoutAvailableMinor + 1n) % 100n).toString().padStart(2, '0')}` },
+    });
+    const conflictingPayoutBody = await conflictingPayoutRetry.json();
+    expect(conflictingPayoutRetry.status(), JSON.stringify(conflictingPayoutBody)).toBe(409);
+    expect(conflictingPayoutBody.code).toBe('IDEMPOTENCY_CONFLICT');
+
+    const requestedPayout = await prisma.payout.findUnique({
+      where: { requestKey: payoutRequestKey },
+      select: { id: true, walletId: true, amount: true, status: true, requestKey: true },
+    });
+    expect(requestedPayout).toMatchObject({
+      id: payoutId,
+      walletId: partnerWalletBeforePayout!.id,
+      amount: payoutAvailableMinor,
+      status: 'requested',
+      requestKey: payoutRequestKey,
+    });
+
+    const payoutApproval = await api.post(`${BASE}/api/finance/payouts/${payoutId}/status`, {
+      headers: auth(superadminToken),
+      data: { status: 'approved' },
+    });
+    const payoutApprovalBody = await payoutApproval.json();
+    expect(payoutApproval.status(), JSON.stringify(payoutApprovalBody)).toBe(200);
+    expect(payoutApprovalBody.data.status).toBe('approved');
+
+    const payoutPayment = await api.post(`${BASE}/api/finance/payouts/${payoutId}/status`, {
+      headers: auth(superadminToken),
+      data: { status: 'paid' },
+    });
+    const payoutPaymentBody = await payoutPayment.json();
+    expect(payoutPayment.status(), JSON.stringify(payoutPaymentBody)).toBe(200);
+    expect(payoutPaymentBody.data.status).toBe('paid');
+
+    const duplicatePayoutPayment = await api.post(`${BASE}/api/finance/payouts/${payoutId}/status`, {
+      headers: auth(superadminToken),
+      data: { status: 'paid' },
+    });
+    expect(duplicatePayoutPayment.status(), await duplicatePayoutPayment.text()).toBe(400);
+
+    const completedPayout = await prisma.payout.findUnique({
+      where: { id: payoutId },
+      select: { id: true, walletId: true, amount: true, status: true },
+    });
+    expect(completedPayout).toMatchObject({ status: 'paid', amount: payoutAvailableMinor });
+    const payoutTransactions = await prisma.transaction.findMany({
+      where: { type: 'payout', refType: 'payout', refId: payoutId },
+      include: { ledgerEntries: true },
+    });
+    expect(payoutTransactions).toHaveLength(1);
+    expect(payoutTransactions[0].amount).toBe(payoutAvailableMinor);
+    expect(payoutTransactions[0].ledgerEntries).toHaveLength(2);
+    expect(payoutTransactions[0].ledgerEntries).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        walletId: partnerWalletBeforePayout!.id,
+        direction: 'debit',
+        amount: payoutAvailableMinor,
+      }),
+    ]));
+    expect(payoutTransactions[0].ledgerEntries.some((entry: any) =>
+      entry.walletId !== partnerWalletBeforePayout!.id && entry.direction === 'credit' && entry.amount === payoutAvailableMinor,
+    )).toBe(true);
+    const partnerWalletAfterPayout = await prisma.wallet.findUnique({
+      where: { id: partnerWalletBeforePayout!.id },
+      select: { balance: true },
+    });
+    expect(partnerWalletAfterPayout?.balance).toBe(partnerWalletBeforePayout!.balance - payoutAvailableMinor);
 
     const lifecycle = await api.get(`${BASE}/api/lab-orders/platform/orders/${order.id}/lifecycle`, {
       headers: auth(dentalLabOwnerToken),

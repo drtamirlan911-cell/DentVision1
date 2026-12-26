@@ -4,6 +4,7 @@ import {
   canCreateClinicBranch,
   isBranchBillingOrganizationType,
   isClinicNetworkPlan,
+  resolveBranchBillingOrganizationType,
   quoteBranchSubscription,
 } from './branchBillingPolicy.js';
 
@@ -68,6 +69,22 @@ describe('branch billing policy', () => {
     expect(canCreateClinicBranch(1, 'PRO')).toBe(false);
     expect(canCreateClinicBranch(1, 'NETWORK')).toBe(true);
     expect(canCreateClinicBranch(2, 'enterprise')).toBe(true);
+  });
+
+  it('resolves clinic and diagnostic types from the target organization', () => {
+    expect(resolveBranchBillingOrganizationType('CLINIC')).toBe('CLINIC');
+    expect(resolveBranchBillingOrganizationType('DIAGNOSTIC_CENTER')).toBe('DIAGNOSTIC_CENTER');
+  });
+
+  it('resolves dental and medical laboratory pricing from target organization settings', () => {
+    expect(resolveBranchBillingOrganizationType('LABORATORY', { laboratoryType: 'DENTAL_LAB' })).toBe('DENTAL_LAB');
+    expect(resolveBranchBillingOrganizationType('LABORATORY', { laboratoryType: 'MEDICAL_LAB' })).toBe('MEDICAL_LAB');
+    expect(resolveBranchBillingOrganizationType('LABORATORY', {})).toBe('MEDICAL_LAB');
+  });
+
+  it('does not apply partner branch pricing to unsupported target organization types', () => {
+    expect(resolveBranchBillingOrganizationType('SUPPLIER_COMPANY')).toBeNull();
+    expect(resolveBranchBillingOrganizationType('ACADEMY')).toBeNull();
   });
 
   it('rejects invalid branch counts', () => {

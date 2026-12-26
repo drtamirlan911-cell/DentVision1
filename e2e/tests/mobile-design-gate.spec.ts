@@ -103,6 +103,14 @@ async function waitForVisualReady(page: Page, route: string) {
     return !hasBlockingSpinner;
   }, undefined, { timeout: 10000 });
 
+  if (route === '/ai') {
+    await expect(page.getByTestId('ai-workspace')).toHaveAttribute('data-briefing-ready', 'true', { timeout: 20000 });
+  }
+  if (new URL(route, BASE_URL).pathname === '/crm/cashier') {
+    await expect(page.getByTestId('finance-pnl-strip')).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
+    await expect(page.getByTestId('finance-pnl-strip')).toHaveAttribute('data-error', 'false', { timeout: 5000 });
+  }
+
   const selector = routeReadySelector(route);
   if (selector) {
     await expect(page.locator(selector)).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
@@ -150,7 +158,7 @@ async function waitForVisualStable(page: Page, route: string) {
 
 async function auditLayout(page: Page, route: string, device: string) {
   await waitForVisualStable(page, route);
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate((route) => {
     const doc = document.documentElement;
     const visible = (el: Element) => {
       const r = (el as HTMLElement).getBoundingClientRect();
@@ -193,6 +201,21 @@ async function auditLayout(page: Page, route: string, device: string) {
       .filter((x) => x.name && x.scrollWidth > x.clientWidth + 2 && !x.intentionalHorizontalScroll)
       .slice(0, 20);
 
+    const aiComposerLayout = route === '/ai' && compactShell ? (() => {
+      const composer = document.querySelector('.dv-composer-pad') as HTMLElement | null;
+      const footer = composer?.parentElement?.parentElement as HTMLElement | null;
+      const bottomNavigation = document.querySelector('[data-testid="bottom-navigation"]') as HTMLElement | null;
+      const composerRect = footer?.getBoundingClientRect();
+      const navigationRect = bottomNavigation?.getBoundingClientRect();
+      return {
+        hasComposer: Boolean(composerRect),
+        hasBottomNavigation: Boolean(navigationRect),
+        composerBottom: composerRect ? Math.round(composerRect.bottom) : null,
+        navigationTop: navigationRect ? Math.round(navigationRect.top) : null,
+        overlaps: Boolean(composerRect && navigationRect && composerRect.bottom > navigationRect.top + 1),
+      };
+    })() : null;
+
     return {
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
@@ -203,8 +226,9 @@ async function auditLayout(page: Page, route: string, device: string) {
       mobileDrawerHidden,
       interactive,
       clipped,
+      aiComposerLayout,
     };
-  });
+  }, route);
 
   const safeRouteEvidence = route.replace(/[\\/?#:%*|"<>]/g, '_') || '_home';
   const evidenceBucket = route === '/' || route.startsWith('/login') ? 'welcome' :
@@ -228,6 +252,14 @@ async function auditLayout(page: Page, route: string, device: string) {
   const undersized = result.interactive.filter((x) => x.width < 36 || x.height < 36);
   expect(undersized, `${device} ${route}: interactive target(s) below 36px: ${JSON.stringify(undersized)}`).toEqual([]);
   expect(result.clipped, `${device} ${route}: visible text/control clipping: ${JSON.stringify(result.clipped)}`).toEqual([]);
+  if (route === '/ai' && result.aiComposerLayout) {
+    expect(result.aiComposerLayout.hasComposer, `${device}: AI composer is missing from compact workspace`).toBeTruthy();
+    expect(result.aiComposerLayout.hasBottomNavigation, `${device}: fixed bottom navigation is missing`).toBeTruthy();
+    expect(
+      result.aiComposerLayout.overlaps,
+      `${device}: AI composer overlaps bottom navigation: ${JSON.stringify(result.aiComposerLayout)}`,
+    ).toBeFalsy();
+  }
 
   // The canonical screenshot was already written above; avoid taking the same
   // full-page PNG twice, which adds needless browser and artifact work.
@@ -266,7 +298,9 @@ test.describe('DentVision responsive design release gate', () => {
 
     await moreTrigger.click();
     await expect(moreTrigger).toHaveText('Ещё в DentVision');
-    await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+    const profileLink = page.getByRole('link', { name: 'Профиль' });
+    await expect(profileLink).toBeVisible();
+    await expect(profileLink).toHaveAttribute('href', '/profile');
   });
 
   test('critical authenticated screens are responsive', async ({ page }, testInfo) => {

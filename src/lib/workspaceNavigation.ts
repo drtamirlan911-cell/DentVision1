@@ -223,7 +223,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     }
     case 'SUPPLIER':
     case 'SUPPLIER_COMPANY':
-      return { scopeType: 'SUPPLIER', path: '/supplier', label: 'Кабинет поставщика' }
+      return { scopeType: 'SUPPLIER', path: '/supplier', label: 'Обзор компании' }
     case 'LECTURER':
       return { scopeType, path: '/school/workspace?tab=courses', label: 'Кабинет преподавателя' }
     case 'ACADEMY':
@@ -321,6 +321,12 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       groups.push(group('clinic-diagnostics', 'Диагностика', [
         item('diagnostics-referrals', 'Направления на диагностику', '/diagnostics/referrals', 'diagnostics-referrals'),
         item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
+      ]))
+    }
+
+    if (clinicAdministrators) {
+      groups.push(group('clinic-network', 'Партнёрская сеть', [
+        item('partners', 'Партнёры', '/crm/partners', 'partners'),
       ]))
     }
 

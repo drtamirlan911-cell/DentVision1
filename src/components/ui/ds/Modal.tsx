@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useCallback } from 'react'
+import React, { useRef, useCallback, useId } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
+import { useDialogAccessibility } from './useDialogAccessibility'
 
 interface ModalProps {
   open: boolean
@@ -23,99 +24,66 @@ const sizeMap = {
 }
 
 function Modal({ open, onClose, title, description, children, size = 'md', className }: ModalProps) {
-  const overlayRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleEsc)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', handleEsc)
-      document.body.style.overflow = ''
-    }
-  }, [open, onClose])
-
-  useEffect(() => {
-    if (!open) return
-    const content = contentRef.current
-    if (!content) return
-
-    const focusable = content.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    )
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-
-    if (first) first.focus()
-    else content.focus()
-
-    const handleTab = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || !first || !last) return
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        }
-      } else if (document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', handleTab)
-    return () => document.removeEventListener('keydown', handleTab)
-  }, [open])
+  const titleId = useId()
+  const descriptionId = useId()
+  const prefersReducedMotion = useReducedMotion()
+  useDialogAccessibility({ open, onClose, contentRef })
 
   return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          ref={overlayRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={title || 'Диалог'}
-          className="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4"
-          initial={{ opacity: 0 }}
+          data-testid="modal-layer"
+          className="pointer-events-none fixed inset-0 z-dialog isolate flex items-end justify-center px-0 pb-[var(--dv-safe-bottom)] pt-[var(--dv-safe-top)] sm:items-center sm:p-4"
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          onClick={(e) => {
-            if (e.target === overlayRef.current) onClose()
-          }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18 }}
         >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-[3px]" />
+          <div
+            aria-hidden="true"
+            data-testid="modal-backdrop"
+            className="pointer-events-auto absolute inset-0 z-0 bg-black/60 backdrop-blur-[4px]"
+            onClick={onClose}
+          />
 
           <motion.div
             ref={contentRef}
             tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title ? undefined : 'Диалог'}
+            aria-labelledby={title ? titleId : undefined}
+            aria-describedby={description ? descriptionId : undefined}
             className={cn(
-              'relative w-full rounded-t-2xl sm:rounded-2xl border border-bdr-subtle bg-surface-1 shadow-modal outline-none',
-              'max-h-[94dvh] sm:max-h-[90vh] flex flex-col',
-              'max-w-full sm:mx-auto overflow-hidden',
+              'pointer-events-auto relative z-10 flex w-full flex-col overflow-hidden rounded-t-2xl border border-bdr-subtle bg-surface-1 shadow-modal outline-none ring-1 ring-white/[0.04] sm:rounded-2xl',
+              'max-h-[calc(94dvh-var(--dv-safe-top)-var(--dv-safe-bottom))] sm:max-h-[calc(90dvh-2rem)]',
+              'max-w-full sm:mx-auto',
               sizeMap[size],
               className
             )}
-            initial={{ opacity: 0, scale: 0.985, y: 18 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.985, y: 18 }}
             animate={{
               opacity: 1,
               scale: 1,
               y: 0,
-              transition: { type: 'spring', damping: 30, stiffness: 340 },
+              transition: prefersReducedMotion
+                ? { duration: 0 }
+                : { type: 'spring', damping: 30, stiffness: 340 },
             }}
-            exit={{ opacity: 0, scale: 0.985, y: 12, transition: { duration: 0.15 } }}
+            exit={prefersReducedMotion
+              ? { opacity: 0, transition: { duration: 0 } }
+              : { opacity: 0, scale: 0.985, y: 12, transition: { duration: 0.15 } }}
           >
             {(title || description) && (
               <div className="flex items-start justify-between gap-3 border-b border-bdr-subtle bg-surface-1 px-4 py-3.5 sm:px-6 sm:py-4 flex-shrink-0">
                 <div className="min-w-0 pr-2">
                   {title && (
-                    <h2 className="text-base sm:text-lg font-semibold tracking-tight text-txt-primary break-words">{title}</h2>
+                    <h2 id={titleId} className="text-base sm:text-lg font-semibold tracking-tight text-txt-primary break-words">{title}</h2>
                   )}
                   {description && (
-                    <p className="text-sm text-txt-secondary mt-1 leading-snug break-words">{description}</p>
+                    <p id={descriptionId} className="text-sm text-txt-secondary mt-1 leading-snug break-words">{description}</p>
                   )}
                 </div>
                 <button

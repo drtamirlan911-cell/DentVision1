@@ -11,8 +11,6 @@ import {
   type ClinicPaymentsPublic,
 } from '../payments/clinicPayments.js';
 
-export const CLINIC_SETTINGS_ROLES = ['OWNER', 'ADMIN'] as const;
-
 export function canManageClinicSettings(role: string | undefined | null): boolean {
   const r = String(role || '').toUpperCase();
   // Frontend director maps to OWNER; cashier retired → treat as ADMIN if lingering.

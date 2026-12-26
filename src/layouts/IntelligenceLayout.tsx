@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { Menu, PanelRight, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -32,6 +32,7 @@ const FIRST_RUN_COLLAPSE_MS = 15_000;
 export const IntelligenceLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const prefersReducedMotion = useReducedMotion();
   const { user, isAuthenticated, roleInfo, effectiveRole, logout, activeClinic, clinic, loading: authLoading } = useAuth();
   const { isGuest, isGuestRoute, requiresAuth, initGuest, showRegistrationModal, setRegistrationModal } = useGuestStore();
   const isMobile = useCompactShell();
@@ -57,6 +58,7 @@ export const IntelligenceLayout: React.FC = () => {
   const roleLabel = roleInfo?.label || getRoleDisplayLabel(effectiveRole || (user as any)?.platformRole || user?.role);
   const isLoginRoute = ['/login', '/register', '/forgot-password', '/booking'].some(p => location.pathname.startsWith(p));
   const isPublicWelcome = location.pathname === '/';
+  const isAIWorkspaceRoute = location.pathname === '/ai';
   const isPatient = String(user?.role || '').toLowerCase() === 'patient';
   const patientAllowedShellRoute = ['/shop', '/school', '/profile'].some(p => location.pathname === p || location.pathname.startsWith(`${p}/`));
   const isCRMRoute = location.pathname.startsWith('/crm');
@@ -157,8 +159,9 @@ export const IntelligenceLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-surface-0 text-foreground">
+      <a className="dv-skip-link" href="#main-content">Перейти к содержимому</a>
       <Sidebar collapsed={sidebarCollapsed} setCollapsed={setSidebarCollapsed} sidebarVisible={sidebarVisible} isMobile={isMobile} sidebarOpen={sidebarOpen} user={user} roleInfo={roleInfo} logout={logout} toggleSidebar={() => setSidebarOpen(!sidebarOpen)} isGuest={isGuest} />
-      <div className={cn('min-h-screen transition-[padding] duration-300', sidebarVisible && !isMobile && (sidebarCollapsed ? 'pl-[76px]' : 'pl-[272px]'))}>
+      <div className={cn('min-h-screen transition-[padding] duration-200 ease-out', sidebarVisible && !isMobile && (sidebarCollapsed ? 'pl-[76px]' : 'pl-[272px]'))}>
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[var(--dv-border)] bg-[var(--dv-sidebar)]/95 px-4 backdrop-blur-xl">
           {isMobile && <button type="button" aria-label="Открыть меню" onClick={() => setSidebarOpen(true)} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl p-2 text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><Menu size={19} /></button>}
           <WorkspaceSwitcher />
@@ -180,10 +183,22 @@ export const IntelligenceLayout: React.FC = () => {
             </button>
             <LanguageSwitcher />
             <AlertDropdown alerts={[]} isOpen={alertOpen} setIsOpen={setAlertOpen} />
-            <DentCashHeaderChip />
+            {!isMobile && <DentCashHeaderChip />}
           </div>
         </header>
-        <main className="relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className={cn(
+            'relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0',
+            isAIWorkspaceRoute && 'min-h-0 overflow-hidden pb-0',
+            isAIWorkspaceRoute && isMobile
+              ? 'h-[calc(100dvh-4rem-var(--dv-bottomnav-height,3.5rem)-var(--dv-safe-bottom))]'
+              : isAIWorkspaceRoute
+                ? 'h-[calc(100vh-4rem)]'
+                : undefined,
+          )}
+        >
           <ErrorBoundary><Outlet context={{ clinic: activeClinic || clinic, user, roleInfo }} /></ErrorBoundary>
           <WorkspaceWorkflowBridge />
           <ClinicalAIContextBridge />
@@ -193,7 +208,7 @@ export const IntelligenceLayout: React.FC = () => {
       {!isMobile && (
         <AnimatePresence>
           {contextSheetOpen && (
-            <motion.aside initial={{ x: 380, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 380, opacity: 0 }} className="fixed right-0 top-16 z-40 h-[calc(100vh-4rem)] w-[380px] border-l border-[var(--dv-border)] bg-[var(--dv-sidebar)] shadow-2xl">
+            <motion.aside initial={prefersReducedMotion ? false : { x: 380, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={prefersReducedMotion ? { opacity: 0 } : { x: 380, opacity: 0 }} transition={prefersReducedMotion ? { duration: 0 } : undefined} className="fixed right-0 top-16 z-40 h-[calc(100vh-4rem)] w-[380px] border-l border-[var(--dv-border)] bg-[var(--dv-sidebar)] shadow-2xl">
               <ContextPanel onClose={() => setContextSheetOpen(false)} />
             </motion.aside>
           )}
@@ -202,7 +217,7 @@ export const IntelligenceLayout: React.FC = () => {
       {isMobile && (
         <AnimatePresence>
           {contextSheetOpen && (
-            <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} className="fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-3xl border-t border-[var(--dv-border)] bg-[var(--dv-sidebar)] p-3 shadow-2xl">
+            <motion.div initial={prefersReducedMotion ? false : { y: '100%' }} animate={{ y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { y: '100%' }} transition={prefersReducedMotion ? { duration: 0 } : undefined} className="fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-3xl border-t border-[var(--dv-border)] bg-[var(--dv-sidebar)] p-3 shadow-2xl">
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-[var(--dv-border)]" />
               <ContextPanel onClose={() => setContextSheetOpen(false)} />
             </motion.div>

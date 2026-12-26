@@ -12,11 +12,12 @@ describe('supplier order candidate lookup', () => {
     expect(query.sql).toContain('line.value->>\'supplier_id\'');
     expect(query.sql).toContain('line.value->>\'supplierId\'');
     expect(query.sql).toContain('ORDER BY o."createdAt" DESC');
-    expect(query.sql).toContain('LIMIT 200');
+    expect(query.sql).toContain('LIMIT ?');
+    expect(query.values).toContain(200);
     expect(query.values).toContain('supplier-a');
     expect(query.values).toContain('product-a');
     expect(query.values).toContain('product-b');
-    expect(query.sql.indexOf('WHERE EXISTS')).toBeLessThan(query.sql.indexOf('LIMIT 200'));
+    expect(query.sql.indexOf('WHERE EXISTS')).toBeLessThan(query.sql.indexOf('LIMIT ?'));
   });
 
   it('preserves legacy seller ownership without overriding explicit line snapshots', () => {
@@ -26,6 +27,24 @@ describe('supplier order candidate lookup', () => {
     expect(query.sql).toContain('NULLIF(BTRIM(o."supplierId"), \'\') IS NULL');
     expect(query.sql).toContain('line.value->>\'productId\'');
     expect(query.values).toContain('legacy-product');
+  });
+
+  it('supports an exact time window without applying the dashboard page limit', () => {
+    const from = new Date('2026-11-22T00:00:00.000Z');
+    const before = new Date('2026-12-20T00:00:00.000Z');
+    const query = buildSupplierOrderCandidatesQuery('supplier-a', ['product-a'], {
+      createdAtFrom: from,
+      createdAtBefore: before,
+      limit: null,
+    });
+
+    expect(query.sql).toContain('o."createdAt" >=');
+    expect(query.sql).toContain('o."createdAt" <');
+    expect(query.sql).not.toContain('LIMIT');
+    expect(query.values).toContain(from);
+    expect(query.values).toContain(before);
+    expect(query.values).toContain('supplier-a');
+    expect(query.values).toContain('product-a');
   });
 
   it('keeps seller and product identifiers parameterized', () => {

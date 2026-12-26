@@ -22,6 +22,12 @@ describe('Marketplace supplier directory API mapping', () => {
         {
           id: 'supplier-1',
           name: 'Dental Supply',
+          phone: '+7 700 000 00 00',
+          email: 'sales@example.kz',
+          logo: 'https://cdn.example.kz/logo.png',
+          description: 'Поставка стоматологических материалов',
+          return_policy: 'Возврат по согласованию',
+          min_order_price: 15000,
           rating: null,
           review_count: 0,
           delivery_zones: [
@@ -60,6 +66,12 @@ describe('Marketplace supplier directory API mapping', () => {
     expect(url).toContain('/api/shop/suppliers?city=%D0%90%D0%BB%D0%BC%D0%B0%D1%82%D1%8B')
 
     expect(suppliers[0]).toMatchObject({
+      phone: '+7 700 000 00 00',
+      email: 'sales@example.kz',
+      logo: 'https://cdn.example.kz/logo.png',
+      description: 'Поставка стоматологических материалов',
+      returnPolicy: 'Возврат по согласованию',
+      minOrderPrice: 15000,
       rating: null,
       reviewCount: 0,
       deliveryZones: [
@@ -80,6 +92,24 @@ describe('Marketplace supplier directory API mapping', () => {
       ],
     })
     expect(suppliers[1].deliveryZones).toEqual([])
+  })
+
+  it('passes a directory search query without exposing legal or banking fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      data: [{ id: 'supplier-1', name: 'Dental Supply', phone: '+7 700 000 00 00' }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    setTokens(null, null)
+
+    const [supplier] = await getShopSuppliers({ search: 'Dental Supply' })
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toContain('/api/shop/suppliers?search=Dental+Supply')
+    expect(supplier).toMatchObject({ id: 'supplier-1', name: 'Dental Supply', phone: '+7 700 000 00 00' })
+    expect(supplier).not.toHaveProperty('legalAddress')
+    expect(supplier).not.toHaveProperty('bin')
+    expect(supplier).not.toHaveProperty('bankDetails')
   })
 
   it('does not synthesize delivery zones when the API omits them', async () => {

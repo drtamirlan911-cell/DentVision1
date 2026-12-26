@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListSkeleton } from '@/components/ui/ds';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion, type Variants } from 'framer-motion';
 import {
   AlertCircle, ClipboardList, Plus, Search, ArrowRight, User, Trash2, Pencil, Printer, RefreshCw, Sparkles,
 } from 'lucide-react';
@@ -20,6 +20,15 @@ import { TreatmentPlanEditor } from '@/components/crm/TreatmentPlanEditor';
 import { PresentationPreview } from '@/components/crm/PresentationPreview';
 import { normalizeStages, planTotal } from '@/lib/treatment-plan';
 import { printTreatmentPlan } from '@/lib/treatment-plan-print';
+
+const planListVariants: Variants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { staggerChildren: 0.045 } },
+};
+const planCardVariants: Variants = {
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: 'easeOut' } },
+};
 
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Черновик',
@@ -40,6 +49,7 @@ export default function TreatmentPlans() {
   const [params, setParams] = useSearchParams();
   const { user, clinic: authClinic } = useAuth();
   const { showToast } = useToast();
+  const prefersReducedMotion = useReducedMotion();
   const clinicId = authClinic?.id || user?.clinicId || ''
   const { patients, visits } = useDataQuery(clinicId);
   const [search, setSearch] = useState('');
@@ -187,16 +197,17 @@ export default function TreatmentPlans() {
       data-testid="treatment-plans-page"
       data-loading={loading ? 'true' : 'false'}
       data-state={loading ? 'loading' : loadError ? 'error' : combined.length === 0 ? 'empty' : 'ready'}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="dv-page max-w-full overflow-x-hidden space-y-6 py-4 md:py-6"
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+      animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+      className="dv-page mx-auto w-full max-w-[1680px] min-w-0 overflow-x-hidden space-y-5 px-3 py-3 sm:px-5 sm:py-5 xl:px-6"
     >
       <PageHeader
         title="Планы лечения"
         subtitle="Услуги, зубы, этапы и автоматический расчёт стоимости"
         icon={<ClipboardList size={20} />}
         actions={
-          <>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge variant="outline" className="max-w-[200px] truncate">{authClinic?.name || 'Клиника'}</Badge>
             <Button size="sm" variant="secondary" className="min-h-11" onClick={() => navigate('/crm/dental-chart')}>
               <span className="hidden sm:inline">Зубная карта</span>
               <span className="sm:hidden">Карта</span>
@@ -206,17 +217,18 @@ export default function TreatmentPlans() {
               <span className="hidden sm:inline">Новый план</span>
               <span className="sm:hidden">Новый</span>
             </Button>
-          </>
+          </div>
         }
       />
 
-      <motion.div className="relative w-full max-w-md">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
+      <motion.div className="relative w-full max-w-xl rounded-2xl border border-bdr-subtle bg-surface-1 p-2 shadow-sm">
+        <Search size={14} className="absolute left-5 top-1/2 -translate-y-1/2 text-txt-muted" />
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Поиск по пациенту или плану…"
-          className="pl-9"
+          aria-label="Поиск планов лечения"
+          className="min-h-11 border-transparent bg-surface-2/60 pl-11 focus-visible:border-dv-gold/40"
         />
       </motion.div>
 
@@ -247,23 +259,29 @@ export default function TreatmentPlans() {
           }
         />
       ) : (
-        <div className="space-y-3">
+        <motion.div
+          className="space-y-3"
+          variants={prefersReducedMotion ? undefined : planListVariants}
+          initial={prefersReducedMotion ? false : 'hidden'}
+          animate={prefersReducedMotion ? undefined : 'show'}
+        >
           {combined.map((p) => {
             const total = planTotalDisplay(p);
             const stages = normalizeStages(p.stages || []);
             return (
-              <Card key={p.id} data-testid="treatment-plan-card">
-                <CardContent className="p-4 flex flex-col md:flex-row md:items-start gap-3 justify-between">
+              <motion.div key={p.id} variants={prefersReducedMotion ? undefined : planCardVariants}>
+              <Card data-testid="treatment-plan-card" className="border-bdr-subtle bg-surface-1 shadow-sm transition-colors hover:border-dv-gold/25">
+                <CardContent className="flex flex-col justify-between gap-4 p-4 md:flex-row md:items-start sm:p-5">
                   <motion.div className="space-y-1 min-w-0 flex-1">
                     <motion.div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-txt-primary truncate">{p.title || 'План лечения'}</span>
+                      <span className="min-w-0 break-words text-sm font-semibold leading-snug text-txt-primary">{p.title || 'План лечения'}</span>
                       <Badge variant="gold" size="xs">{STATUS_LABELS[p.status] || p.status}</Badge>
                       {p.legacy && <Badge size="xs">из визита</Badge>}
                     </motion.div>
                     <div className="text-xs text-txt-muted flex items-center gap-1">
                       <User size={12} />
                       {p.patientName || 'Пациент'}
-                      {total > 0 && ` · ${total.toLocaleString('ru-RU')} ₸`}
+                      {total > 0 && <span className="font-semibold tabular-nums text-txt-primary"> · {total.toLocaleString('ru-RU')} ₸</span>}
                     </div>
                     {(p.diagnosis || p.notes) && (
                       <p className="text-sm text-txt-secondary line-clamp-2">{p.diagnosis || p.notes}</p>
@@ -384,9 +402,10 @@ export default function TreatmentPlans() {
                   )}
                 </CardContent>
               </Card>
+              </motion.div>
             );
           })}
-        </div>
+        </motion.div>
       )}
 
       <TreatmentPlanEditor

@@ -20,12 +20,15 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     const route = routes.slice(start, end);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(route).toContain('resolveLab(req)');
-    expect(route).toContain('canLabReadFinance(membership.role)');
-    expect(route).toContain('canRequestPayout: canLabManageFinance(membership.role)');
+    expect(route).toContain("!hasLabPermission(membership, 'billing.read')");
+    expect(route).toContain("!hasLabPermission(membership, 'billing.read')");
+    expect(route).toContain("canRequestPayout: scope.kind === 'organization'");
+    expect(route).toContain("hasLabPermission(membership, 'billing.manage')");
     expect(route).toContain("getOrCreateWallet('PARTNER', membership.labId)");
     expect(route).toContain('availableBalanceMinor(wallet.id)');
     expect(route).toContain('where: { walletId: wallet.id }');
-    expect(route).toContain("vertical: 'DENTAL_LAB', partnerId: membership.labId");
+    expect(route).toContain("vertical: 'DENTAL_LAB'");
+    expect(route).toContain('partnerId: membership.labId');
     expect(route).not.toContain('req.body');
   });
 
@@ -35,11 +38,12 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     const route = routes.slice(start, end);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(route).toContain('resolveLab(req)');
-    expect(route).toContain('canLabManageFinance(membership.role)');
+    expect(route).toContain("!hasLabPermission(membership, 'billing.manage')");
+    expect(route).toContain("!hasLabPermission(membership, 'billing.manage')");
     expect(route).toContain('parseTengeToMinor(rawAmount)');
     expect(route).toContain("ownerType: 'PARTNER', ownerId: membership.labId");
     expect(route).toContain('prisma.$transaction(async (tx) =>');
-    expect(route).toContain('requestPayout({ ownerType: \'PARTNER\', ownerId: membership.labId, amountMinor }, tx)');
+    expect(route).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx)");
     expect(route).toContain('DENTAL_LAB_PAYOUT_REQUESTED');
     expect(route).toContain('}, tx);');
     expect(route).toContain('PayoutError');
@@ -65,19 +69,56 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(resolver).toContain('db.personRole.findMany');
     expect(resolver).toContain("medical_lab_finance");
     expect(resolver).toContain("dental_lab_owner");
-    expect(resolver).toContain('new Set([...legacyLabMembers, ...legacyDiagnosticMembers]');
-    expect(resolver).toContain('.concat(canonicalUserIds)');
+    // Verify the de-duplication path while allowing formatting and line wrapping
+    // to evolve without breaking this source-level contract.
+    expect(resolver).toMatch(
+      /const candidateUserIds\s*=\s*\[\.\.\.new Set\(\s*\[\.\.\.legacyLabMembers,\s*\.\.\.legacyDiagnosticMembers\]\.map\(\(member\) => member\.userId\)\.concat\(canonicalUserIds\),\s*\)\]/,
+    );
+    expect(resolver).toContain('permissionKeysBlockedBy(key)');
+    expect(resolver).toContain("permissionsSatisfy(effective, 'billing.read')");
     expect(resolver).toContain('labId: ownerId');
     expect(resolver).toContain("role: { in: ['owner', 'admin', 'manager', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant'] }");
   });
 
+  it('loads effective organization IAM policy before using legacy dental-lab workflow roles', () => {
+    expect(routes).toContain('resolveUserPermissionPolicy(user.id, organizationId)');
+    expect(routes).toContain('effectivePermissions: permissionPolicy.permissions');
+    expect(routes).toContain('deniedPermissions: permissionPolicy.denied');
+    expect(routes).toContain('hasLabEffectivePermission');
+    expect(routes).toContain("!hasLabPermission(membership, 'lab.read')");
+    expect(routes).toContain("!hasLabPermission(membership, 'lab.write')");
+  });
+
+  it('gates independent B2B enquiries and order transitions with canonical lab permissions', () => {
+    const inquiryStart = routes.indexOf("labPlatformRouter.get('/inquiries'");
+    const inquiryEnd = routes.indexOf("labPlatformRouter.patch('/inquiries/:id'", inquiryStart);
+    const inquiryRead = routes.slice(inquiryStart, inquiryEnd);
+    expect(inquiryRead).toContain("!hasLabPermission(membership, 'lab.read')");
+
+    const inquiryWriteEnd = routes.indexOf("labPlatformRouter.get('/direct-orders'", inquiryEnd);
+    const inquiryWrite = routes.slice(inquiryEnd, inquiryWriteEnd);
+    expect(inquiryWrite).toContain("!hasLabPermission(membership, 'lab.write')");
+
+    const directOrderRead = routes.slice(
+      routes.indexOf("labPlatformRouter.get('/direct-orders'"),
+      routes.indexOf("labPlatformRouter.patch('/direct-orders/:id/status'"),
+    );
+    expect(directOrderRead).toContain("!hasLabPermission(membership, 'lab.read')");
+
+    const directOrderWrite = routes.slice(
+      routes.indexOf("labPlatformRouter.patch('/direct-orders/:id/status'"),
+      routes.indexOf("labPlatformRouter.get('/orders'", routes.indexOf("labPlatformRouter.patch('/direct-orders/:id/status'")),
+    );
+    expect(directOrderWrite).toContain("!hasLabPermission(membership, 'lab.write')");
+  });
+
   it('wires the finance tab to server-authoritative decimal-string payout requests', () => {
     expect(api).toContain("getLabPlatformFinance = () => request<LabPlatformFinance>('/finance')");
-    expect(api).toContain("requestLabPlatformPayout = (amount: string)");
+    expect(api).toContain("requestLabPlatformPayout = (amount: string, idempotencyKey: string = crypto.randomUUID())");
     expect(workspaceNavigation).toContain("item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics')");
     expect(ui).toContain("effectiveTab === 'finance' && (!canReadFinance");
     expect(ui).toContain('function payoutAmountToMinor(value: string): bigint | null');
-    expect(ui).toContain('BigInt(finance.data.availableBalanceMinor)');
+    expect(ui).toContain("BigInt(finance.data.availableBalanceMinor ?? '0')");
     expect(ui).not.toContain('Number(finance.data.availableBalanceMinor)');
   });
 });

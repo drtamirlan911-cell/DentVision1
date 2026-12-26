@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { ListSkeleton } from '@/components/ui/ds';
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   CreditCard, TrendingUp, TrendingDown, Wallet, AlertTriangle, Plus,
   DollarSign, Send, CheckCircle, Clock,
@@ -90,6 +90,7 @@ interface ExpenseForm {
 }
 
 export default function Cashier() {
+  const prefersReducedMotion = useReducedMotion()
   const navigate = useNavigate()
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
   const { user, clinic: authClinic, activeWorkspace } = useAuth()
@@ -140,7 +141,9 @@ export default function Cashier() {
   const [cashSettings, setCashSettings] = useState({ defaultMethod: 'QR-оплата', autoReceipt: true, reminders: true })
   const [searchUnpaid, setSearchUnpaid] = useState('')
   const [financeReport, setFinanceReport] = useState<any>(null)
-  const [reportLoading, setReportLoading] = useState(false)
+  const [reportLoading, setReportLoading] = useState(Boolean(clinicId) && !isCashierWorkspace)
+  const [financeReportError, setFinanceReportError] = useState(false)
+  const [reportRetry, setReportRetry] = useState(0)
   const [period, setPeriod] = useState<FinancePeriod>(() => buildPeriod('month'))
   const money = (value: number) => tg(value, clinic)
   const { currency } = getClinicCurrency(clinic)
@@ -166,26 +169,39 @@ export default function Cashier() {
   }, [activeTab, defaultTab, searchParams, setSearchParams, tabFromUrl, visibleTabs])
 
   useEffect(() => {
-    if (!clinic?.id) return
+    if (!clinic?.id) {
+      setFinanceReport(null)
+      setFinanceReportError(false)
+      setReportLoading(false)
+      return
+    }
+
     let cancelled = false
     if (isCashierWorkspace) {
       setFinanceReport(null)
+      setFinanceReportError(false)
       setReportLoading(false)
       return () => { cancelled = true }
     }
+
     ;(async () => {
       setReportLoading(true)
+      setFinanceReportError(false)
       try {
         const data = await api.getFinanceReport({ from: period.from, to: period.to })
         if (!cancelled) setFinanceReport(data)
       } catch {
-        if (!cancelled) setFinanceReport(null)
+        if (!cancelled) {
+          setFinanceReport(null)
+          setFinanceReportError(true)
+        }
       } finally {
         if (!cancelled) setReportLoading(false)
       }
     })()
+
     return () => { cancelled = true }
-  }, [clinic?.id, isCashierWorkspace, period.from, period.to])
+  }, [clinic?.id, isCashierWorkspace, period.from, period.to, reportRetry])
 
   useEffect(() => {
     const patientId = searchParams.get('patient')
@@ -465,6 +481,7 @@ export default function Cashier() {
   return (
     <div className="dv-page max-w-full overflow-x-hidden py-4 md:py-6">
       <PageHeader
+        eyebrow={isAccountantWorkspace ? 'ФИНАНСЫ · УЧЁТ И ОТЧЁТНОСТЬ' : isCashierWorkspace ? 'ФИНАНСЫ · ПРИЁМ ОПЛАТЫ' : 'ФИНАНСЫ · КЛИНИКА'}
         title={isAccountantWorkspace ? 'Финансовый учёт' : isCashierWorkspace ? 'Касса' : 'Финансы'}
         subtitle={isAccountantWorkspace
           ? 'Операции, расходы, зарплата и отчётность клиники'
@@ -474,6 +491,9 @@ export default function Cashier() {
         icon={<DollarSign size={20} />}
         actions={
           <>
+            <Badge variant="outline" className="max-w-[200px] truncate">
+              {clinic?.name || activeWorkspace?.name || 'Клиника'}
+            </Badge>
             {!isAccountantWorkspace && !isCashierWorkspace && (
               <>
                 <Button
@@ -531,15 +551,26 @@ export default function Cashier() {
           profit={pnlProfit}
           debts={debtBalance}
           loading={reportLoading}
+          error={financeReportError}
           showPayroll={!isAccountantWorkspace}
           showProfit={!isAccountantWorkspace}
         />
       )}
+      {financeReportError && !isCashierWorkspace && (
+        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-error/20 bg-error/5 px-4 py-3 text-sm">
+          <AlertTriangle size={16} className="shrink-0 text-error" />
+          <span className="min-w-0 flex-1 text-txt-secondary">Не удалось загрузить финансовую сводку. Повторите запрос или выберите другой период.</span>
+          <Button size="sm" variant="secondary" className="min-h-10" onClick={() => setReportRetry((attempt) => attempt + 1)}>Повторить</Button>
+        </div>
+      )}
 
       {/* Cashier presets are intentionally hidden from the accountant workbench. */}
-      {!isAccountantWorkspace && <Card padding="md" className="mb-5">
+      {!isAccountantWorkspace && <Card padding="md" className="mb-5 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <p className="text-sm font-bold text-txt-primary">Быстрая оплата</p>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Касса · быстрые действия</p>
+            <p className="mt-1 text-sm font-semibold text-txt-primary">Быстрая оплата</p>
+          </div>
           <div className="flex flex-wrap gap-2">
             {quickPresets.map((preset) => (
               <Button
@@ -558,7 +589,7 @@ export default function Cashier() {
       </Card>}
 
       {showSettings && (
-        <Card padding="md" className="mb-5">
+        <Card padding="md" className="mb-5 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
           <p className="text-sm font-bold text-txt-primary mb-3">Настройки кассы</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-3 rounded-lg border border-bdr-subtle bg-white/[0.02]">
@@ -585,11 +616,13 @@ export default function Cashier() {
         </Card>
       )}
 
-      <Tabs tabs={visibleTabs} active={activeTab} onChange={setTab} className="mb-5" />
+      <div className="mb-4 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 shadow-elev-1">
+        <Tabs tabs={visibleTabs} active={activeTab} onChange={setTab} />
+      </div>
 
       {/* Content */}
-      <Card padding="none">
-        <div className="p-5">
+      <Card padding="none" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+        <div className="p-4 sm:p-5">
           {activeTab === 'unpaid' && (
             <div>
               <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
@@ -603,7 +636,7 @@ export default function Cashier() {
                     placeholder="Поиск..."
                     value={searchUnpaid}
                     onChange={e => setSearchUnpaid(e.target.value)}
-                    className="pl-9 !h-9 min-h-9 !text-xs w-full sm:w-48"
+                    className="dv-touch-target pl-9 !h-9 min-h-9 !text-xs w-full sm:w-48"
                   />
                 </div>
               </div>
@@ -624,9 +657,10 @@ export default function Cashier() {
                       <motion.div
                         key={appt.id}
                         data-testid="unpaid-appointment-row"
-                        initial={{ opacity: 0, y: 4 }}
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-xl border border-warning/20 bg-warning/5 hover:bg-warning/8 transition-colors gap-3 sm:gap-0"
+                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                        className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-warning/20 bg-warning/5 p-4 transition-colors hover:bg-warning/8 sm:flex-row sm:items-center sm:gap-4"
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -654,11 +688,19 @@ export default function Cashier() {
                           </div>
                         </div>
                         <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0 w-full sm:w-auto sm:ml-3">
-                          <span className={cn('text-sm sm:text-lg font-bold', payableAmount === null ? 'text-error' : 'text-warning')}>
-                            {payableAmount === null ? 'Цена не указана' : money(payableAmount)}
-                          </span>
+                          <div className="min-w-0 text-right">
+                            <span className={cn('text-sm sm:text-lg font-bold', payableAmount === null ? 'text-error' : 'text-warning')}>
+                              {payableAmount === null ? 'Цена не указана' : money(payableAmount)}
+                            </span>
+                            {payableAmount === null && (
+                              <p className="mt-1 max-w-[15rem] text-[11px] leading-4 text-txt-muted">
+                                Укажите положительную стоимость услуги перед приёмом оплаты.
+                              </p>
+                            )}
+                          </div>
                           <Button
                             size="sm"
+                            variant={payableAmount === null ? 'secondary' : 'primary'}
                             icon={<CreditCard size={14} />}
                             className="min-h-11"
                             disabled={payableAmount === null}
@@ -687,12 +729,12 @@ export default function Cashier() {
                   description="Нажмите «+ Оплата» чтобы добавить"
                 />
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse">
+                <div role="region" aria-label="Последние кассовые операции" tabIndex={0} className="overflow-x-auto rounded-xl overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">
+                  <table aria-label="Реестр операций кассы" className="w-full min-w-[920px] border-separate border-spacing-0 text-left text-sm">
                     <thead>
                       <tr className="border-b border-bdr-subtle">
                         {['Дата', 'Пациент', 'Услуга', 'Зуб', 'Диагноз', 'Способ', 'Статус', 'Сумма', ''].map(h => (
-                          <th key={h || 'actions'} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-txt-muted whitespace-nowrap">{h}</th>
+                          <th key={h || 'actions'} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -703,7 +745,7 @@ export default function Cashier() {
                         const toothLabel = r.toothNumber ? `Зуб ${r.toothNumber}` : '—'
                         const diagShort = r.diagnosis ? r.diagnosis.split(' — ')[0] : '—'
                         return (
-                          <tr key={r.id} className="border-b border-bdr-subtle last:border-b-0">
+                          <tr key={r.id} className="border-b border-bdr-subtle last:border-b-0 transition-colors hover:bg-surface-raised/70">
                             <td className="py-2.5 px-3 text-xs text-txt-secondary">{fd(r.date)}</td>
                             <td className="py-2.5 px-3 text-sm font-semibold text-txt-primary">{r.patientName || patients.find(p => p.id === r.patientId)?.name || '---'}</td>
                             <td className="py-2.5 px-3 text-xs text-txt-secondary">{r.service || (r.items?.[0]?.name) || '---'}</td>

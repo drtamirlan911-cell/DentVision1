@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldHydrateTenantContext, shouldUseLegacyClinicFallback } from './auth.js';
+import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, isOrganizationWidePartnerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldHydrateTenantContext, shouldRejectUnassignedBranchSelection, shouldUseLegacyClinicFallback } from './auth.js';
 
 const authSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/middleware/auth.ts'), 'utf8');
 
@@ -14,6 +14,32 @@ describe('global platform-owner context boundary', () => {
     expect(shouldHydrateTenantContext('OWNER', false)).toBe(true);
     expect(shouldHydrateTenantContext('SUPERADMIN', false)).toBe(true);
     expect(shouldHydrateTenantContext('OWNER', true)).toBe(false);
+  });
+});
+
+describe('canonical partner organization branch scope', () => {
+  it.each([
+    'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_FINANCE', 'DIAGNOSTIC_QUALITY',
+    'MEDICAL_LAB_OWNER', 'MEDICAL_LAB_ADMIN', 'MEDICAL_LAB_FINANCE', 'MEDICAL_LAB_QUALITY',
+    'DENTAL_LAB_OWNER', 'DENTAL_LAB_ADMIN', 'QC_SPECIALIST', 'LAB_FINANCE',
+    'diagnostic.finance', 'medical_lab.quality',
+  ])('treats organization-scoped partner role as organization branch scope: %s', (role) => {
+    expect(isOrganizationWidePartnerRoleKey(role)).toBe(true);
+  });
+
+  it.each([
+    'DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'RADIOLOGIST',
+    'MEDICAL_LAB_MANAGER', 'MEDICAL_LAB_TECHNICIAN', 'MEDICAL_LAB_VALIDATOR',
+    'DENTAL_LAB_MANAGER', 'DENTAL_TECHNICIAN', 'CAD_DESIGNER',
+    'diagnostic.manager', 'dental_technician',
+  ])('keeps branch/assigned/own roles scoped to their assignments: %s', (role) => {
+    expect(isOrganizationWidePartnerRoleKey(role)).toBe(false);
+  });
+
+  it('hydrates the organization-wide branch allow-list from canonical role scope, not only OWNER/ADMIN enum roles', () => {
+    expect(authSource).toContain('activeOrganizationRoleKeys.some(isOrganizationWidePartnerRoleKey)');
+    expect(authSource).toContain("|| hasOrganizationWidePartnerScope");
+    expect(authSource).toContain('roleKeys.some(isOrganizationWidePartnerRoleKey)');
   });
 });
 
@@ -64,6 +90,42 @@ describe('legacy clinic claim fallback', () => {
 });
 
 
+describe('revoked branch context recovery policy', () => {
+  it('allows identity/context recovery when an active assignment has been revoked', () => {
+    expect(shouldRejectUnassignedBranchSelection('/api/iam/me/contexts', false, false)).toBe(false);
+    expect(shouldRejectUnassignedBranchSelection('/api/iam/switch-context', false, false)).toBe(false);
+    expect(shouldRejectUnassignedBranchSelection('/api/auth/refresh', false, false)).toBe(false);
+  });
+
+  it('continues to deny operational requests for an unassigned branch', () => {
+    expect(shouldRejectUnassignedBranchSelection('/api/patients', false, false)).toBe(true);
+    expect(shouldRejectUnassignedBranchSelection('/api/finance/invoices', false, false)).toBe(true);
+  });
+
+  it('does not interfere with organization managers or users with a live assignment', () => {
+    expect(shouldRejectUnassignedBranchSelection('/api/patients', true, false)).toBe(false);
+    expect(shouldRejectUnassignedBranchSelection('/api/patients', false, true)).toBe(false);
+  });
+
+  it('does not reinstate stale branch or organization claims during recovery', () => {
+    const roleGuard = authSource.slice(
+      authSource.indexOf('const scopedRole = resolveActivePersonRole'),
+      authSource.indexOf('effectiveOrgId = payload.organizationId'),
+    );
+    expect(roleGuard).toContain('if (!isBranchContextRecoveryPath(requestPath))');
+
+    const assignmentGuard = authSource.slice(
+      authSource.indexOf('const hasActiveBranchAssignment'),
+      authSource.indexOf('if (person.organization.type ==='),
+    );
+    expect(assignmentGuard).toContain('shouldRejectUnassignedBranchSelection');
+    expect(assignmentGuard).toContain('hasOrganizationBranchScope')
+    expect(assignmentGuard).toContain('hasActiveBranchAssignment')
+    expect(assignmentGuard).toContain('if (hasOrganizationBranchScope || hasActiveBranchAssignment) effectiveBranchId = payload.branchId')
+    expect(assignmentGuard.indexOf('shouldRejectUnassignedBranchSelection')).toBeLessThan(assignmentGuard.indexOf('effectiveBranchId = payload.branchId'));
+  });
+});
+
 describe('archived branch recovery policy', () => {
   it('allows identity/context recovery but not operational APIs', () => {
     expect(isBranchContextRecoveryPath('/api/auth/me')).toBe(true);
@@ -76,9 +138,17 @@ describe('archived branch recovery policy', () => {
     expect(isBranchContextRecoveryPath('/api/finance/invoices')).toBe(false);
   });
 
+  it.each(['PLATFORM_OWNER', 'platform.admin', 'platform_support_owner', 'PLATFORM_SUPPORT_ADMIN', 'SUPERADMIN'])(
+    'never treats platform governance role %s as a tenant branch manager',
+    (role) => {
+      expect(isOrganizationBranchManagerRoleKey(role)).toBe(false);
+    },
+  );
+
   it('recognizes organization owners/admins but not branch staff as archive managers', () => {
     expect(isOrganizationBranchManagerRoleKey('owner')).toBe(true);
     expect(isOrganizationBranchManagerRoleKey('diagnostic_owner')).toBe(true);
+    expect(isOrganizationBranchManagerRoleKey('diagnostic.owner')).toBe(true);
     expect(isOrganizationBranchManagerRoleKey('medical_lab_admin')).toBe(true);
     expect(isOrganizationBranchManagerRoleKey('doctor')).toBe(false);
     expect(isOrganizationBranchManagerRoleKey('employer_recruiter')).toBe(false);
@@ -89,7 +159,9 @@ describe('archived branch recovery policy', () => {
 describe('organization-wide active branch context', () => {
   it('hydrates OWNER/ADMIN branch lists from active branches only', () => {
     const source = authSource;
-    expect(source).toContain("if (['OWNER', 'ADMIN'].includes(String(effectiveRole).toUpperCase()))");
+    expect(source).toContain('const hasOrganizationBranchScope')
+    expect(source).toContain('organizationWideBranchIds = activeBranches.map((branch) => branch.id)')
+    expect(source).toContain('hasOrganizationWidePartnerScope')
     expect(source).toContain('organizationWideBranchIds');
     expect(source).toContain('WHERE "organization_id" = ${effectiveOrgId} AND "active" = true');
     expect(source).toContain('WHERE "clinic_id" = ${effectiveClinicId} AND "active" = true');

@@ -50,22 +50,37 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(INTAKE_ROUTES).toContain('FOR UPDATE');
   });
 
-  it('exposes saved-price QR payment only to effective finance managers of direct laboratory orders', () => {
+  it('exposes saved-price QR payment only to effective finance readers of direct laboratory orders', () => {
     const detailStart = ROUTES.indexOf("medicalLabLifecycleRouter.get('/orders/:id'");
     const detailEnd = ROUTES.indexOf('\nmedicalLabLifecycleRouter.', detailStart + 1);
     const detailRoute = ROUTES.slice(detailStart, detailEnd === -1 ? ROUTES.length : detailEnd);
     expect(ROUTES).toContain('medicalLabEffectiveCapabilities(roles, policy)');
     expect(detailRoute).toContain("order.source !== 'CLINIC_REFERRAL'");
     expect(detailRoute).toContain("String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY'");
-    expect(detailRoute).toContain("capabilities.includes('finance.manage')");
+    expect(detailRoute).toContain("capabilities.includes('finance.read')");
     expect(detailRoute).toContain("refType: 'medical_lab_order'");
     expect(detailRoute).toContain("status: { in: ['pending', 'paid', 'refunded'] }");
     expect(detailRoute).toContain('amountMinor: currentPayment.amount.toString()');
     expect(detailRoute).toContain("typeof paymentMeta.qr === 'string'");
-    expect(detailRoute).toContain('tests: serializeBigInt(tests)');
+    expect(detailRoute).toContain('tests: serializeBigInt(visibleTests)');
     expect(PAYMENT_ROUTES).toContain('if (order.isDirect && (!rows.length || rows.some((row) => row.priceMinor === null))) return null;');
     expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(order.status)');
     expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(currentOrder.status)');
+  });
+
+  it('separates production order visibility from direct-customer identity and test pricing', () => {
+    const detailStart = ROUTES.indexOf("medicalLabLifecycleRouter.get('/orders/:id'");
+    const detailEnd = ROUTES.indexOf('\nmedicalLabLifecycleRouter.', detailStart + 1);
+    const detailRoute = ROUTES.slice(detailStart, detailEnd === -1 ? ROUTES.length : detailEnd);
+    expect(detailRoute).toContain("capabilities.includes('intake.read')");
+    expect(detailRoute).toContain("capabilities.includes('finance.read')");
+    expect(detailRoute).toContain('directCustomerName: canReadDirectCustomerIdentity ? order.directCustomerName : null');
+    expect(detailRoute).toContain('directCustomerPhone: canReadDirectCustomerIdentity ? order.directCustomerPhone : null');
+    expect(detailRoute).toContain('priceMinor: null');
+    expect(detailRoute).toContain('order: visibleOrder');
+    expect(detailRoute).toContain('tests: serializeBigInt(visibleTests)');
+    expect(detailRoute).toContain("const canReadFinancialDetails = !isLaboratoryWorkspace || capabilities.includes('finance.read')");
+    expect(detailRoute).toContain("const canReadDirectCustomerIdentity = !isLaboratoryWorkspace || capabilities.includes('intake.read')");
   });
 
   it('serializes QR creation with cancellation and blocks cancellation while payment is pending', () => {
