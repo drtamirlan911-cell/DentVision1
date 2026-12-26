@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, Outlet, useLocation, Navigate } from 'react-router-dom';
 import { MoreHorizontal, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -29,6 +30,7 @@ const DIAG_SUBNAV = [
 
 export default function DiagnosticsLayout() {
   const location = useLocation();
+  const prefersReducedMotion = useReducedMotion();
   const { user, role, activeWorkspace, loading: authLoading } = useAuth();
   const iam = useIam();
   const { patientId, caseId, branchId, organizationId } = useEcosystemUrlContext();
@@ -139,7 +141,7 @@ export default function DiagnosticsLayout() {
       )}
 
       <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1600px] px-3 pb-3 pt-3 sm:px-5 sm:pt-4">
+        <div className="dv-page mx-auto w-full min-w-0 max-w-[1600px] px-3 pb-3 pt-3 sm:px-5 sm:pt-4">
           {hasClinicalContext && <EcosystemContextBridge className="mb-4" />}
           {hasClinicalContext && (
             <EcosystemCaseFlow
@@ -151,7 +153,18 @@ export default function DiagnosticsLayout() {
               compact
             />
           )}
-          <Outlet />
+          <AnimatePresence initial={false} mode="wait">
+            <motion.div
+              key={location.pathname}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -2 }}
+              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="dv-premium-route"
+            >
+              <Outlet />
+            </motion.div>
+          </AnimatePresence>
         </div>
       </main>
     </div>

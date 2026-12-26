@@ -885,7 +885,7 @@ export default function SupplierWorkspace() {
   const supplierRoleGuide = resolveSupplierWorkspaceRoleGuide(me?.myRole);
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
+    <div className="dv-page mx-auto w-full max-w-[1440px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       <PageHeader
         eyebrow="ПАРТНЁРЫ · ПОСТАВЩИК"
         title="Кабинет поставщика"

@@ -11,6 +11,10 @@ import { RequireWorkspaceScope } from '@/components/auth/RequireWorkspaceScope';
 import { initSentry } from './lib/sentry';
 import './lib/i18n';
 import './styles/global.css';
+import './styles/dentvision-unified-theme.css';
+import './styles/dentvision-superapp.css';
+import './styles/dentvision-polish.css';
+import './styles/dentvision-premium-motion.css';
 import { reportWebVitals } from './utils/vitals';
 
 initSentry();

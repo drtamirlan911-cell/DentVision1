@@ -195,7 +195,6 @@ These routes have no statically detected web or Android request with a compatibl
 | POST | /api/organizations/me/legal | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | GET | /api/organizations/verification/queue | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | POST | /api/partner-network/locations/:id/review | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts |
-
 | GET | /api/partner/legal/documents/:id/export | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
 | GET | /api/partner/legal/documents/:id | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
 | POST | /api/partner/legal/documents/regenerate | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |

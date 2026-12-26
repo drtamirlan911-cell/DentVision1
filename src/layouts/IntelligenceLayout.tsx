@@ -62,6 +62,10 @@ export const IntelligenceLayout: React.FC = () => {
   const isPatient = String(user?.role || '').toLowerCase() === 'patient';
   const patientAllowedShellRoute = ['/shop', '/school', '/profile'].some(p => location.pathname === p || location.pathname.startsWith(`${p}/`));
   const isCRMRoute = location.pathname.startsWith('/crm');
+  // Keep the diagnostics shell mounted while its nested workspace pages animate internally.
+  const routeMotionKey = location.pathname.startsWith('/diagnostics')
+    ? '/diagnostics'
+    : location.pathname;
   const needsAuth = requiresAuth(location.pathname) && !isAuthenticated;
 
   const handleAIQuery = useCallback((query: string) => {
@@ -199,7 +203,18 @@ export const IntelligenceLayout: React.FC = () => {
                 : undefined,
           )}
         >
-          <ErrorBoundary><Outlet context={{ clinic: activeClinic || clinic, user, roleInfo }} /></ErrorBoundary>
+          <AnimatePresence initial={false} mode="wait">
+            <motion.div
+              key={routeMotionKey}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 7 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -3 }}
+              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="dv-premium-route"
+            >
+              <ErrorBoundary><Outlet context={{ clinic: activeClinic || clinic, user, roleInfo }} /></ErrorBoundary>
+            </motion.div>
+          </AnimatePresence>
           <WorkspaceWorkflowBridge />
           <ClinicalAIContextBridge />
           {caseContext.patientId || caseContext.caseId ? <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 w-[min(760px,calc(100%-2rem))] -translate-x-1/2"><div className="pointer-events-auto"><EcosystemCaseFlow compact patientId={caseContext.patientId} caseId={caseContext.caseId} branchId={caseContext.branchId} organizationId={caseContext.organizationId} /></div></div> : null}
