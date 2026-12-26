@@ -115,6 +115,30 @@ describe('web design system contracts', () => {
     expect(tabs).toContain("event.key === 'End'")
   })
 
+  it('keeps dental selection and diagnostic admin actions at usable dimensions', () => {
+    const toothSelector = read('src/components/diagnostics/ToothSelector.tsx')
+    const calendar = read('src/pages/diagnostics/DiagnosticCalendar.tsx')
+    const centers = read('src/pages/diagnostics/CenterList.tsx')
+
+    expect(toothSelector).toContain('min-h-[44px] min-w-[36px] shrink-0')
+    expect(toothSelector).toContain('dv-scroll-x -mx-1 px-1')
+    expect(calendar).toContain('h-11 w-11 shrink-0')
+    expect(centers).toContain('h-11 w-11 shrink-0')
+  })
+
+  it('keeps platform admin tabs readable without compressing labels', () => {
+    const quality = read('src/pages/superadmin/QualityCenterTab.tsx')
+    const finance = read('src/pages/superadmin/FinanceTab.tsx')
+    const aiGovernance = read('src/pages/superadmin/AIGovernanceTab.tsx')
+
+    expect(quality).toContain('grid grid-cols-2 gap-1')
+    expect(quality).toContain('min-h-[44px] w-full min-w-0')
+    expect(finance).toContain('grid grid-cols-2 gap-1')
+    expect(finance).toContain('text-center text-sm font-medium leading-tight')
+    expect(aiGovernance).toContain('grid grid-cols-2 gap-1')
+    expect(aiGovernance).toContain('min-h-[44px] w-full min-w-0')
+  })
+
   it('keeps loading feedback typographically consistent', () => {
     const button = read('src/components/ui/ds/Button.tsx')
     expect(button).toContain("loadingText || 'Loading…'")
