@@ -361,7 +361,7 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   }
   const before = page.url();
   const beforeUrl = new URL(before);
-  const candidates = page.locator('button:visible, a:visible, [role="button"]:visible').filter({ hasText: /.+/ });
+  const candidates = page.locator('button:visible, a:visible:not(.dv-skip-link):not([href="#main-content"]), [role="button"]:visible').filter({ hasText: /.+/ });
   // Avoid triggering the global workspace prompt while inspecting a patient's
   // public market. Open a read-only city filter instead of an arbitrary sidebar link.
   const safeRoleAction = role.id === 'patient' && route === '/shop'
@@ -372,7 +372,7 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
     const first = safeRoleAction ? safeRoleAction.first() : candidates.nth(0);
     const label = ((await first.innerText().catch(() => '')) || '').trim();
     if (label && !/^(Выйти|Logout|Удалить|Delete)$/i.test(label)) {
-      await first.hover().catch(() => {});
+      await first.hover({ timeout: 2500 }).catch(() => {});
       await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
       if (await first.isVisible().catch(() => false)) await first.click({ timeout: 3000 }).catch(() => {});
       expect(new URL(page.url()).origin, role.id + ' ' + route + ': action produced an unexpected external navigation')

@@ -1020,7 +1020,7 @@ export default function Schedule() {
                     e.stopPropagation()
                     openAcceptPayment(appt, { closeVisit: false })
                   }}
-                  className="inline-flex min-h-10 items-center gap-1 rounded-md bg-warning/15 border border-warning/30 px-2 py-1 text-[10px] font-semibold text-warning hover:bg-warning/25 transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-warning/15 border border-warning/30 px-2 py-1 text-[10px] font-semibold text-warning hover:bg-warning/25 transition-colors"
                 >
                   <Wallet size={10} />
                   Оплатить

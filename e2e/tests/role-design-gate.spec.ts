@@ -1316,11 +1316,11 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     }
     if (info.status !== 'passed') {
       // Replace earlier retry evidence: never leave a stale passing/failed screenshot behind.
-      await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {});
+      await page.screenshot({ path: screenshotPath, fullPage: (page.viewportSize()?.width ?? 1280) > 430 }).catch(() => {});
       await fs.writeFile(runtimePath, JSON.stringify({ testStatus: info.status, testError: info.error?.message || null }, null, 2), 'utf8');
       return;
     }
-    try { await fs.access(screenshotPath); } catch { await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {}); }
+    try { await fs.access(screenshotPath); } catch { await page.screenshot({ path: screenshotPath, fullPage: (page.viewportSize()?.width ?? 1280) > 430 }).catch(() => {}); }
     try { await fs.access(runtimePath); } catch { await fs.writeFile(runtimePath, JSON.stringify({ testStatus: info.status, testError: info.error?.message || null }, null, 2), 'utf8'); }
   });
 
@@ -1469,7 +1469,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
         expect(problems.page, role.id + ': page errors in responsive journeys').toEqual([]);
         expect(problems.requests, role.id + ': failed requests in responsive journeys').toEqual([]);
         expect(problems.server, role.id + ': HTTP 5xx in responsive journeys').toEqual([]);
-        await page.screenshot({ path: `${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${info.project.name}.png`, fullPage: true });
+        await page.screenshot({ path: `${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${info.project.name}.png`, fullPage: (page.viewportSize()?.width ?? 1280) > 430 });
         await fs.writeFile(`${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${info.project.name}-runtime.json`, JSON.stringify({ console: problems.console, page: problems.page, requests: problems.requests, navigationCancellations: problems.navigationCancellations, http: problems.http, server: problems.server }, null, 2), 'utf8');
         return;
       }
@@ -1807,7 +1807,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
 
       const evidenceDir = path.join(VISUAL_EVIDENCE_ROOT, 'partner-specialists', role.id);
       await fs.mkdir(evidenceDir, { recursive: true });
-      await page.screenshot({ path: path.join(evidenceDir, 'role-' + info.project.name + '.png'), fullPage: true });
+      await page.screenshot({ path: path.join(evidenceDir, 'role-' + info.project.name + '.png'), fullPage: (page.viewportSize()?.width ?? 1280) > 430 });
       await fs.writeFile(
         path.join(evidenceDir, 'runtime-' + info.project.name + '.json'),
         JSON.stringify({ role: role.id, project: info.project.name, home: role.home, deniedTabPath: role.deniedTabPath || null, sidebarText }, null, 2),

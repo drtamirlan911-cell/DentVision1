@@ -1,6 +1,6 @@
 # System Map Analyzer — design, scope and safe interpretation
 
-Date: 2026-12-21  
+Date: 2026-12-26  
 Repository: \`drtamirlan911-cell/DentVision1\`  
 Working PR: #372
 
@@ -131,17 +131,17 @@ From the CI generator run associated with the PR #372 candidate before the lates
 | Metric | Generated value |
 |---|---:|
 | Mounted routers | 73 |
-| Unique route declarations | 876 |
-| Mounted route occurrences | 894 |
+| Unique route declarations | 878 |
+| Mounted route occurrences | 896 |
 | Static client path matches | 373 |
 | Dynamic/template client path matches | 363 |
-| No static client path match | 158 |
+| No static client path match | 148 |
 | Dynamic/unsupported server paths | 0 |
 | Prisma models | 192 |
 | Compiled role keys in \`ROLE_PERMISSIONS\` | 12 |
 | Unmounted router candidates | 0 |
 
-The 894 mounted occurrences are not 894 unique implementations: some routers or route declarations are mounted under more than one prefix. The 876 unique-declaration count is the deduplicated source declaration count used by this analyzer.
+The 896 mounted occurrences are not 896 unique implementations: some routers or route declarations are mounted under more than one prefix. The 878 unique-declaration count is the deduplicated source declaration count used by this analyzer.
 
 ### Notable corrections exposed by the new analyzer
 

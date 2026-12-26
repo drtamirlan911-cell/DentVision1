@@ -211,7 +211,7 @@ export const IntelligenceLayout: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -3 }}
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="dv-premium-route"
+              className={cn('dv-premium-route', isAIWorkspaceRoute && 'h-full min-h-0')}
             >
               <ErrorBoundary>{outlet}</ErrorBoundary>
             </motion.div>

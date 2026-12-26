@@ -77,12 +77,32 @@ describe('web design system contracts', () => {
     const diagnostics = read('src/pages/diagnostics/DiagnosticsLayout.tsx')
     const sidebar = read('src/layouts/EcosystemSidebar.tsx')
 
-    expect(diagnostics).toContain("import { Link, Outlet, useLocation, Navigate } from 'react-router-dom'")
+    expect(diagnostics).toContain("import { Link, useOutlet, useLocation, Navigate } from 'react-router-dom'")
+    expect(diagnostics).toContain('const outlet = useOutlet()')
     expect(diagnostics).toContain('<Link key={item.id} to={item.path}')
     expect(diagnostics).not.toContain('navigate(item.path)')
     expect(sidebar).toContain("import { Link, useLocation } from 'react-router-dom'")
     expect(sidebar).toContain('<Link key={item.id} to={item.path}')
     expect(sidebar).not.toContain('onClick={() => go(item.path)}')
+  })
+
+  
+  it('keeps the compact AI workspace inside the shell viewport', () => {
+    const layout = read('src/layouts/IntelligenceLayout.tsx')
+    const workspace = read('src/components/intelligence/AIWorkspaceIndex.tsx')
+
+    expect(layout).toContain("isAIWorkspaceRoute && 'h-full min-h-0'")
+    expect(workspace).toContain('<main className="flex min-h-0 min-w-0 flex-1 flex-col">')
+  })
+
+  it('uses semantic, wrapping tabs and a tablet-safe hero in Academy OS', () => {
+    const academy = read('src/pages/school/School.tsx')
+
+    expect(academy).toContain("import { Tabs } from '@/components/ui/ds/Misc'")
+    expect(academy).toContain('ariaLabel="Разделы Academy OS"')
+    expect(academy).toContain('wrap')
+    expect(academy).toContain('lg:flex-row lg:items-center lg:justify-between')
+    expect(academy).not.toContain('dv-academy-tabs flex gap-1 overflow-x-auto')
   })
 
   it('makes the shared tab primitive operable from the keyboard', () => {

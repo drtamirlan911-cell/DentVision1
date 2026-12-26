@@ -242,7 +242,11 @@ async function auditLayout(page: Page, route: string, device: string) {
   const evidenceDir = VISUAL_EVIDENCE_ROOT + '/responsive/' + evidenceBucket;
   await fs.mkdir(evidenceDir, { recursive: true });
   const evidenceBase = evidenceDir + '/' + device + safeRouteEvidence;
-  await page.screenshot({ path: evidenceBase + '.png', fullPage: true, animations: 'disabled' });
+  await page.screenshot({
+    path: evidenceBase + '.png',
+    fullPage: (page.viewportSize()?.width ?? 1280) > 430,
+    animations: 'disabled',
+  });
   await fs.writeFile(evidenceBase + '.json', JSON.stringify(result, null, 2), 'utf8');
   expect(result.visibleContent, `${device} ${route}: no visible page content`).toBeTruthy();
   expect(result.mobileDrawerHidden, `${device} ${route}: closed mobile sidebar remains visible`).toBeTruthy();

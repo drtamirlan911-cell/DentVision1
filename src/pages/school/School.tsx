@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/ds/Badge'
 import { Button } from '@/components/ui/ds/Button'
 import { EmptyState } from '@/components/ui/ds/EmptyState'
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard'
+import { Tabs } from '@/components/ui/ds/Misc'
 import { Modal } from '@/components/ui/ds/Modal'
 import { useToast } from '@/components/ui/ds/Toast'
 import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
@@ -235,15 +236,22 @@ export default function School() {
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Поиск вебинаров, учебников, офис-курсов…" className="pl-9 min-h-11 bg-surface-raised" />
       </div>
 
-      <div className="dv-academy-tabs flex gap-1 overflow-x-auto border-b border-bdr-subtle -mx-1 px-1">
-        {(isAuthenticated ? TABS : TABS.filter((t) => !['certs', 'portfolio', 'homework'].includes(t.id))).map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-1.5 px-3 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'}`}>{t.icon}{t.label}</button>)}
-      </div>
+      <Tabs
+        ariaLabel="Разделы Academy OS"
+        tabs={isAuthenticated ? TABS : TABS.filter((item) => !['certs', 'portfolio', 'homework'].includes(item.id))}
+        active={tab}
+        onChange={(id) => setTab(id as TabId)}
+        wrap
+        variant="underline"
+        size="sm"
+        className="dv-academy-tabs -mx-1"
+      />
 
       {loading ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />)}</div> : <AnimatePresence mode="wait"><motion.div data-testid="academy-content" key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
         {tab === 'overview' && <>
           <Card className="border-dv-gold/15 bg-surface-raised overflow-hidden">
             <CardContent className="p-5 sm:p-6">
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-start gap-3 min-w-0"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-dv-gold/10 text-dv-gold"><GraduationCap size={19} /></div><div><p className="text-sm font-semibold text-txt-primary">Образование для стоматолога — в одном workspace</p><p className="text-sm text-txt-secondary mt-1 max-w-2xl">Live-вебинары, hands-on, цифровая библиотека и онлайн-треки с сертификатами.</p></div></div>
                 <div className="flex flex-wrap gap-2 shrink-0"><Button size="sm" className="!min-h-10" onClick={() => setTab('webinars')}>Вебинары</Button><Button size="sm" className="!min-h-10" variant="secondary" onClick={() => setTab('textbooks')}>Учебники</Button><Button size="sm" className="!min-h-10" variant="secondary" onClick={() => setTab('office')}>Офис-курсы</Button>{isAuthenticated && <Button size="sm" className="!min-h-10" variant="secondary" onClick={() => { setTab('homework'); setHwOpen(true) }}>AI-проверка ДЗ</Button>}</div>
               </div>

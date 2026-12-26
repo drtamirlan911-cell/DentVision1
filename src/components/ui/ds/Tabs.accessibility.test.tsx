@@ -1,5 +1,5 @@
 import React from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Tabs } from './Misc'
 
@@ -56,4 +56,18 @@ describe('Tabs accessibility and viewport contract', () => {
     expect(scroller.scrollLeft).toBeGreaterThan(0)
     expect(screen.getByRole('tab', { name: 'Команда' })).toHaveAttribute('aria-selected', 'true')
   })
+  
+  it('keeps the horizontal-scroll hint visible on desktop when tabs overflow', () => {
+    render(<Tabs tabs={tabs} active="overview" onChange={vi.fn()} />)
+    const scroller = screen.getByRole('tablist').parentElement as HTMLDivElement
+
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 560 })
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 220 })
+    act(() => window.dispatchEvent(new Event('resize')))
+
+    const hint = screen.getByTestId('tabs-scroll-hint-right')
+    expect(hint).toBeInTheDocument()
+    expect(hint.className).not.toContain('lg:hidden')
+  })
+
 })
