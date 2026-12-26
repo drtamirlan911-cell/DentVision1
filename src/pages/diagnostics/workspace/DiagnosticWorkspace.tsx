@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, CalendarClock, FileText, FlaskConical, Handshake, MapPin, TrendingUp, Users, Wallet } from 'lucide-react'
 
@@ -463,7 +463,16 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           )}
 
           {availableTabIds.includes(activeTab) && (
-            <>
+            <AnimatePresence initial={false} mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={reduceMotion ? DV_INSTANT_TRANSITION : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className="dv-premium-route"
+              >
+              <>
               {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}
               {activeTab === 'modalities' && kind === 'CENTER' && <ModalitiesTab config={config} orgId={orgId} />}
               {activeTab === 'online-bookings' && kind === 'CENTER' && <OnlineBookingsTab centerId={orgId} />}
@@ -499,7 +508,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                   centerId={kind === 'CENTER' ? (ownOrgId || orgId) : undefined}
                 />
               )}
-            </>
+              </>
+              </motion.div>
+            </AnimatePresence>
           )}
         </>
       )}

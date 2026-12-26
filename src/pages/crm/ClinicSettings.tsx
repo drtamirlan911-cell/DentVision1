@@ -323,7 +323,7 @@ export default function ClinicSettingsPage() {
       initial="hidden"
       animate="show"
       variants={{ hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.05 } } }}
-      className="mx-auto w-full max-w-7xl space-y-5 px-1 pb-6 sm:px-2"
+      className="dv-page mx-auto w-full max-w-7xl space-y-5 px-1 pb-6 sm:px-2"
     >
       <motion.div variants={fadeUp} className="flex w-full flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">

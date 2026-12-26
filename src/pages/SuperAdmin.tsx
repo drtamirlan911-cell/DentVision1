@@ -683,7 +683,7 @@ export default function SuperAdmin() {
       initial={reduceMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_PAGE_ENTER_TRANSITION}
-      className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6"
+      className="dv-page mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6"
     >
       <PageHeader
         eyebrow={isPlatformOwner ? 'ВЛАДЕЛЕЦ ПЛАТФОРМЫ' : 'СИСТЕМНОЕ УПРАВЛЕНИЕ'}

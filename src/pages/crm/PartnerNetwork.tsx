@@ -11,7 +11,7 @@ export default function PartnerNetworkPage() {
 
   if (scopeType !== 'CLINIC') {
     return (
-      <div className="space-y-4">
+      <div className="dv-page space-y-4">
         <PageHeader title="Партнёрская сеть" subtitle="Управление отношениями клиники с диагностическими центрами и лабораториями." />
         <Card className="p-5">
           <p className="text-sm text-txt-muted">Для управления партнёрами выберите рабочий контекст клиники.</p>
@@ -21,7 +21,7 @@ export default function PartnerNetworkPage() {
   }
 
   return (
-    <div className="space-y-4" data-testid="clinic-partner-network-page">
+    <div className="dv-page space-y-4" data-testid="clinic-partner-network-page">
       <PageHeader
         eyebrow="КЛИНИКА · ПАРТНЁРСКАЯ СЕТЬ"
         title="Партнёрская сеть"
