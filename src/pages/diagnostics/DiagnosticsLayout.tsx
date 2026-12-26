@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Link, Outlet, useLocation, Navigate } from 'react-router-dom';
+import { Link, useOutlet, useLocation, Navigate } from 'react-router-dom';
 import { MoreHorizontal, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/auth.store';
@@ -30,6 +30,7 @@ const DIAG_SUBNAV = [
 
 export default function DiagnosticsLayout() {
   const location = useLocation();
+  const outlet = useOutlet();
   const prefersReducedMotion = useReducedMotion();
   const { user, role, activeWorkspace, loading: authLoading } = useAuth();
   const iam = useIam();
@@ -162,7 +163,7 @@ export default function DiagnosticsLayout() {
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               className="dv-premium-route"
             >
-              <Outlet />
+              {outlet}
             </motion.div>
           </AnimatePresence>
         </div>

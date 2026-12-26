@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { useOutlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { Menu, PanelRight, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getRoleDisplayLabel, useAuth } from '@/store/auth.store';
@@ -54,6 +54,7 @@ export const IntelligenceLayout: React.FC = () => {
   currentPathRef.current = location.pathname;
   const caseContext = useEcosystemUrlContext();
   const setAiQuery = useAIStore(s => s.setQuery);
+  const outlet = useOutlet({ clinic: activeClinic || clinic, user, roleInfo });
 
   const roleLabel = roleInfo?.label || getRoleDisplayLabel(effectiveRole || (user as any)?.platformRole || user?.role);
   const isLoginRoute = ['/login', '/register', '/forgot-password', '/booking'].some(p => location.pathname.startsWith(p));
@@ -135,7 +136,7 @@ export const IntelligenceLayout: React.FC = () => {
   // The public Welcome page must not inherit the authenticated shell. In
   // particular, a mobile sidebar/BottomNav can sit over its primary CTAs and
   // make the public landing page impossible to operate.
-  if (isPublicWelcome) return <Outlet />;
+  if (isPublicWelcome) return <>{outlet}</>;
 
   if (needsAuth) {
     // A direct visit to a protected URL without an authenticated or guest
@@ -212,7 +213,7 @@ export const IntelligenceLayout: React.FC = () => {
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="dv-premium-route"
             >
-              <ErrorBoundary><Outlet context={{ clinic: activeClinic || clinic, user, roleInfo }} /></ErrorBoundary>
+              <ErrorBoundary>{outlet}</ErrorBoundary>
             </motion.div>
           </AnimatePresence>
           <WorkspaceWorkflowBridge />
