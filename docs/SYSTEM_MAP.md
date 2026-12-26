@@ -7,11 +7,11 @@
 - Mounted routers: **73**
 - Unique route declarations reachable from the backend entrypoint: **878**
 - Mounted route occurrences after router prefixes: **896**
-- Extracted client request contracts: **938** across **56** source files
+- Extracted client request contracts: **939** across **56** source files
 - Routes with static client path and HTTP-method matches: **396**
-- Routes with dynamic/template client and HTTP-method matches: **351**
+- Routes with dynamic/template client and HTTP-method matches: **352**
 - Routes with a path match but incompatible client HTTP method: **0**
-- Routes without a detected client path/method contract: **149**
+- Routes without a detected client path/method contract: **148**
 - Routes whose server path is dynamic or unsupported: **0**
 - Prisma models: **192**
 - Compiled role keys in ROLE_PERMISSIONS: **12**
@@ -89,7 +89,7 @@
 | /api/patient-inbox | patientInboxRouter | dentvision-backend/src/modules/patient-conversation/patientInbox.routes.ts | 9 | 2 | 4 | 0 | 3 |
 | /api/developer | developerRouter | dentvision-backend/src/modules/developer/developer.routes.ts | 6 | 3 | 3 | 0 | 0 |
 | /api/v1 | v1Router | dentvision-backend/src/modules/developer/v1.routes.ts | 1 | 0 | 0 | 0 | 1 |
-| /api/partner-network | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts | 27 | 10 | 15 | 0 | 2 |
+| /api/partner-network | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts | 27 | 10 | 16 | 0 | 1 |
 | /api/partners | partnersRouter | dentvision-backend/src/modules/partners/partners.routes.ts | 9 | 4 | 5 | 0 | 0 |
 | /api/workflows | workflowRouter | dentvision-backend/src/modules/workflow/workflow.routes.ts | 5 | 2 | 3 | 0 | 0 |
 | /api/data | dataRouter | dentvision-backend/src/modules/data/data.routes.ts | 5 | 4 | 1 | 0 | 0 |
@@ -195,7 +195,7 @@ These routes have no statically detected web or Android request with a compatibl
 | POST | /api/organizations/me/legal | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | GET | /api/organizations/verification/queue | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | POST | /api/partner-network/locations/:id/review | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts |
-| PATCH | /api/partner-network/locations/:id | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts |
+
 | GET | /api/partner/legal/documents/:id/export | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
 | GET | /api/partner/legal/documents/:id | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
 | POST | /api/partner/legal/documents/regenerate | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
