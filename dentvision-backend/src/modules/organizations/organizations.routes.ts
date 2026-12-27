@@ -810,17 +810,27 @@ organizationsRouter.post('/:id/verification', requireSuperadmin, async (req: Aut
         });
       }
 
-      const partner = legal.partnerId
-        ? await prisma.legalPartner.findUnique({
-            where: { id: String(legal.partnerId) },
-            include: {
-              documents: {
-                include: { template: { select: { type: true } } },
-                orderBy: { createdAt: 'desc' },
-              },
-            },
-          })
-        : null;
+      // The JSON settings pointer is not an ownership boundary. Resolve the
+      // canonical organization -> LegalPartner relation and require both
+      // identifiers to agree before reading any contract evidence.
+      const canonicalPartner = await getLegalPartnerForContext(req.user!.id, id);
+      if (!canonicalPartner || !legal.partnerId || String(legal.partnerId) !== canonicalPartner.id) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Юридический профиль не привязан к этой организации.',
+          code: 'LEGAL_PARTNER_CONTEXT_MISMATCH',
+        });
+      }
+
+      const partner = await prisma.legalPartner.findUnique({
+        where: { id: canonicalPartner.id },
+        include: {
+          documents: {
+            include: { template: { select: { type: true } } },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+      });
       if (!partner) {
         return res.status(409).json({
           ok: false,
