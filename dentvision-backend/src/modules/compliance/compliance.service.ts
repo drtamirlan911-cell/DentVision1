@@ -155,18 +155,34 @@ export async function upsertConsent(
     throw Object.assign(new Error('Unknown consent type'), { code: 'UNKNOWN_CONSENT' });
   }
 
-  // The client may not back-date an acceptance to an older document version.
-  // The catalog is the source of truth for the version that is actually accepted.
-  const resolvedVersion = catalogItem.version;
   if (accepted && !isConsentDocumentPublishable(catalogItem)) {
     throw Object.assign(new Error('Consent document has not been legally approved, published and hash-verified'), {
       code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
     });
   }
-  // Revocation remains available even after the current edition is unpublished.
-  assertCurrentConsentVersion(accepted, version, resolvedVersion);
+  assertCurrentConsentVersion(accepted, version, catalogItem.version);
 
   return prisma.$transaction(async (tx) => {
+    const existing = await tx.consent.findUnique({
+      where: { userId_type: { userId, type } },
+      select: { version: true },
+    });
+    // A withdrawal belongs to the edition the user previously accepted,
+    // not whichever edition happens to be current when they revoke it.
+    const resolvedVersion = accepted ? catalogItem.version : (existing?.version || catalogItem.version);
+    const priorAcceptance = accepted ? null : await tx.consentEvent.findFirst({
+      where: { userId, type, version: resolvedVersion, accepted: true },
+      orderBy: { eventSequence: 'desc' },
+      select: {
+        version: true,
+        documentHash: true,
+        documentLocale: true,
+        documentStatus: true,
+        purposeCode: true,
+        documentLink: true,
+      },
+    });
+
     const consent = await tx.consent.upsert({
       where: { userId_type: { userId, type } },
       update: { accepted, version: resolvedVersion, ipAddress: ipAddress || null },
@@ -178,11 +194,11 @@ export async function upsertConsent(
         type,
         version: resolvedVersion,
         accepted,
-        documentHash: catalogItem.documentHash || null,
-        documentLocale: catalogItem.documentLocale || null,
-        documentStatus: catalogItem.documentStatus || 'LEGACY_UNVERIFIED',
-        purposeCode: catalogItem.purposeCode || null,
-        documentLink: catalogItem.link || null,
+        documentHash: priorAcceptance?.documentHash ?? catalogItem.documentHash ?? null,
+        documentLocale: priorAcceptance?.documentLocale ?? catalogItem.documentLocale ?? null,
+        documentStatus: priorAcceptance?.documentStatus ?? catalogItem.documentStatus ?? 'LEGACY_UNVERIFIED',
+        purposeCode: priorAcceptance?.purposeCode ?? catalogItem.purposeCode ?? null,
+        documentLink: priorAcceptance?.documentLink ?? catalogItem.link ?? null,
         audience: evidence.audience || null,
         role: evidence.role || null,
         organizationId: evidence.organizationId || null,
@@ -193,7 +209,6 @@ export async function upsertConsent(
     return consent;
   });
 }
-
 // ─── MEDICAL FILE ACCESS ───
 
 export async function logMedicalFileAccess(
