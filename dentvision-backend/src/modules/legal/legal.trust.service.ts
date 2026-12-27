@@ -93,6 +93,30 @@ export async function ensureLegalTrustPackage(input: {
 }
 
 /**
+ * True only when the backend has recorded evidence from an approved Kazakhstan
+ * qualified-signature provider. A DentVision click-wrap acknowledgement is
+ * intentionally insufficient for EDS-based organisation verification.
+ */
+export function hasVerifiedKazakhstanEds(document: {
+  ecpStatus?: string | null;
+  ecpProvider?: string | null;
+  ecpCertSerial?: string | null;
+  ecpSignature?: string | null;
+  ecpSignedAt?: Date | string | null;
+}): boolean {
+  const provider = String(document.ecpProvider || '').trim().toLowerCase();
+  const approvedProvider = provider === 'ncalayer' || provider === 'egov';
+  const signedAt = document.ecpSignedAt instanceof Date
+    ? !Number.isNaN(document.ecpSignedAt.getTime())
+    : Boolean(document.ecpSignedAt && !Number.isNaN(Date.parse(String(document.ecpSignedAt))));
+  return String(document.ecpStatus || '').trim().toLowerCase() === 'signed'
+    && approvedProvider
+    && Boolean(String(document.ecpCertSerial || '').trim())
+    && Boolean(String(document.ecpSignature || '').trim())
+    && signedAt;
+}
+
+/**
  * Server-side capability gate. A generated document is not treated as a
  * signature. Protected partner capabilities can require every mandatory
  * document to reach an explicitly accepted/signed state before activation.
