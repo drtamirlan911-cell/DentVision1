@@ -80,23 +80,72 @@ const FORWARD_TRANSITIONS: Record<string, string[]> = {
 };
 
 export async function changeDocumentStatus(documentId: string, newStatus: string, performedBy: string, changelog?: string) {
-  const doc = await prisma.legalDocument.findUnique({ where: { id: documentId } });
-  if (!doc) throw new Error('Document not found');
-  const allowed = FORWARD_TRANSITIONS[doc.status] ?? [];
-  if (!allowed.includes(newStatus)) {
-    throw new Error(`Cannot transition from ${doc.status} to ${newStatus}. Allowed: ${allowed.join(', ')}`);
-  }
-  const updated = await prisma.legalDocument.update({
-    where: { id: documentId },
-    data: { status: newStatus as any, approvedBy: ['APPROVED', 'PUBLISHED'].includes(newStatus) ? performedBy : undefined },
-  });
-  await prisma.legalDocumentVersion.create({
-    data: { documentId, version: doc.version + 1, content: doc.content, status: newStatus as any, changelog, createdBy: performedBy },
-  });
-  await writeAuditLog({ documentId, action: 'STATUS_CHANGED', fromStatus: doc.status, toStatus: newStatus, fromVersion: doc.version, toVersion: doc.version + 1, diff: { status: { from: doc.status, to: newStatus } }, performedBy });
-  return updated;
-}
+  const transition = await prisma.$transaction(async (tx) => {
+    // Serialize state changes against edits and other simultaneous transitions.
+    await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_documents" WHERE "id" = ${documentId} FOR UPDATE`;
+    const doc = await tx.legalDocument.findUnique({ where: { id: documentId } });
+    if (!doc) throw new Error('Document not found');
 
+    const allowed = FORWARD_TRANSITIONS[doc.status] ?? [];
+    if (!allowed.includes(newStatus)) {
+      throw new Error(`Cannot transition from ${doc.status} to ${newStatus}. Allowed: ${allowed.join(', ')}`);
+    }
+
+    const latestSnapshot = await tx.legalDocumentVersion.findFirst({
+      where: { documentId },
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    });
+    const previousHistoryVersion = Math.max(doc.version, latestSnapshot?.version || 0);
+    const nextHistoryVersion = previousHistoryVersion + 1;
+
+    const updated = await tx.legalDocument.update({
+      where: { id: documentId },
+      data: {
+        status: newStatus as any,
+        approvedBy: ['APPROVED', 'PUBLISHED'].includes(newStatus) ? performedBy : undefined,
+      },
+    });
+
+    // A lifecycle transition creates an immutable history snapshot but does
+    // not change the signed content revision held on LegalDocument.version.
+    // That revision changes only when document content itself is edited.
+    await tx.legalDocumentVersion.create({
+      data: {
+        documentId,
+        version: nextHistoryVersion,
+        content: doc.content,
+        status: newStatus as any,
+        changelog,
+        createdBy: performedBy,
+      },
+    });
+
+    return {
+      updated,
+      fromStatus: doc.status,
+      toStatus: newStatus,
+      fromHistoryVersion: previousHistoryVersion,
+      toHistoryVersion: nextHistoryVersion,
+      contentRevision: doc.version,
+    };
+  });
+
+  await writeAuditLog({
+    documentId,
+    action: 'STATUS_CHANGED',
+    fromStatus: transition.fromStatus,
+    toStatus: transition.toStatus,
+    fromVersion: transition.fromHistoryVersion,
+    toVersion: transition.toHistoryVersion,
+    diff: {
+      status: { from: transition.fromStatus, to: transition.toStatus },
+      contentRevision: transition.contentRevision,
+    },
+    performedBy,
+  });
+  return transition.updated;
+}
 export const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
   CLINIC: ['CLINIC_AGREEMENT', 'NDA', 'DPA'],
   DIAGNOSTIC_CENTER: ['DIAGNOSTICS_AGREEMENT', 'NDA'],
