@@ -4,6 +4,30 @@ import { PLATFORM_INFO } from './legal.constants.js';
 const TABLE = 'legal_platform_settings';
 const SETTINGS_ID = 'platform_defaults';
 
+const LEGACY_DEMO_VALUES = new Set([
+  'Тамирлан Нариманулы',
+  '123456789012',
+  'KZ123456789012345678',
+  'Республика Казахстан, г. Алматы, ул. Достык, д. 200',
+  '+7 (727) 111-22-33',
+  'legal@dentvision.kz',
+  'Kaspi Bank',
+  'KASPKZKA',
+  '17',
+  '3%',
+  '3% от суммы Заказа',
+  'Устава',
+]);
+
+function stripLegacyDemoValues(settings: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(settings).map(([key, value]) => [
+      key,
+      LEGACY_DEMO_VALUES.has(String(value).trim()) ? '' : value,
+    ]),
+  );
+}
+
 async function ensureTable(): Promise<void> {
   try {
     await prisma.$executeRawUnsafe(`
@@ -26,7 +50,7 @@ export async function getPlatformSettings(): Promise<Record<string, string>> {
       SETTINGS_ID,
     );
     if (rows?.length > 0) {
-      return { ...PLATFORM_INFO, ...(rows[0].settings as Record<string, string>) };
+      return stripLegacyDemoValues({ ...PLATFORM_INFO, ...(rows[0].settings as Record<string, string>) });
     }
   } catch {
     // Table not ready yet or query failed — fall back to defaults below.
