@@ -33,8 +33,8 @@ describe('privacy and patient-consent release contracts', () => {
     expect(assistant).toContain('Отозвать прежнее разрешение')
     expect(api).toContain('aiConsentRevocationAvailable: boolean')
     expect(api).toContain('imageConsentRevocationAvailable: boolean')
-    expect(api).toContain('updateConsent(type: string, accepted: boolean, version?: string)')
-    expect(api).toContain('setPatientAiConsent(accepted: boolean, version?: string)')
+    expect(api).toContain('updateConsent(type: string, accepted: true, version: string)')
+    expect(api).toContain('setPatientAiConsent(accepted: true, version: string)')
     expect(api).toContain('consentDocumentVersion: string | null')
     expect(api).toContain('imageConsentDocumentVersion: string | null')
     expect(assistant).toContain('statusQuery.data?.consentDocumentVersion ?? undefined')
@@ -110,7 +110,7 @@ describe('privacy and patient-consent release contracts', () => {
     expect(patientGate).toContain('version: item.requiredVersion')
     expect(workspaceGate).toContain('api.updateConsent(type, true, version)')
     expect(workspaceGate).toContain('version: item.requiredVersion')
-    expect(api).toContain('updateConsent(type: string, accepted: boolean, version?: string)')
+    expect(api).toContain('updateConsent(type: string, accepted: true, version: string)')
   })
 
   it('records purpose, locale, version and hash metadata in the existing audit log', () => {
