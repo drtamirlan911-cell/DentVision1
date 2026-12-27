@@ -1053,7 +1053,7 @@ export default function Schedule() {
   ]
 
   return (
-    <motion.div data-testid="schedule-page" data-loading={crmLoading ? 'true' : 'false'} variants={stagger} initial="hidden" animate="show" className="dv-page max-w-7xl mx-auto space-y-4 px-3 sm:px-4 lg:px-6 py-4 md:py-6">
+    <motion.div data-onboarding="clinic-schedule" data-testid="schedule-page" data-loading={crmLoading ? 'true' : 'false'} variants={stagger} initial="hidden" animate="show" className="dv-page max-w-7xl mx-auto space-y-4 px-3 sm:px-4 lg:px-6 py-4 md:py-6">
       {crmLoading && (
         <div className="rounded-xl border border-bdr-subtle bg-surface-2/60 px-4 py-3 text-sm text-txt-secondary flex items-center gap-2">
           <Loader2 size={16} className="animate-spin text-dv-gold shrink-0" />
@@ -1158,7 +1158,7 @@ export default function Schedule() {
       )}
 
       {/* Tabs */}
-      <motion.div variants={fadeUp} className="rounded-2xl border border-bdr-subtle bg-surface-1/80 p-1.5 shadow-sm">
+      <motion.div data-onboarding="clinic-schedule-navigation" variants={fadeUp} className="rounded-2xl border border-bdr-subtle bg-surface-1/80 p-1.5 shadow-sm">
         <Tabs
           ariaLabel="Разделы расписания клиники"
           tabs={[
@@ -1174,7 +1174,7 @@ export default function Schedule() {
       {activeTab === 'schedule' ? (
         <>
           {/* Controls bar */}
-          <motion.div variants={fadeUp} className="flex flex-col gap-3 rounded-2xl border border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
+          <motion.div data-onboarding="clinic-schedule-controls" variants={fadeUp} className="flex flex-col gap-3 rounded-2xl border border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
             <div className="flex items-center gap-2 flex-wrap">
               <Button variant="ghost" size="icon-sm" aria-label="Назад" onClick={() => shiftPeriod(-1)} className="!min-w-11 !min-h-11"><ChevronLeft size={16} /></Button>
               <DatePicker value={selDate} onChange={e => setSelDate(e.target.value)}

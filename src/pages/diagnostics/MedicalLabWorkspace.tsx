@@ -452,7 +452,7 @@ export default function MedicalLabWorkspace() {
 
   if (listQuery.isError) return <QueryError error={listQuery.error as Error} onRetry={() => listQuery.refetch()} />;
   return (
-    <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
+    <div data-onboarding="medical-lab-workspace" className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       <PageHeader
         eyebrow="ПАРТНЁРСКИЙ КАБИНЕТ · МЕДИЦИНСКАЯ ЛАБОРАТОРИЯ"
         title="Медицинская лаборатория"
@@ -474,7 +474,7 @@ export default function MedicalLabWorkspace() {
         />
       )}
       {isLaboratoryWorkspace && activeSection === 'operations' && canReadDirectIntakes && (
-        <section id="medical-lab-direct-intake" aria-label="Прямой приём лаборатории" className="space-y-3">
+        <section id="medical-lab-direct-intake" data-onboarding="medical-lab-direct-intakes" aria-label="Прямой приём лаборатории" className="space-y-3">
           <Card className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -703,7 +703,7 @@ export default function MedicalLabWorkspace() {
         ))}
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <Card className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+        <Card data-onboarding="medical-lab-orders" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
           <div className="flex items-center justify-between gap-3 border-b border-bdr-subtle px-5 py-4"><div className="min-w-0"><div className="text-sm font-semibold text-txt-primary">{activeQueue && activeQueue.id !== 'all' ? activeQueue.label : 'Поток исследований'}</div><div className="text-xs text-txt-muted">{listQuery.isLoading ? 'Загружаем направления…' : visibleOrders.length === orders.length ? orders.length : `${visibleOrders.length} из ${orders.length}`} направлений в текущем контексте</div></div>{!isLaboratoryWorkspace && <Button className="min-h-11 shrink-0" onClick={() => setCreating((v) => !v)}><Plus className="mr-2 h-4 w-4" />Новое направление</Button>}</div>
           {creating && <div className="border-b border-bdr-subtle bg-surface-2 p-5"><div className="grid gap-3 md:grid-cols-2"><input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="Название анализа" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><input value={specimenType} onChange={(e) => setSpecimenType(e.target.value)} placeholder="Тип биоматериала" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /></div><div className="mt-3 flex justify-end"><Button disabled={!testName.trim() || createMutation.isPending} onClick={() => createMutation.mutate()}>Создать направление</Button></div></div>}
           <div className="divide-y divide-bdr-subtle">

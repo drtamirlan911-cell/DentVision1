@@ -555,7 +555,7 @@ function AcademyManagement() {
   const contentHistoryLocked = Boolean(contentTarget && historyCount(contentTarget) > 0);
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-5 overflow-x-hidden p-4 sm:p-6">
+    <div data-onboarding="academy-workspace" className="mx-auto max-w-[1280px] space-y-5 overflow-x-hidden p-4 sm:p-6">
       <PageHeader
         title="Кабинет академии"
         subtitle={`${title} · каталог, публикация и управление учащимися`}
@@ -617,7 +617,7 @@ function AcademyManagement() {
         </div>
       )}
 
-      <Card>
+      <Card data-onboarding="academy-courses-and-learners">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 
           {tab !== 'team' && (

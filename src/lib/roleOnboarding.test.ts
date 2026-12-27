@@ -190,6 +190,38 @@ describe("resolveRoleOnboardingScenario", () => {
     ]);
   });
 
+  it("assigns distinct tours to clinic, finance, diagnostics, laboratory and commercial workspaces", () => {
+    const cases = [
+      { context: { permissions: ["*"], workspace: { scopeType: "CLINIC", roleKey: "clinic.owner", roleLabel: "Владелец" } }, marker: "clinic-schedule" },
+      { context: { permissions: ["billing.read"], workspace: { scopeType: "CLINIC", roleKey: "clinic.cashier", roleLabel: "Кассир" } }, marker: "clinic-cashier" },
+      { context: { permissions: ["*"], workspace: { scopeType: "DIAGNOSTIC_CENTER", roleKey: "diagnostic_owner", roleLabel: "Владелец центра" } }, marker: "diagnostic-workspace" },
+      { context: { permissions: ["*"], workspace: { scopeType: "LABORATORY", roleKey: "medical_lab_owner", roleLabel: "Владелец лаборатории" } }, marker: "medical-lab-workspace" },
+      { context: { permissions: ["*"], workspace: { scopeType: "LABORATORY", roleKey: "dental_lab_owner", roleLabel: "Владелец лаборатории" } }, marker: "dental-lab-workspace" },
+      { context: { permissions: ["*"], workspace: { scopeType: "SUPPLIER", roleKey: "supplier_owner", roleLabel: "Владелец поставщика" } }, marker: "supplier-workspace" },
+      { context: { permissions: ["*"], workspace: { scopeType: "EMPLOYER", roleKey: "employer_owner", roleLabel: "Работодатель" } }, marker: "employer-workspace" },
+      { context: { permissions: ["*"], workspace: { scopeType: "ACADEMY", roleKey: "academy_owner", roleLabel: "Академия" } }, marker: "academy-workspace" },
+    ] as const;
+
+    const tours = cases.map(({ context }) => resolveRoleOnboardingScenario(context).tour.map((step) => step.target));
+    cases.forEach(({ marker }, index) => {
+      expect(tours[index].some((target) => target.includes(marker))).toBe(true);
+    });
+    expect(tours[0]).not.toEqual(tours[1]);
+    expect(tours[3]).not.toEqual(tours[4]);
+  });
+
+  it("filters workspace tour steps to anchors present on the current route", () => {
+    const scenario = resolveRoleOnboardingScenario({
+      permissions: ["diagnostics.read"],
+      workspace: { scopeType: "DIAGNOSTIC_CENTER", roleKey: "diagnostic_operator", roleLabel: "Оператор" },
+    });
+    const available = resolveTourSteps(scenario, (selector) =>
+      selector.includes("workspace-switcher") || selector.includes("workspace-navigation"),
+    );
+    expect(available).toHaveLength(2);
+    expect(available.some((step) => step.target.includes("diagnostic-workspace"))).toBe(false);
+  });
+
   it("includes only real tour anchors available in the current shell", () => {
     const scenario = resolveRoleOnboardingScenario({ effectiveRole: "DOCTOR", permissions: ["*"] });
     const available = resolveTourSteps(scenario, (selector) => selector.includes("workspace-switcher") || selector.includes("workspace-main"));

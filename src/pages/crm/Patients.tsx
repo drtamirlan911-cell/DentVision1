@@ -905,7 +905,7 @@ export default function Patients() {
   // ── List View ──────────────────────────────────────────────
   if (!selected) {
     return (
-      <div data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page mx-auto w-full max-w-[1680px] min-w-0 px-3 py-4 sm:px-4 md:py-6 lg:px-6">
+      <div data-onboarding="clinic-patient-directory" data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page mx-auto w-full max-w-[1680px] min-w-0 px-3 py-4 sm:px-4 md:py-6 lg:px-6">
         <PageHeader
           eyebrow="КЛИНИКА · ПАЦИЕНТСКАЯ БАЗА"
           title="Пациенты"

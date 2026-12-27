@@ -545,7 +545,7 @@ export default function DentalLabPlatform() {
             };
 
   return (
-    <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
+    <div data-onboarding="dental-lab-workspace" className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       {context.patientId || context.caseId ? <EcosystemRelationRail node="lab-order" title="Клинический контекст заказа" patientId={context.patientId} caseId={context.caseId} branchId={context.branchId} organizationId={context.organizationId} /> : null}
       <PageHeader
         eyebrow="ПАРТНЁРСКИЙ КАБИНЕТ · ЗУБОТЕХНИЧЕСКАЯ ЛАБОРАТОРИЯ"
@@ -590,6 +590,7 @@ export default function DentalLabPlatform() {
       </>}
       {effectiveTab === 'board' && <>
         <Tabs
+          data-onboarding="dental-lab-production-navigation"
           size="sm"
           ariaLabel="Фильтр по этапам производства — используйте горизонтальную прокрутку"
           tabs={[
@@ -619,7 +620,7 @@ export default function DentalLabPlatform() {
             </div>
           </Card>
         ) : (
-          <div className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
+          <div data-onboarding="dental-lab-production" className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
             {visibleBoardStages.map((stage) => (
               <section key={stage.id} className="min-w-0 space-y-3 rounded-2xl bg-surface-0/60 p-2">
                 <div className="flex items-center justify-between px-1"><h3 className="text-xs font-semibold text-txt-secondary">{stage.label}</h3><Badge variant="outline">{grouped[stage.id]?.length || 0}</Badge></div>

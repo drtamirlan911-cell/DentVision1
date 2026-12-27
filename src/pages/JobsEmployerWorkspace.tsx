@@ -492,7 +492,7 @@ export default function JobsEmployerWorkspace() {
   };
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+    <main data-onboarding="employer-workspace" className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
       <PageHeader
         title="Кабинет работодателя"
         subtitle={activeWorkspace?.name || 'Вакансии и подбор специалистов'}
@@ -560,7 +560,7 @@ export default function JobsEmployerWorkspace() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <Card padding="md" className="space-y-3">
+        <Card data-onboarding="employer-vacancies" padding="md" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-semibold text-txt-primary">Мои вакансии</h2>
@@ -601,7 +601,7 @@ export default function JobsEmployerWorkspace() {
           )}
         </Card>
 
-        <Card padding="md" className="space-y-3">
+        <Card data-onboarding="employer-candidate-pipeline" padding="md" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-semibold text-txt-primary">Воронка кандидатов</h2>

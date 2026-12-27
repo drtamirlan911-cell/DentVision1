@@ -885,7 +885,7 @@ export default function SupplierWorkspace() {
   const supplierRoleGuide = resolveSupplierWorkspaceRoleGuide(me?.myRole);
 
   return (
-    <div className="dv-page mx-auto w-full max-w-[1440px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
+    <div data-onboarding="supplier-workspace" className="dv-page mx-auto w-full max-w-[1440px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       <PageHeader
         eyebrow="ПАРТНЁРЫ · ПОСТАВЩИК"
         title="Кабинет поставщика"
@@ -1019,7 +1019,7 @@ export default function SupplierWorkspace() {
           )}
 
           {tab === 'sales' && (
-            <div className="space-y-3">
+            <div data-onboarding="supplier-sales" className="space-y-3">
               <p className="text-sm text-txt-muted">Заказы клиник по вашим товарам</p>
               {(dash?.orders || []).length === 0 ? (
                 <EmptyState icon={<Truck size={28} />} title="Продаж пока нет" description="Когда клиника оформит заказ с вашим товаром, он появится здесь." />
@@ -1372,7 +1372,7 @@ export default function SupplierWorkspace() {
           )}
 
           {tab === 'catalog' && (
-            <div>
+            <div data-onboarding="supplier-catalog">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <p className="text-sm text-txt-muted">Товаров: {products.length}</p>
                 <div className="flex flex-wrap gap-2">

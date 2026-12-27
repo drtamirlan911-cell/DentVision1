@@ -479,7 +479,7 @@ export default function Cashier() {
   ]
 
   return (
-    <div className="dv-page max-w-full overflow-x-hidden py-4 md:py-6">
+    <div data-onboarding="clinic-cashier" className="dv-page max-w-full overflow-x-hidden py-4 md:py-6">
       <PageHeader
         eyebrow={isAccountantWorkspace ? 'ФИНАНСЫ · УЧЁТ И ОТЧЁТНОСТЬ' : isCashierWorkspace ? 'ФИНАНСЫ · ПРИЁМ ОПЛАТЫ' : 'ФИНАНСЫ · КЛИНИКА'}
         title={isAccountantWorkspace ? 'Финансовый учёт' : isCashierWorkspace ? 'Касса' : 'Финансы'}
@@ -616,12 +616,12 @@ export default function Cashier() {
         </Card>
       )}
 
-      <div className="mb-4 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 shadow-elev-1">
+      <div data-onboarding="clinic-cashier-navigation" className="mb-4 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 shadow-elev-1">
         <Tabs tabs={visibleTabs} active={activeTab} onChange={setTab} />
       </div>
 
       {/* Content */}
-      <Card padding="none" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+      <Card data-onboarding="clinic-cashier-ledger" padding="none" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
         <div className="p-4 sm:p-5">
           {activeTab === 'unpaid' && (
             <div>

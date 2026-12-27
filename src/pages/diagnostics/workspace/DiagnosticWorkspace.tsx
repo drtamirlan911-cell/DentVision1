@@ -308,7 +308,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       initial={reduceMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_PAGE_ENTER_TRANSITION}
-      className="mx-auto w-full max-w-[1680px] space-y-5 overflow-x-hidden p-3 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-5 sm:pb-6 xl:p-6"
+      data-onboarding="diagnostic-workspace" className="mx-auto w-full max-w-[1680px] space-y-5 overflow-x-hidden p-3 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-5 sm:pb-6 xl:p-6"
     >
       <PageHeader
         eyebrow={kind === 'CENTER' ? 'ПАРТНЁРСКИЙ КАБИНЕТ · ДИАГНОСТИКА' : 'ПАРТНЁРСКИЙ КАБИНЕТ · ЛАБОРАТОРИЯ'}
@@ -436,7 +436,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           {(primaryTabs.length > 0 || secondaryTabs.length > 0) && (
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               {primaryTabs.length > 0 && (
-                <div className="-mx-4 min-w-0 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 sm:mx-0">
+                <div data-onboarding="diagnostic-navigation" className="-mx-4 min-w-0 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 sm:mx-0">
                   <Tabs
                     tabs={primaryTabs}
                     active={primaryTabs.some((tab) => tab.id === activeTab) ? activeTab : ''}
@@ -470,7 +470,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
                 transition={reduceMotion ? DV_INSTANT_TRANSITION : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                className="dv-premium-route"
+                data-onboarding="diagnostic-operations" className="dv-premium-route"
               >
               <>
               {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}

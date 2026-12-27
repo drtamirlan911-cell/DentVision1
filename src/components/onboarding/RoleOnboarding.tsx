@@ -134,7 +134,7 @@ export function RoleOnboarding() {
     } else {
       setMode("closed");
     }
-  }, [contextIdentity, isFetched, isAuthenticated, progress.currentStep, progress.welcomeDismissed, progress.tourStep, scenario]);
+  }, [contextIdentity, isFetched, isAuthenticated, location.pathname, progress.currentStep, progress.welcomeDismissed, progress.tourStep, scenario]);
 
   const flushPending = useCallback(async () => {
     if (savingRef.current) return;

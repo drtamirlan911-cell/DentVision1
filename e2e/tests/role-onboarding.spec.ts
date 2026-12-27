@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || "http://localhost:3000";
 const PASSWORD = "Test1234!";
-const OWNER_EMAIL = "owner-b@test.com";
+const OWNER_EMAIL = "owner-a@test.com";
 
 async function loginAsClinicOwner(page: Page) {
   await page.goto(BASE + "/login?role=owner");

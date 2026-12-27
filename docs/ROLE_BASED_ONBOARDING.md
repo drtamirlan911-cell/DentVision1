@@ -34,6 +34,8 @@ For ambiguous legacy laboratory technician aliases that do not identify medical 
 
 The introduction is non-blocking: the backdrop does not intercept workspace interaction. Direct navigation away from the page where the introduction/setup panel began closes the panel and preserves the current step.
 
+Tours are role-family specific rather than a single generic shell walkthrough: clinical clinic roles, cashier/accounting roles, diagnostic-center operators/clinicians, medical-lab staff, dental-lab production staff, supplier teams, employers, and academy administrators each receive distinct steps. The patient portal uses its own navigation and content anchors.
+
 ## Persistence and privacy
 
 The backend exposes authenticated \`GET /api/onboarding/progress\` and \`PATCH /api/onboarding/progress\` routes.
@@ -73,3 +75,22 @@ When adding a checklist task, update the frontend scenario and the backend \`ONB
 ## Acceptance still required
 
 Run frontend tests, lint and typecheck; backend tests/build; migration validation against the isolated E2E database; and Playwright at phone, tablet, desktop and wide viewports in both themes. Inspect rendered screenshots and test navigation, permission-denied states, browser back/forward, network interruption and progress restoration on the exact commit. Do not mark visual, integration, E2E or release acceptance complete based on source review alone.
+
+
+## Role-family tour anchors
+
+The current route supplies the tour target. The resolver checks that a target exists and is visible before showing a step.
+
+| Workspace | Tour anchors |
+|---|---|
+| Clinic | `clinic-schedule`, `clinic-schedule-navigation`, `clinic-schedule-controls`, `clinic-patient-directory` |
+| Clinic finance | `clinic-cashier`, `clinic-cashier-navigation`, `clinic-cashier-ledger` |
+| Diagnostic center | `diagnostic-workspace`, `diagnostic-navigation`, `diagnostic-operations` |
+| Medical laboratory | `medical-lab-workspace`, `medical-lab-direct-intakes`, `medical-lab-orders` |
+| Dental laboratory | `dental-lab-workspace`, `dental-lab-production-navigation`, `dental-lab-production` |
+| Supplier | `supplier-workspace`, `supplier-catalog`, `supplier-sales` |
+| Employer | `employer-workspace`, `employer-vacancies`, `employer-candidate-pipeline` |
+| Academy | `academy-workspace`, `academy-courses-and-learners` |
+| Patient | `patient-overview`, `patient-navigation`, `patient-content` |
+
+The family tours retain only the common workspace switcher and navigation steps. Domain-specific steps are omitted when the user is on a route where the relevant domain panel is not mounted.
