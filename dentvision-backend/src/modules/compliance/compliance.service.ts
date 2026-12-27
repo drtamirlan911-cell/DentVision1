@@ -209,6 +209,50 @@ export async function upsertConsent(
     return consent;
   });
 }
+/**
+ * Audit metadata derived from the immutable consent event just written.
+ * This avoids attributing a withdrawal to the currently published edition
+ * when the person actually withdrew an older accepted edition.
+ */
+export async function getConsentAuditEvidence(
+  userId: string,
+  type: string,
+  version: string,
+  accepted: boolean,
+): Promise<Record<string, unknown>> {
+  const event = await prisma.consentEvent.findFirst({
+    where: { userId, type, version, accepted },
+    orderBy: { eventSequence: 'desc' },
+    select: {
+      version: true,
+      accepted: true,
+      documentHash: true,
+      documentLocale: true,
+      documentStatus: true,
+      purposeCode: true,
+      documentLink: true,
+    },
+  });
+
+  const previousAcceptance = accepted ? null : await prisma.consentEvent.findFirst({
+    where: { userId, type, version, accepted: true },
+    orderBy: { eventSequence: 'desc' },
+    select: { version: true },
+  });
+
+  return {
+    consentType: type,
+    accepted,
+    documentVersion: event?.version || version,
+    documentStatus: event?.documentStatus ?? 'LEGACY_UNVERIFIED',
+    purposeCode: event?.purposeCode ?? 'UNSPECIFIED',
+    documentLocale: event?.documentLocale ?? null,
+    documentHash: event?.documentHash ?? null,
+    documentLink: event?.documentLink ?? null,
+    withdrawnPreviousEdition: !accepted && Boolean(previousAcceptance),
+  };
+}
+
 // ─── MEDICAL FILE ACCESS ───
 
 export async function logMedicalFileAccess(
