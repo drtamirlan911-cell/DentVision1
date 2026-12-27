@@ -233,7 +233,7 @@ export async function getMyContexts(): Promise<{ contexts: any[] }> { return api
 export async function switchWorkspace(scopeType: string, scopeId: string, branchId?: string): Promise<any> {
   return switchContext(scopeType, scopeId, branchId);
 }
-export interface OrganizationMe { organization: any; person: any; branches: any[] }
+export interface OrganizationMe { organization: any; person: any; branches: any[]; canManageLegal: boolean }
 export async function getMyOrganization(): Promise<OrganizationMe> { return apiRequest('/api/organizations/me'); }
 export async function getPartnerLabWorkspace(organizationId: string): Promise<any> {
   return apiRequest(`/api/organizations/partner-lab-workspace?organizationId=${encodeURIComponent(organizationId)}`);
