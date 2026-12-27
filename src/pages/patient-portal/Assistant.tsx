@@ -96,19 +96,25 @@ export function Assistant() {
   });
 
   const consent = useMutation({
-    mutationFn: (accepted: boolean) => api.setPatientAiConsent(accepted),
+    mutationFn: ({ accepted, version }: { accepted: boolean; version?: string }) => api.setPatientAiConsent(accepted, version),
     onSuccess: () => {
       setError('');
       queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] });
       queryClient.invalidateQueries({ queryKey: ['pp-ai-history'] });
     },
-    onError: (e: any) => setError(e?.message || 'Не удалось сохранить согласие'),
+    onError: (e: any) => {
+      if (e?.code === 'STALE_CONSENT_VERSION') void queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] });
+      setError(e?.message || 'Не удалось сохранить согласие');
+    },
   });
 
   const imageConsent = useMutation({
-    mutationFn: (accepted: boolean) => api.updateConsent('ai_image_analysis', accepted),
+    mutationFn: ({ accepted, version }: { accepted: boolean; version?: string }) => api.updateConsent('ai_image_analysis', accepted, version),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] }),
-    onError: (e: any) => setError(e?.message || 'Не удалось сохранить согласие на анализ изображений'),
+    onError: (e: any) => {
+      if (e?.code === 'STALE_CONSENT_VERSION') void queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] });
+      setError(e?.message || 'Не удалось сохранить согласие на анализ изображений');
+    },
   });
 
   const imageConsentCard = (
@@ -135,13 +141,13 @@ export function Assistant() {
           ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          {statusQuery.data?.imageConsentDocumentStatus === 'PUBLISHED' && statusQuery.data?.ageEligible === true && !statusQuery.data.imageAnalysisConsented && (
+          {statusQuery.data?.imageConsentDocumentStatus === 'PUBLISHED' && Boolean(statusQuery.data.imageConsentDocumentVersion) && statusQuery.data?.ageEligible === true && !statusQuery.data.imageAnalysisConsented && (
             <Button
               variant="primary"
               className="min-h-11"
               loading={imageConsent.isPending}
               disabled={imageConsent.isPending}
-              onClick={() => imageConsent.mutate(true)}
+              onClick={() => imageConsent.mutate({ accepted: true, version: statusQuery.data?.imageConsentDocumentVersion ?? undefined })}
             >
               Разрешить анализ снимков
             </Button>
@@ -152,7 +158,7 @@ export function Assistant() {
               className="min-h-11"
               loading={imageConsent.isPending}
               disabled={imageConsent.isPending}
-              onClick={() => imageConsent.mutate(false)}
+              onClick={() => imageConsent.mutate({ accepted: false })}
             >
               Отозвать разрешение
             </Button>
@@ -243,7 +249,7 @@ export function Assistant() {
                 <h3 className="font-semibold text-txt-primary">Ранее вы разрешали работу ИИ-ассистента</h3>
                 <p className="mt-1 text-sm text-txt-muted">Можно отозвать сохранённое разрешение, даже если медицинская карта больше не привязана.</p>
               </div>
-              <Button variant="secondary" className="min-h-11" loading={consent.isPending} disabled={consent.isPending} onClick={() => consent.mutate(false)}>
+              <Button variant="secondary" className="min-h-11" loading={consent.isPending} disabled={consent.isPending} onClick={() => consent.mutate({ accepted: false })}>
                 Отозвать разрешение
               </Button>
             </div>
@@ -292,12 +298,12 @@ export function Assistant() {
               </p>
             ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
-              {statusQuery.data.ageEligible === true && statusQuery.data.consentDocumentStatus === 'PUBLISHED' && (
+              {statusQuery.data.ageEligible === true && statusQuery.data.consentDocumentStatus === 'PUBLISHED' && Boolean(statusQuery.data.consentDocumentVersion) && (
                 <Button
                   variant="primary"
                   loading={consent.isPending}
                   disabled={consent.isPending}
-                  onClick={() => consent.mutate(true)}
+                  onClick={() => consent.mutate({ accepted: true, version: statusQuery.data?.consentDocumentVersion ?? undefined })}
                 >
                   Согласен, включить ассистента
                 </Button>
