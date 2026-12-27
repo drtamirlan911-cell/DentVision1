@@ -16,8 +16,8 @@ import { isAdultPatient } from '../patient-portal/patientAge.js';
 import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
-import { getRequiredConsents, upsertConsent } from '../compliance/compliance.service.js';
-import { REQUIRED_CONSENTS, audienceForRole, consentAuditDetails } from '../compliance/consent.catalog.js';
+import { getConsentCatalogItem, getRequiredConsents, upsertConsent } from '../compliance/compliance.service.js';
+import { audienceForRole, consentAuditDetails } from '../compliance/consent.catalog.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import type { AuthRequest } from '../../types/index.js';
 
@@ -25,8 +25,6 @@ export const aiPatientRouter = Router();
 aiPatientRouter.use(authenticate);
 
 const AI_CONSENT_TYPE = 'ai_assistant';
-const AI_CONSENT_DOCUMENT = REQUIRED_CONSENTS.find((item) => item.type === AI_CONSENT_TYPE);
-const AI_IMAGE_CONSENT_DOCUMENT = REQUIRED_CONSENTS.find((item) => item.type === 'ai_image_analysis');
 /** Turns replayed as context. Enough to follow a thread, short enough to stay cheap. */
 const HISTORY_TURNS = 12;
 
@@ -61,18 +59,34 @@ async function getOrCreateSession(userId: string, clinicId: string) {
 aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
   try {
     const match = await resolvePatientForUser(req.user);
+    const ageEligible = Boolean(match && isAdultPatient(match.birthDate));
+    // Use the effective catalogue backed by the latest published legal
+    // template. REQUIRED_CONSENTS is static policy and intentionally remains
+    // DRAFT until a reviewed DB edition is published.
+    const [assistantConsentDocument, imageConsentDocument, remaining] = await Promise.all([
+      getConsentCatalogItem(AI_CONSENT_TYPE),
+      getConsentCatalogItem('ai_image_analysis'),
+      patientAiRemaining(req.user.id),
+    ]);
+    const [consented, imageAnalysisConsented] = ageEligible
+      ? await Promise.all([
+          hasCurrentConsent(req.user.id, AI_CONSENT_TYPE),
+          hasCurrentConsent(req.user.id, 'ai_image_analysis'),
+        ])
+      : [false, false];
+
     return res.json({
       ok: true,
       data: {
         linked: Boolean(match),
-        ageEligible: Boolean(match && isAdultPatient(match.birthDate)),
-        consented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE),
-        consentDocumentStatus: AI_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
-        consentDocumentLink: AI_CONSENT_DOCUMENT?.link ?? null,
-        imageAnalysisConsented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, 'ai_image_analysis'),
-        imageConsentDocumentStatus: AI_IMAGE_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
-        imageConsentDocumentLink: AI_IMAGE_CONSENT_DOCUMENT?.link ?? null,
-        remaining: await patientAiRemaining(req.user.id),
+        ageEligible,
+        consented,
+        consentDocumentStatus: assistantConsentDocument?.documentStatus ?? 'DRAFT',
+        consentDocumentLink: assistantConsentDocument?.link ?? null,
+        imageAnalysisConsented,
+        imageConsentDocumentStatus: imageConsentDocument?.documentStatus ?? 'DRAFT',
+        imageConsentDocumentLink: imageConsentDocument?.link ?? null,
+        remaining,
         dailyLimit: PATIENT_AI_DAILY_LIMIT,
       },
     });
@@ -113,17 +127,29 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
       return res.status(403).json({ ok: false, error: 'ИИ-обработка недоступна: возраст пациента не подтверждён или требуется согласие законного представителя' });
     }
 
-    const record = await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted, req.ip || undefined, undefined, {
-      audience: 'patient',
-      role: String(req.user.role || 'PATIENT'),
-      organizationId: req.user.organizationId,
-      sessionId: req.user.sessionId,
-    });
+    const consentDocument = await getConsentCatalogItem(AI_CONSENT_TYPE);
+    if (!consentDocument) {
+      return res.status(409).json({ ok: false, error: 'Документ согласия на ИИ-ассистента не найден.', code: 'CONSENT_DOCUMENT_NOT_FOUND' });
+    }
+
+    const record = await upsertConsent(
+      req.user.id,
+      AI_CONSENT_TYPE,
+      accepted,
+      req.ip || undefined,
+      accepted ? consentDocument.version : undefined,
+      {
+        audience: 'patient',
+        role: String(req.user.role || 'PATIENT'),
+        organizationId: req.user.organizationId,
+        sessionId: req.user.sessionId,
+      },
+    );
     await auditFromReq(req, {
       action: accepted ? 'PATIENT_AI_CONSENT_ACCEPTED' : 'PATIENT_AI_CONSENT_REVOKED',
       entity: 'consent',
       entityId: AI_CONSENT_TYPE + '@' + record.version,
-      details: { ...consentAuditDetails(AI_CONSENT_DOCUMENT!, accepted), clinicId: patient?.clinicId ?? null },
+      details: { ...consentAuditDetails(consentDocument, accepted), clinicId: patient?.clinicId ?? null },
     });
     return res.json({ ok: true, data: { consented: accepted, version: record.version } });
   } catch (e: any) {
