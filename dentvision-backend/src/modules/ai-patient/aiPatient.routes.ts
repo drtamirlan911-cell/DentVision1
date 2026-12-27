@@ -92,18 +92,20 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
     if (audienceForRole({ role: req.user?.role }) !== 'patient') {
       return res.status(403).json({ ok: false, error: 'Это действие доступно только пациенту' });
     }
-    const patient = await resolvePatientForUser(req.user);
-    if (!patient) {
+    const accepted = req.body.accepted as boolean;
+    // Require a verified patient link before granting access; always allow revocation,
+    // even if the clinic link was subsequently removed.
+    const patient = accepted ? await resolvePatientForUser(req.user) : null;
+    if (accepted && !patient) {
       return res.status(403).json({ ok: false, error: 'Сначала свяжите аккаунт с картой пациента через клинику' });
     }
 
-    const accepted = req.body.accepted as boolean;
     const record = await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted, req.ip || undefined);
     await auditFromReq(req, {
       action: accepted ? 'PATIENT_AI_CONSENT_ACCEPTED' : 'PATIENT_AI_CONSENT_REVOKED',
       entity: 'consent',
       entityId: AI_CONSENT_TYPE + '@' + record.version,
-      details: { accepted, clinicId: patient.clinicId },
+      details: { accepted, clinicId: patient?.clinicId ?? null },
     });
     return res.json({ ok: true, data: { consented: accepted, version: record.version } });
   } catch (e: any) {
