@@ -14,6 +14,7 @@ import {
   getRequiredConsents,
   getConsentHistory,
   upsertConsent,
+  getConsentCatalogItem,
   getMedicalFileAccess,
   logMedicalFileAccess,
   getAIActions,
@@ -22,7 +23,6 @@ import {
   runComplianceCheck,
 } from './compliance.service.js';
 import {
-  REQUIRED_CONSENTS,
   audienceForRole,
   audienceMatches,
   consentAuditDetails,
@@ -132,7 +132,7 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
       return res.status(400).json({ ok: false, error: 'type и accepted обязательны' } satisfies ApiResponse);
     }
 
-    const catalogItem = REQUIRED_CONSENTS.find((item) => item.type === type);
+    const catalogItem = await getConsentCatalogItem(type);
     if (!catalogItem) {
       return res.status(400).json({ ok: false, error: 'Неизвестный тип согласия', code: 'UNKNOWN_CONSENT' } satisfies ApiResponse);
     }
