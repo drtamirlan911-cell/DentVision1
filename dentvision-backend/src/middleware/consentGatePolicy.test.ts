@@ -6,17 +6,36 @@ describe('consent gate policy', () => {
     expect(isConsentGateBypassPath('/api/compliance/consents')).toBe(true);
     expect(isConsentGateBypassPath('/api/compliance/consents/required?portal=patient')).toBe(true);
     expect(isConsentGateBypassPath('/api/auth/me')).toBe(true);
-    expect(isConsentGateBypassPath('/api/auth/switch-clinic')).toBe(true);
+    expect(isConsentGateBypassPath('/api/auth/switch-clinic', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/iam/permissions')).toBe(true);
     expect(isConsentGateBypassPath('/api/iam/types')).toBe(true);
-    expect(isConsentGateBypassPath('/api/iam/join-by-invite')).toBe(true);
+    expect(isConsentGateBypassPath('/api/iam/join-by-invite', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/compliance/consents/history')).toBe(true);
-    expect(isConsentGateBypassPath('/api/organizations/self-service')).toBe(true);
-    expect(isConsentGateBypassPath('/api/organizations/me/legal')).toBe(true);
-    expect(isConsentGateBypassPath('/api/organizations/me/verification')).toBe(true);
-    expect(isConsentGateBypassPath('/api/patient-portal/ai/consent')).toBe(true);
+    expect(isConsentGateBypassPath('/api/organizations/self-service', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/organizations/me/legal', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/organizations/me/verification', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/patient-portal/ai/consent', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/patients')).toBe(false);
     expect(isConsentGateBypassPath('/api/partner-network')).toBe(false);
+  });
+
+  it('allows patient identity linking and organisation legal review without opening medical data', () => {
+    expect(isConsentGateBypassPath('/api/patient-portal/claim', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/patient-portal/link', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/patient-portal/clinics', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/patient-portal/me', 'GET')).toBe(false);
+
+    expect(isConsentGateBypassPath('/api/partner/legal/onboard', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/partner/legal/documents', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/partner/legal/documents/doc-1', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/partner/legal/documents/doc-1/sign', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/partner/legal/documents/doc-1/export', 'GET')).toBe(true);
+
+    expect(isConsentGateBypassPath('/api/partner/legal/documents', 'POST')).toBe(false);
+    expect(isConsentGateBypassPath('/api/partner/legal/documents/doc-1/sign', 'GET')).toBe(false);
+    expect(isConsentGateBypassPath('/api/partner/legal/documents/doc-1/anything', 'GET')).toBe(false);
+    expect(isConsentGateBypassPath('/api/organizations/self-service', 'GET')).toBe(false);
+    expect(isConsentGateBypassPath('/api/auth/switch-clinic', 'GET')).toBe(false);
   });
 
   it('allows requesters to create and follow their own support/privacy tickets before consent', () => {
