@@ -3,6 +3,7 @@ import LegalDocLayout from './LegalDocLayout'
 export default function DataProcessing() {
   return (
     <LegalDocLayout
+      consentType="data_processing"
       title="Согласие на обработку персональных и медицинских данных"
       updatedAt="27 декабря 2026"
       sections={[
