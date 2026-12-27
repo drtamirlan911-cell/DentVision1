@@ -98,7 +98,7 @@ router.post('/onboard', async (req: any, res, next) => {
     if (!legalPartnerType) {
       return res.status(422).json({ ok: false, error: 'Для этого типа организации пока не настроен юридический профиль', code: 'LEGAL_ORGANIZATION_TYPE_UNSUPPORTED' });
     }
-    const partner = await ensureLegalTrustPackage({
+    const legalPackage = await ensureLegalTrustPackage({
       userId: req.user.id,
       organizationId,
       type: legalPartnerType,
@@ -110,7 +110,29 @@ router.post('/onboard', async (req: any, res, next) => {
       phone: req.body.phone || organization.phone || '',
       email: req.body.email || organization.email || req.user.email,
     });
-    res.json({ ok: true, data: partner });
+    if (legalPackage.unsupportedType) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для этого типа юридического профиля не настроен перечень обязательных документов.',
+        code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+      });
+    }
+    if (legalPackage.missingTypes.length) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Юридический профиль не создан: не опубликованы все обязательные шаблоны.',
+        code: 'LEGAL_TEMPLATES_MISSING',
+        missingTypes: legalPackage.missingTypes,
+      });
+    }
+    if (!legalPackage.partner) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Не удалось сформировать полный юридический пакет организации.',
+        code: 'LEGAL_PACKAGE_INCOMPLETE',
+      });
+    }
+    return res.json({ ok: true, data: legalPackage });
   } catch (err) { next(err); }
 });
 
