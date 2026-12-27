@@ -325,7 +325,7 @@ export async function onboardPartner(data: any, createdBy: string) {
   }
 
   const partner = await prisma.legalPartner.create({
-    data: { ...data, type: partnerType, createdBy },
+    data: { ...data, type: partnerType, legalDetails: normalizePartnerLegalDetails(data.legalDetails), createdBy },
   });
   const vars = buildPartnerTemplateVariables({ ...data, type: partnerType });
 
