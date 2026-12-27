@@ -216,14 +216,57 @@ export async function createDraftDocumentsForPartner(
 }
 
 export async function onboardPartner(data: any, createdBy: string) {
-  const partner = await prisma.legalPartner.create({
-    data: { ...data, createdBy },
+  const partnerType = String(data.type || '').trim().toUpperCase();
+  const requiredTypes = requiredLegalDocumentTypes(partnerType);
+  if (requiredTypes.length === 0) {
+    return {
+      partner: null,
+      documents: [],
+      missingTypes: [],
+      unsupportedType: true as const,
+    };
+  }
+
+  // Preflight the complete legal package before creating the partner row.
+  // Never return an apparently onboarded organisation with only a subset of
+  // its mandatory agreements because a published template is missing.
+  const templates = await prisma.legalTemplate.findMany({
+    where: {
+      type: { in: requiredTypes as any[] },
+      versions: { some: { status: 'PUBLISHED' } },
+    },
+    include: {
+      versions: {
+        where: { status: 'PUBLISHED' },
+        orderBy: { version: 'desc' },
+        take: 1,
+      },
+    },
+    orderBy: { createdAt: 'desc' },
   });
-  const prefix = data.type === 'CLINIC' || data.type === 'CORPORATE' ? 'Clinic'
-    : data.type === 'SUPPLIER' || data.type === 'RESELLER' ? 'Supplier'
-    : data.type === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
-    : data.type === 'LABORATORY' || data.type === 'DENTAL_LAB' ? 'Laboratory'
-    : data.type === 'LECTURER' ? 'Lecturer'
+  const latestTemplateByType = new Map<string, (typeof templates)[number]>();
+  for (const template of templates) {
+    const type = String(template.type).toUpperCase();
+    if (!latestTemplateByType.has(type)) latestTemplateByType.set(type, template);
+  }
+  const missingTypes = requiredTypes.filter((type) => !latestTemplateByType.has(type));
+  if (missingTypes.length) {
+    return {
+      partner: null,
+      documents: [],
+      missingTypes,
+      unsupportedType: false as const,
+    };
+  }
+
+  const partner = await prisma.legalPartner.create({
+    data: { ...data, type: partnerType, createdBy },
+  });
+  const prefix = ['CLINIC', 'CORPORATE'].includes(partnerType) ? 'Clinic'
+    : ['SUPPLIER', 'RESELLER'].includes(partnerType) ? 'Supplier'
+    : partnerType === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
+    : ['LABORATORY', 'DENTAL_LAB'].includes(partnerType) ? 'Laboratory'
+    : ['LECTURER', 'EDUCATION_CENTER'].includes(partnerType) ? 'Lecturer'
     : 'Partner';
   const vars: Record<string, any> = {
     [`${prefix}Name`]: data.legalName || '',
@@ -241,14 +284,14 @@ export async function onboardPartner(data: any, createdBy: string) {
     PartnerPhone: data.phone || '',
     PartnerEmail: data.email || '',
   };
-  if (data.type === 'SUPPLIER' || data.type === 'RESELLER') {
+  if (['SUPPLIER', 'RESELLER'].includes(partnerType)) {
     vars.SupplierDirectorDoc = data.directorDoc || 'Устава';
     vars.SupplierDirectorTitle = data.directorTitle || 'Директор';
     vars.SupplierBank = data.bank || '';
     vars.SupplierBIC = data.bic || '';
     vars.SupplierKBE = data.kbe || '';
   }
-  if (data.type === 'CLINIC' || data.type === 'CORPORATE' || data.type === 'DIAGNOSTIC_CENTER') {
+  if (['CLINIC', 'CORPORATE', 'DIAGNOSTIC_CENTER'].includes(partnerType)) {
     vars.ClinicBank = data.bank || '';
     vars.ClinicBIC = data.bic || '';
     vars.ClinicIBAN = data.iban || '';
@@ -267,20 +310,19 @@ export async function onboardPartner(data: any, createdBy: string) {
     EDUCATION_CENTER: null,
     LECTURER: null,
   };
-  const canonicalCommission = canonicalCommissionByType[data.type] ?? null;
-  vars.CommissionRate = data.commission != null ? Number(data.commission) : canonicalCommission;
-  const types = DOCUMENTS_PER_TYPE[data.type] || [];
-  const documents: any[] = [];
-  for (const tplType of types) {
-    const template = await prisma.legalTemplate.findFirst({
-      where: { type: tplType as any, versions: { some: { status: 'PUBLISHED' } } },
-      include: { versions: { where: { status: 'PUBLISHED' }, orderBy: { version: 'desc' }, take: 1 } },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (template) {
-      const doc = await createDocumentFromTemplate(template.id, partner.id, vars, createdBy);
-      documents.push(doc);
-    }
+  vars.CommissionRate = data.commission != null
+    ? Number(data.commission)
+    : canonicalCommissionByType[partnerType] ?? null;
+
+  const documents = [];
+  for (const templateType of requiredTypes) {
+    const template = latestTemplateByType.get(templateType)!;
+    documents.push(await createDocumentFromTemplate(template.id, partner.id, vars, createdBy));
   }
-  return { partner, documents };
+  return {
+    partner,
+    documents,
+    missingTypes: [],
+    unsupportedType: false as const,
+  };
 }
