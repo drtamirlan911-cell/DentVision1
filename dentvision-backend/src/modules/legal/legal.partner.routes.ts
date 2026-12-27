@@ -106,7 +106,6 @@ router.post('/onboard', async (req: any, res, next) => {
       bin: req.body?.bin,
       iban: req.body?.iban,
       email: req.body?.email || organization.email || req.user.email,
-      legalDetails: normalizePartnerLegalDetails(req.body?.legalDetails),
     });
     if (identifiers.ok === false) {
       return res.status(400).json({ ok: false, error: identifiers.error, code: identifiers.code });
@@ -123,6 +122,7 @@ router.post('/onboard', async (req: any, res, next) => {
       iban: identifiers.iban,
       phone: req.body?.phone || organization.phone || '',
       email: identifiers.email,
+      legalDetails: normalizePartnerLegalDetails(req.body?.legalDetails),
     });
     if (legalPackage.unsupportedType) {
       return res.status(422).json({
