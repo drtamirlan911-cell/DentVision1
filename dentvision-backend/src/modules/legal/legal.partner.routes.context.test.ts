@@ -80,7 +80,7 @@ beforeEach(() => {
     email: 'clinic@example.test',
   });
   mocks.hasOrganizationLegalOwnerAuthority.mockResolvedValue(false);
-  mocks.ensureLegalTrustPackage.mockResolvedValue({ partner: { id: 'new-partner' }, documents: [] });
+  mocks.ensureLegalTrustPackage.mockResolvedValue({ partner: { id: 'new-partner' }, documents: [], createdDocuments: [], missingTypes: [], unsupportedType: false });
   mocks.legalPartnerFindUnique.mockResolvedValue({
     id: 'legacy-partner',
     legalName: 'Legacy legal entity',
