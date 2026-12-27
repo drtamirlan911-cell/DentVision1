@@ -226,8 +226,6 @@ publicRouter.post('/booking', publicBookingLimiter, async (req, res) => {
   } catch (error) { console.error('[Public] booking', error); return res.status(500).json({ ok: false, error: 'Не удалось отправить заявку' }); }
 });
 
-const PRIVACY_POLICY = 'Политика конфиденциальности DentVision\n\n1. Сбор данных. Мы собираем только необходимые персональные данные (ФИО, телефон, email, медицинские данные) для оказания стоматологических услуг.\n2. Использование. Данные используются для записи на приём, ведения медицинской карты, выставления счетов и коммуникации.\n3. Хранение. Данные хранятся на защищённых серверах в соответствии с законодательством РК.\n4. Защита. Применяются организационные и технические меры защиты, включая шифрование при передаче и хранении.\n5. Права. Вы можете запросить удаление, изменение или выгрузку ваших данных.\n6. Срок хранения. Медицинские данные хранятся 5 лет с момента последнего обращения.\n7. Контакты. По вопросам обработки данных: privacy@dent-vision.com';
-const TERMS_OF_SERVICE = 'Пользовательское соглашение DentVision\n\n1. Предмет. Сервис предоставляет инструменты для управления стоматологической клиникой.\n2. Регистрация. Пользователь обязуется предоставлять достоверные данные.\n3. Обязанности. Клиника несёт ответственность за сохранность учётных данных.\n4. Оплата. Тарифы указаны на сайте. Списание происходит ежемесячно.\n5. Отказ от ответственности. Сервис предоставляется «как есть».\n6. Разрешение споров. Споры рассматриваются в суде г. Алматы по законодательству РК.\n7. Изменения. Администрация вправе изменять соглашение с уведомлением за 14 дней.';
 
 publicRouter.get('/document/:token', documentSignLimiter, async (req, res) => { try { const data = await getDocumentForSigning(req.params.token as string); if (!data) return res.status(404).json({ ok: false, error: 'Document not found' }); res.json({ ok: true, data }); } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load document' }); } });
 publicRouter.post('/document/:token/sign', documentSignLimiter, async (req, res) => { try { const token = req.params.token as string; const existing = await getDocumentForSigning(token); if (!existing) return res.status(404).json({ ok: false, error: 'Document not found' }); const linkedDocument = await prisma.document.findUnique({ where: { id: existing.documentId }, select: { clinicId: true } }); if (linkedDocument?.clinicId) { if (await isClinicOrganizationArchived(linkedDocument.clinicId)) return res.status(404).json({ ok: false, error: 'Document not found' }); const access = await resolveClinicAccess(linkedDocument.clinicId); if (!access) return res.status(404).json({ ok: false, error: 'Clinic not found' }); if (access.writeBlocked) return res.status(402).json({ ok: false, error: 'Clinic subscription expired. The document is available read-only until renewal.', code: 'SUBSCRIPTION_EXPIRED' }); } const { signatureData, signedByName } = req.body || {}; const updated = await signDocument({ documentId: existing.documentId, token, signatureData, signedByName }); res.json({ ok: true, data: updated }); } catch (e: any) { res.status(e?.status || 500).json({ ok: false, error: e instanceof Error ? e.message : 'Failed to sign document' }); } });
@@ -287,5 +285,30 @@ publicRouter.get('/commercial-documents', discoveryLimiter, async (req,res) => {
   }
 });
 
-publicRouter.get('/privacy', (_req, res) => { res.json({ ok: true, data: { content: PRIVACY_POLICY, format: 'text', updatedAt: '2025-07-30' } }); });
-publicRouter.get('/terms', (_req, res) => { res.json({ ok: true, data: { content: TERMS_OF_SERVICE, format: 'text', updatedAt: '2025-07-30' } }); });
+async function servePublishedLegalText(type: 'privacy_policy' | 'terms_of_service', res: import('express').Response) {
+  try {
+    const document = await getCurrentConsentDocument(type);
+    if (!document) {
+      return res.status(404).json({
+        ok: false,
+        error: 'Утверждённая и полностью заполненная редакция документа пока не опубликована.',
+        code: 'LEGAL_DOCUMENT_NOT_PUBLISHED',
+      });
+    }
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    return res.json({
+      ok: true,
+      data: { ...document, format: 'markdown', updatedAt: document.publishedAt },
+    });
+  } catch (error) {
+    console.error('[Public] legal text lookup failed:', error);
+    return res.status(503).json({
+      ok: false,
+      error: 'Не удалось проверить опубликованную юридическую редакцию.',
+      code: 'LEGAL_DOCUMENT_LOOKUP_FAILED',
+    });
+  }
+}
+
+publicRouter.get('/privacy', (_req, res) => servePublishedLegalText('privacy_policy', res));
+publicRouter.get('/terms', (_req, res) => servePublishedLegalText('terms_of_service', res));
