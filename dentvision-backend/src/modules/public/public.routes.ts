@@ -3,6 +3,7 @@
  * KazDent donor: /book/:clinicId patient flow.
  */
 import { Router } from 'express';
+import { getCurrentConsentDocument } from '../compliance/consentDocuments.service.js';
 import rateLimit from 'express-rate-limit';
 import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
@@ -20,6 +21,29 @@ const documentSignLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHe
 const discoveryLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Слишком много запросов. Подождите минуту.' } });
 
 export const publicRouter = Router();
+
+publicRouter.get('/legal-documents/:type', async (req, res) => {
+  try {
+    const type = String(req.params.type || '').trim();
+    const document = await getCurrentConsentDocument(type);
+    if (!document) {
+      return res.status(404).json({
+        ok: false,
+        error: 'Утверждённая и полностью заполненная редакция документа пока не опубликована.',
+        code: 'LEGAL_DOCUMENT_NOT_PUBLISHED',
+      });
+    }
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    return res.json({ ok: true, data: document });
+  } catch (error) {
+    console.error('[Public] legal document lookup failed:', error);
+    return res.status(503).json({
+      ok: false,
+      error: 'Не удалось проверить опубликованную юридическую редакцию.',
+      code: 'LEGAL_DOCUMENT_LOOKUP_FAILED',
+    });
+  }
+});
 
 function normalizePhone(phone: string): string { return String(phone || '').replace(/\D/g, ''); }
 
