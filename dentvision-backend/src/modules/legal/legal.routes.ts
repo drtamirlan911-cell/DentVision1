@@ -8,7 +8,7 @@ import { writeAuditLog } from './legal.audit.js';
 import { exportDocument } from './legal.export.js';
 import { explainDocument, diffVersions, checkConflicts } from './legal.ai.js';
 import { getPlatformSettings, updatePlatformSettings } from './legal.platform-settings.js';
-import { CONSENT_LEGAL_TEMPLATE_TYPES, inspectLegalConsentDocument } from '../compliance/consentDocuments.service.js';
+import { CONSENT_LEGAL_TEMPLATE_TYPES, inspectLegalConsentDocument, inspectLegalTemplateApproval } from '../compliance/consentDocuments.service.js';
 import {
   createBlockSchema, updateBlockSchema, createTemplateSchema, updateTemplateSchema,
   createPartnerSchema, createDocumentSchema, updateDocumentStatusSchema,
@@ -140,6 +140,16 @@ router.post('/templates/:id/publish', async (req, res, next) => {
       include: { template: { select: { id: true, type: true } } },
     });
     if (!version) return res.status(404).json({ ok: false, error: 'Version not found for this template' });
+
+    const approval = inspectLegalTemplateApproval(version.content);
+    if (!approval.ready) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Шаблон нельзя опубликовать: требуется юридически проверенная редакция с указанным языком.',
+        code: 'LEGAL_TEMPLATE_NOT_APPROVED',
+        reason: approval.reason,
+      });
+    }
 
     const isPatientConsentTemplate = Object.values(CONSENT_LEGAL_TEMPLATE_TYPES).includes(String(version.template.type));
     if (isPatientConsentTemplate) {
