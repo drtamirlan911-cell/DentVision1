@@ -142,25 +142,52 @@ export async function getConsentCatalogItem(type: string): Promise<RequiredConse
   return (await getEffectiveConsentCatalog()).find((item) => item.type === type) || null;
 }
 
-/** Exact published text whose hash is attached to a patient's evidence event. */
-export async function getCurrentConsentDocument(type: string) {
+/** Exact published text whose hash is attached to a consent evidence event. */
+export async function getCurrentConsentDocument(type: string, requestedVersion?: string) {
   const templateType = CONSENT_LEGAL_TEMPLATE_TYPES[type];
   if (!templateType) return null;
 
-  const consent = await getConsentCatalogItem(type);
-  if (!consent || !isConsentDocumentPublishable(consent)) return null;
+  let selected: { template: any; version: any } | undefined;
+  if (requestedVersion !== undefined) {
+    const match = /^(\\d+)\\.0$/.exec(requestedVersion);
+    if (!match) return null;
+    const versionNumber = Number(match[1]);
+    if (!Number.isSafeInteger(versionNumber) || versionNumber < 1) return null;
 
-  const selected = (await loadLatestPublishedConsentTemplateVersions()).get(templateType);
+    // A user may still need to inspect the exact edition they were shown,
+    // even after it has been superseded and archived. Historical viewing
+    // never grants acceptance: upsertConsent compares against the live edition.
+    const templates = await prisma.legalTemplate.findMany({
+      where: { type: templateType as any },
+      include: {
+        versions: {
+          where: { version: versionNumber, status: { in: ['PUBLISHED', 'ARCHIVED'] } },
+          orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+          take: 1,
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const template = templates.find((item) => item.versions[0]);
+    if (template?.versions[0]) selected = { template, version: template.versions[0] };
+  } else {
+    const consent = await getConsentCatalogItem(type);
+    if (!consent || !isConsentDocumentPublishable(consent)) return null;
+    selected = (await loadLatestPublishedConsentTemplateVersions()).get(templateType);
+  }
+
   if (!selected) return null;
-
   const readiness = inspectLegalConsentDocument(selected.version.content);
-  if (!readiness.ready || readiness.sha256 !== consent.documentHash || !readiness.locale) return null;
+  if (!readiness.ready || !readiness.sha256 || !readiness.locale) return null;
+
+  const version = `${selected.version.version}.0`;
+  if (requestedVersion && requestedVersion !== version) return null;
 
   return {
     type,
     templateType,
     title: selected.template.name,
-    version: consent.version,
+    version,
     locale: readiness.locale,
     content: selected.version.content,
     sha256: readiness.sha256,
