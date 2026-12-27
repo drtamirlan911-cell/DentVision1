@@ -1113,6 +1113,7 @@ export interface RequiredConsentItem {
   link?: string;
 }
 export async function getRequiredConsents(): Promise<{ audience: string; allSatisfied: boolean; pending: string[]; items: RequiredConsentItem[] }> { return apiRequest('/api/compliance/consents/required'); }
+export async function getPatientRequiredConsents(): Promise<{ audience: string; allSatisfied: boolean; pending: string[]; items: RequiredConsentItem[] }> { return apiRequest('/api/patient-portal/consents/required'); }
 export async function updateConsent(type: string, accepted: boolean): Promise<any> { return apiRequest('/api/compliance/consents', { method: 'POST', body: JSON.stringify({ type, accepted }) }); }
 export async function getMedicalAccessLogs(patientId: string): Promise<any> { return apiRequest(`/api/compliance/medical/${patientId}`); }
 export async function getAIActions(): Promise<any> { return apiRequest('/api/compliance/ai'); }
