@@ -8,7 +8,7 @@ import * as api from '@/utils/api'
 const AGREEMENT_STATUS: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'error' }> = {
   DRAFT: { label: 'Проект', variant: 'default' },
   PENDING_COUNTERPART: { label: 'На согласовании', variant: 'warning' },
-  ACTIVE: { label: 'Действует', variant: 'success' },
+  ACTIVE: { label: 'Условия согласованы', variant: 'success' },
   SUPERSEDED: { label: 'Заменено новой версией', variant: 'default' },
   REJECTED: { label: 'Отклонено', variant: 'error' },
   CANCELLED: { label: 'Отменено', variant: 'default' },
@@ -105,7 +105,7 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
     mutationFn: ({ id, decision }: { id: string; decision: 'ACCEPT' | 'REJECT' }) =>
       api.decidePartnerAgreement(connection.id, id, organizationId, decision),
     onSuccess: (_data, variables) => {
-      setNotice(variables.decision === 'ACCEPT' ? 'Коммерческое соглашение принято и вступило в силу.' : 'Соглашение отклонено.')
+      setNotice(variables.decision === 'ACCEPT' ? 'Операционные коммерческие условия согласованы и сохранены в платформе. Это не заменяет отдельный юридический договор и ЭЦП.' : 'Коммерческие условия отклонены.')
       refresh()
     },
     onError: (error: any) => setNotice(error?.message || 'Не удалось обработать соглашение.'),
@@ -124,6 +124,9 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
       </button>
       {expanded && (
         <div className="space-y-3 border-t border-bdr-subtle p-3">
+          <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-txt-muted">
+            Здесь согласуются операционные параметры сотрудничества: комиссия, сроки оплаты, расчёты, цены услуг и доставка. Подтверждение в интерфейсе фиксирует решение пользователей в системе, но не заменяет отдельный юридический договор, проверку полномочий подписанта или ЭЦП НУЦ РК.
+          </p>
           {agreements.length === 0 && <p className="text-xs text-txt-muted">Соглашений пока нет. Первое предложение может создать любая сторона активного сотрудничества.</p>}
           {agreements.map((agreement: any) => {
             const status = AGREEMENT_STATUS[agreement.status] || AGREEMENT_STATUS.DRAFT
