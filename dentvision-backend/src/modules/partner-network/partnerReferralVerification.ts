@@ -8,12 +8,17 @@
  * exchange. Draft profiles, connections, locations and commercial agreements
  * can still be prepared before this point.
  */
+export function hasOrganizationVerificationLifecycle(settings: unknown): boolean {
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return false;
+  const value = settings as Record<string, unknown>;
+  return ['lifecycle', 'verification', 'ecosystemVisible']
+    .some((key) => Object.prototype.hasOwnProperty.call(value, key));
+}
+
 export function canExchangeClinicalReferralData(settings: unknown): boolean {
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return true;
   const value = settings as Record<string, unknown>;
-  const lifecycleManaged = ['lifecycle', 'verification', 'ecosystemVisible']
-    .some((key) => Object.prototype.hasOwnProperty.call(value, key));
-  if (!lifecycleManaged) return true;
+  if (!hasOrganizationVerificationLifecycle(value)) return true;
 
   return value.lifecycle === 'ACTIVE_VERIFIED'
     && value.verification === 'APPROVED'
