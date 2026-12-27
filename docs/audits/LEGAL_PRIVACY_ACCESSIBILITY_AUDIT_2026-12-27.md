@@ -34,7 +34,7 @@ This is a source/configuration review, not a legal opinion, penetration test, pr
 
 Legal source files are marked DRAFT or planned and contain placeholders for the operator's registered name, BIN/address, legal contact, approval date and Kazakh translation. The public Privacy page is hard-coded separately from the Markdown policy and made stronger claims than the reviewed evidence supported (for example, the exact IIN HMAC treatment and blanket encryption claims). The public Terms previously said an account could be deleted in Profile Settings, but no matching erasure action or endpoint was found.
 
-The candidate changes the public shell to visibly state that the current text is preliminary and not approved, and removes the inaccurate immediate-delete promise. This warning is not legal approval and does not close the legal blocker.
+The candidate changes the public shell to visibly state that the current text is preliminary and not approved, and removes the inaccurate immediate-delete promise. Public Privacy also names OpenAI as a processor when AI text/image generation features are used; precise contract, data region, retention and controller disclosures remain open. This warning is not legal approval and does not close the legal blocker.
 
 ### 2. Consent collection and patient access
 
@@ -46,7 +46,15 @@ The consent catalogue had public links into an internal Legal Engine path. Terms
 
 **Still open:** the server consent POST path needs an explicit caller-audience applicability audit; consent evidence must retain the precise accepted document version/hash, language, operator, purposes and disclosure details; AI assistant and image analysis require separate, evidenced choices. The patient medical-data consent remains P0.
 
-### 3. Cookie inventory and third parties
+### 4. Marketing-data minimisation
+
+The original clinic marketing context read completed appointment metadata, extracted ICD-10 diagnosis codes and counts, and included those values in the context sent to the configured OpenAI API. It also allowed arbitrary service labels from appointment metadata to reach the model. Patient names were not explicitly selected by the aggregate, but ICD data and small cohorts remain sensitive and can reveal health information.
+
+The follow-up candidate removes diagnosis/ICD fields and the ICD parsing routine from the marketing context. It only uses service names that match the clinic's currently active public price-list entries, suppresses service and month aggregates smaller than five records, and suppresses the total analysed appointment count below five. Tests cover diagnosis exclusion, allow-listed service labels and small-cohort suppression. This is a source-level reduction of the marketing prompt; it does not close the separate patient AI-assistant PHI processing review.
+
+The public Privacy draft now identifies OpenAI API as a processor for text/image generation when AI features are used. Its actual regions, retention, contract and data-use terms still need controller/legal confirmation.
+
+### 5. Cookie inventory and third parties
 
 The checked web source uses cookie names `accessToken`, `refreshToken`, and `dv_csrf`; `sessionStorage` includes `dv_tokens`; `localStorage` includes `dv_remember_me` and `dv_ui_prefs`. Google Fonts are loaded from Google domains. Google Identity Services loads only when `VITE_GOOGLE_CLIENT_ID` is configured. Sentry initializes only with `VITE_SENTRY_DSN`; the inspected configuration disables default PII and cookies.
 
@@ -54,17 +62,17 @@ No initialization of Google Analytics, Meta Pixel or Intercom was found in the c
 
 The old source cookie policy listed `_ga`, `_gid`, `_gat`, `_fbp`, `__cf_bm` and Intercom IDs and claimed that a preference panel existed. The candidate replaces that false inventory with a source-derived draft. An informational cookie notice and public inventory page are added, but the notice is explicitly not a consent manager; it does not block Google Fonts, Google Identity or Sentry until a user choice. Production/Preview clean-browser network capture remains required.
 
-### 4. Data residency and cross-border processing
+### 6. Data residency and cross-border processing
 
 Neon project metadata for `DentVision-DB` reports region `aws-us-east-2` (United States). This is not, by itself, proof that the production API's active `DATABASE_URL` points to this exact Neon project. The deployment owner must confirm the active connection and all replicas/backups/object-storage routes. If this project holds Kazakhstan personal data, a US region conflicts with the draft's Kazakhstan-only storage representation and requires a P0 remediation before launch. No production database tables or rows were queried.
 
-### 5. Data rights and erasure
+### 7. Data rights and erasure
 
 No direct account erasure endpoint or action was found in the reviewed profile/settings/auth routes. The candidate adds a Settings entry that opens an existing audited support ticket, prefilled as a request for deletion. It warns that the ticket does not erase records automatically. Support triage directs the request to privacy/legal and prohibits automatic deletion of clinical, financial and audit records.
 
 This is a request intake route only. A complete fulfilment process still needs identity verification, controller/legal review, per-data-set legal basis/retention matrix, decision and response notification, execution/backup handling, audit evidence and applicable response deadlines.
 
-### 6. Reviews, media and accessibility
+### 8. Reviews, media and accessibility
 
 The public Profile previously converted a missing rating to five stars. The candidate shows only a valid integer rating from 1 to 5, otherwise “Оценка не указана”. Before/after case images receive contextual alt text.
 
@@ -72,7 +80,7 @@ A static licensed stock-photo library was not obvious in the public asset paths 
 
 Shared UI contracts include semantic keyboard tabs and reduced-motion controls. Mobile/role gates check clipping, focus names, overflow and hit targets. A complete automated axe/WCAG 2.2 AA run, colour-contrast measurement across all themes/states, screen-reader review and keyboard-only end-to-end acceptance were not evidenced. Do not describe the platform as WCAG compliant.
 
-### 7. Payments, returns and unsubscribe
+### 9. Payments, returns and unsubscribe
 
 The inspected clinic billing screen shows plan selection and QR payment. That does not prove all billing providers or subscription products behave the same way. The draft Terms' recurring/renewal and pro-rata refund promises must be checked against every actual provider contract and the deployed UI before publication. The Marketplace offer contains detailed delivery/return timelines that this audit did not prove operationally.
 
@@ -105,4 +113,4 @@ Kazakhstan counsel must validate the live amendments/effective dates, health-sec
 
 ## Release decision
 
-**NOT READY.** The candidate improves truthful disclosure and fail-closed behavior but does not close Kazakhstan data residency, approved legal documents, medical and guardian consent, consent evidence, deletion fulfilment, network-level cookie inventory/withdrawal, marketing unsubscribe, contractual billing/returns or full accessibility acceptance. Do not merge or enable broad public patient onboarding until the P0/P1 items are closed.
+**NOT READY.** The candidate improves truthful disclosure and fail-closed behavior and removes diagnosis codes/free-form patient service labels from the marketing AI prompt, but does not close Kazakhstan data residency, approved legal documents, medical and guardian consent, consent evidence, deletion fulfilment, network-level cookie inventory/withdrawal, marketing unsubscribe, contractual billing/returns or full accessibility acceptance. Do not merge or enable broad public patient onboarding until the P0/P1 items are closed.

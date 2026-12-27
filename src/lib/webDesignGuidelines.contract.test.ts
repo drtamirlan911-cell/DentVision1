@@ -725,4 +725,32 @@ describe('web design system contracts', () => {
     expect(catalog).toContain('export function audienceMatches')
   })
 
+
+  it('makes the shop delivery estimate and exclusion from the payable amount prominent', () => {
+    const checkout = read('src/pages/shop/ShopCheckout.tsx')
+    const backend = read('dentvision-backend/src/modules/shop/shop.routes.ts')
+
+    expect(checkout).toContain('Доставка не входит в сумму оплаты сейчас.')
+    expect(checkout).toContain('Окончательная стоимость и условия доставки согласуются с продавцами отдельно')
+    expect(checkout).toContain('К оплате сейчас (товары, без доставки):')
+    expect(backend).toContain("deliveryChargeStatus: 'PREVIEW_ONLY'")
+    expect(backend).toContain('Delivery is a non-binding estimate at this stage')
+  })
+
+
+  it('excludes diagnoses, free-form patient data and small cohorts from AI marketing context', () => {
+    const context = read('dentvision-backend/src/modules/marketing/contentContext.ts')
+    const tests = read('dentvision-backend/src/modules/marketing/contentPlan.test.ts')
+    const privacy = read('src/pages/legal-public/Privacy.tsx')
+
+    expect(context).not.toContain('frequentDiagnoses')
+    expect(context).not.toContain('icdCode(')
+    expect(context).toContain('MIN_MARKETING_AGGREGATE_COUNT = 5')
+    expect(context).toContain('approvedServiceNames.has(name.toLowerCase())')
+    expect(context).toContain('service.count >= MIN_MARKETING_AGGREGATE_COUNT')
+    expect(tests).toContain('не включает диагнозы и МКБ-10')
+    expect(tests).toContain('не раскрывает малые когорты')
+    expect(privacy).toContain('OpenAI API — обработка контекста и генерация текста/изображений')
+  })
+
 })
