@@ -3,7 +3,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const legalRoutes = readFileSync(
-  resolve(process.cwd(), 'src/modules/legal/legal.routes.ts'),
+  resolve(process.cwd(), 'dentvision-backend/src/modules/legal/legal.routes.ts'),
+  'utf8',
+);
+
+const legalService = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/legal/legal.service.ts'),
   'utf8',
 );
 
@@ -71,6 +76,18 @@ describe('legal administration route contracts', () => {
     expect(route).toContain('ecpVerifiedAt: null');
     expect(route).toContain('ecpCertificateFingerprint: null');
     expect(route).toContain('ecpSignedPayloadHash: null');
+  });
+
+  it('records lifecycle transitions in audit history without creating false content revisions', () => {
+    const start = legalService.indexOf('export async function changeDocumentStatus(');
+    const end = legalService.indexOf('export const DOCUMENTS_PER_TYPE', start);
+    const transition = legalService.slice(start, end);
+
+    expect(transition).toContain('prisma.$transaction');
+    expect(transition).toContain('FOR UPDATE');
+    expect(transition).toContain('writeAuditLog');
+    expect(transition).not.toContain('legalDocumentVersion.create');
+    expect(transition).toContain('contentRevision: doc.version');
   });
 
 });
