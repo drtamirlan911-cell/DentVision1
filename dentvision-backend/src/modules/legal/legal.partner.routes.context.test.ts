@@ -146,7 +146,7 @@ describe('legal partner organization context isolation', () => {
     const response = await fetch(`${baseUrl}/api/partner/legal/onboard`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ legalName: 'Organization LLP', director: 'Authorized Director', address: 'Taraz, Kazakhstan', bin: '123456789012', iban: 'KZ123456789012345678', email: 'legal@example.test' }),
     });
 
     expect(response.status).toBe(200);
