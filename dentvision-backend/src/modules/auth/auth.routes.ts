@@ -5,6 +5,7 @@ import { hashPassword, comparePassword, assertPasswordPolicy } from '../../lib/p
 import { authenticate } from '../../middleware/auth.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import type { UserRole } from '@prisma/client';
+import { publicRegistrationRole } from './publicRegistrationRole.js';
 import { uid } from '../../lib/helpers.js';
 import { onboardPartner } from '../legal/legal.service.js';
 import { syncPersonFromClinicMember } from '../../lib/syncMembership.js';
@@ -392,20 +393,6 @@ authRouter.post('/demo-clinic', authenticate, async (req: AuthRequest, res) => {
 });
 
 
-/**
- * Public registration creates an unscoped account only. Clinic/partner roles
- * are granted later through organization onboarding or an explicit invitation,
- * where the role is attached to a verified organization/person scope.
- *
- * The requested role is intentionally ignored here: accepting OWNER/DOCTOR/LAB
- * would let an anonymous caller receive a privileged global User.role before
- * any organization membership exists. This is prohibited by the canonical IAM
- * model (Person → organization → role → permission → scope).
- */
-function publicRegistrationRole(_raw: unknown): UserRole {
-  return 'STUDENT';
-}
-
 authRouter.post('/register', async (req, res) => {
   try {
     const { email, password, firstName, lastName, phone, role } = req.body as { email: string; password: string; firstName: string; lastName: string; phone?: string; role?: string };
@@ -475,8 +462,9 @@ authRouter.post('/google', async (req, res) => {
       await prisma.user.update({ where: { id: user.id }, data: { googleId: profile.googleId } }).catch((e) => console.warn('[auth/google] could not record googleId:', isMissingColumnError(e, 'googleId') ? 'column missing in live DB (run `prisma migrate deploy`)' : e?.message));
     } else {
       const { firstName, lastName } = namesFromProfile(profile);
-      try { await prisma.user.create({ data: { id: uid(), email: profile.email, firstName, lastName, avatar: profile.picture || null, googleId: profile.googleId, role: 'STUDENT' } }); }
-      catch (createErr: any) { if (isMissingColumnError(createErr, 'googleId')) { console.warn('[auth/google] googleId column missing; creating user without it'); await prisma.user.create({ data: { id: uid(), email: profile.email, firstName, lastName, avatar: profile.picture || null, role: 'STUDENT' } }); } else throw createErr; }
+      const requestedRole = publicRegistrationRole((req.body || {}).role);
+      try { await prisma.user.create({ data: { id: uid(), email: profile.email, firstName, lastName, avatar: profile.picture || null, googleId: profile.googleId, role: requestedRole } }); }
+      catch (createErr: any) { if (isMissingColumnError(createErr, 'googleId')) { console.warn('[auth/google] googleId column missing; creating user without it'); await prisma.user.create({ data: { id: uid(), email: profile.email, firstName, lastName, avatar: profile.picture || null, role: requestedRole } }); } else throw createErr; }
       user = await prisma.user.findUnique({ where: { email: profile.email }, select: membershipSelect });
     }
     if (!user) return res.status(500).json({ ok: false, error: 'Не удалось создать аккаунт' });
