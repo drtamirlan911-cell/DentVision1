@@ -45,7 +45,7 @@ describe('patient portal account-link security contract', () => {
 
   it('does not let the legacy link endpoint claim cards from phone hints', () => {
     const start = portalRoute.indexOf("patientPortalRouter.post('/link'");
-    const end = portalRoute.indexOf('patientPortalRouter.use(requireConsent('patient'))', start);
+    const end = portalRoute.indexOf("patientPortalRouter.use(requireConsent('patient'))", start);
     const link = portalRoute.slice(start, end);
     expect(link).toContain('resolvePatientForUser');
     expect(link).not.toContain('phoneHint');
