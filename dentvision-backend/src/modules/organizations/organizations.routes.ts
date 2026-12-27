@@ -15,6 +15,7 @@ import { auditFromReq } from '../compliance/audit.service.js';
 import { createNotificationForMany, NOTIFICATION_TYPES } from '../../services/notification.service.js';
 import { ensureLegalTrustPackage, getLegalPartnerForContext, hasVerifiedKazakhstanEds } from '../legal/legal.trust.service.js';
 import { requiredLegalDocumentTypes } from '../legal/legal.service.js';
+import { normalizeKazakhstanLegalIdentifiers } from '../legal/kazakhstanLegalIdentifiers.js';
 import { TRIAL_DAYS } from '../billing/clinicSubscription.service.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 
@@ -455,16 +456,29 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
       return res.status(403).json({ ok: false, error: 'Юридические документы может оформлять только уполномоченный владелец организации', code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED' });
     }
     const legalName = String(body.legalName || org.name || '').trim();
-    const bin = String(body.bin || org.taxId || '').replace(/\\s+/g, '').trim();
     const director = String(body.director || `${req.user!.firstName} ${req.user!.lastName}`).trim();
     const address = String(body.address || org.address || '').trim();
-    const iban = String(body.iban || '').replace(/\\s+/g, '').trim().toUpperCase();
     const phone = String(body.phone || org.phone || '').trim();
-    const email = String(body.email || org.email || req.user!.email || '').trim().toLowerCase();
-    if (!legalName || !bin || !director || !address || !iban) return res.status(400).json({ ok: false, error: 'Заполните юридическое наименование, БИН/ИИН, руководителя, юридический адрес и IBAN.' });
-    if (!/^\\d{12}$/.test(bin)) return res.status(400).json({ ok: false, error: 'БИН/ИИН должен содержать ровно 12 цифр.', code: 'LEGAL_BIN_INVALID' });
-    if (!/^KZ[0-9A-Z]{18}$/.test(iban)) return res.status(400).json({ ok: false, error: 'IBAN должен иметь формат Казахстана: KZ и 18 буквенно-цифровых символов.', code: 'LEGAL_IBAN_INVALID' });
-    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({ ok: false, error: 'Проверьте контактный email.', code: 'LEGAL_EMAIL_INVALID' });
+    const identifierResult = normalizeKazakhstanLegalIdentifiers({
+      bin: body.bin || org.taxId || '',
+      iban: body.iban || '',
+      email: body.email || org.email || req.user!.email || '',
+    });
+    if (!legalName || !director || !address) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Заполните юридическое наименование, руководителя и юридический адрес.',
+        code: 'LEGAL_REQUIRED_FIELDS_MISSING',
+      });
+    }
+    if (!identifierResult.ok) {
+      return res.status(400).json({
+        ok: false,
+        error: identifierResult.error,
+        code: identifierResult.code,
+      });
+    }
+    const { bin, iban, email } = identifierResult;
     const orgSettings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
     const laboratoryType = String(orgSettings.laboratoryType || '').toUpperCase();
     const legalTypeByOrganization: Record<string, string> = {
