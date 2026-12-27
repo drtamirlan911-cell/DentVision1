@@ -120,14 +120,16 @@ export default function Register({ onBack }: RegisterProps) {
     for (const type of ['terms_of_service', 'privacy_policy'] as const) {
       const openedDocument = signupLegalDocs[type];
       const required = status.items.find((item) => item.type === type);
+      if (required?.status === 'accepted' && required.requiredVersion === openedDocument?.version) continue;
       if (
         !openedDocument
         || !required
-        || required.status === 'accepted'
         || required.status === 'unpublished'
         || required.documentStatus !== 'PUBLISHED'
         || required.requiredVersion !== openedDocument.version
-      ) continue;
+      ) {
+        throw new Error('Опубликованная редакция юридического документа изменилась или временно недоступна. Обновите документы и подтвердите согласие повторно.');
+      }
       await updateConsent(type, true, openedDocument.version);
     }
   };
