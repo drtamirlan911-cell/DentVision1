@@ -670,13 +670,14 @@ describe('web design system contracts', () => {
 
   it('records Terms and Privacy click-wrap for password and Google registration', () => {
     const register = read('src/pages/auth/Register.tsx')
-    expect(register).toContain("for (const type of ['terms_of_service', 'privacy_policy'])")
-    expect(register).toContain('await updateConsent(type, true)')
-    expect(register).toContain("document.status === 'unpublished'")
+    expect(register).toContain("getPublishedLegalConsentDocument('terms_of_service')")
+    expect(register).toContain("getPublishedLegalConsentDocument('privacy_policy')")
+    expect(register).toContain('await updateConsent(type, true, openedDocument.version)')
+    expect(register).toContain("required.documentStatus !== 'PUBLISHED'")
     expect(register).toContain('await recordMandatoryConsents()')
     expect(register).toContain('if (!agreed)')
-    expect(register).toContain('href="/terms"')
-    expect(register).toContain('href="/privacy"')
+    expect(register).toContain("'/terms?version='")
+    expect(register).toContain("'/privacy?version='")
   })
 
   it('does not fabricate a default five-star review and describes clinical case images', () => {
