@@ -1159,7 +1159,14 @@ export interface RequiredConsentStatus {
 }
 export async function getRequiredConsents(): Promise<RequiredConsentStatus> { return apiRequest('/api/compliance/consents/required'); }
 export async function getPatientRequiredConsents(): Promise<RequiredConsentStatus> { return apiRequest('/api/patient-portal/consents/required'); }
-export async function updateConsent(type: string, accepted: boolean, version?: string): Promise<any> { return apiRequest('/api/compliance/consents', { method: 'POST', body: JSON.stringify({ type, accepted, ...(accepted && version ? { version } : {}) }) }); }
+export function updateConsent(type: string, accepted: true, version: string): Promise<any>;
+export function updateConsent(type: string, accepted: false): Promise<any>;
+export async function updateConsent(type: string, accepted: boolean, version?: string): Promise<any> {
+  return apiRequest('/api/compliance/consents', {
+    method: 'POST',
+    body: JSON.stringify({ type, accepted, ...(accepted && version ? { version } : {}) }),
+  });
+}
 export async function getMedicalAccessLogs(patientId: string): Promise<any> { return apiRequest(`/api/compliance/medical/${patientId}`); }
 export async function getAIActions(): Promise<any> { return apiRequest('/api/compliance/ai'); }
 export async function confirmAIAction(id: string): Promise<any> { return apiRequest(`/api/compliance/ai/${id}/confirm`, { method: 'POST', body: '{}' }); }
@@ -1421,6 +1428,8 @@ export interface PatientAiStatus {
 export interface PatientAiMessage { id: string; role: 'user' | 'assistant'; content: string; createdAt: string; }
 export interface PatientAiReply { reply: string; toolsUsed: string[]; data: Record<string, unknown>; remaining: number; }
 export async function getPatientAiStatus(): Promise<PatientAiStatus> { const res = await apiRequest('/api/patient-portal/ai/status'); return res.data ?? res; }
+export function setPatientAiConsent(accepted: true, version: string): Promise<{ consented: boolean; version: string }>;
+export function setPatientAiConsent(accepted: false): Promise<{ consented: boolean; version: string }>;
 export async function setPatientAiConsent(accepted: boolean, version?: string): Promise<{ consented: boolean; version: string }> {
   const res = await apiRequest('/api/patient-portal/ai/consent', {
     method: 'POST',
