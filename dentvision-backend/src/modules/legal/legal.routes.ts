@@ -85,6 +85,51 @@ router.put('/templates/:id', validate(updateTemplateSchema), async (req, res, ne
   } catch (err) { next(err); }
 });
 
+/**
+ * Append a new draft version. Existing published and signed document
+ * snapshots are never edited in place.
+ */
+router.post('/templates/:id/versions', async (req, res, next) => {
+  try {
+    const templateId = String(req.params.id);
+    const content = typeof req.body?.content === 'string' ? req.body.content : '';
+    const changelog = typeof req.body?.changelog === 'string' ? req.body.changelog.trim() : '';
+    if (content.trim().length < 100 || content.length > 250_000) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Текст новой редакции должен содержать от 100 до 250 000 символов.',
+        code: 'LEGAL_TEMPLATE_CONTENT_INVALID',
+      });
+    }
+    if (changelog.length > 1_000) {
+      return res.status(400).json({ ok: false, error: 'Описание изменений слишком длинное.' });
+    }
+
+    const version = await prisma.$transaction(async (tx) => {
+      const template = await tx.legalTemplate.findUnique({ where: { id: templateId } });
+      if (!template) return null;
+      const nextVersion = template.currentVersion + 1;
+      await tx.legalTemplate.update({
+        where: { id: templateId },
+        data: { currentVersion: nextVersion },
+      });
+      return tx.legalTemplateVersion.create({
+        data: {
+          templateId,
+          version: nextVersion,
+          content,
+          status: 'DRAFT',
+          changelog: changelog || `Новая редакция v${nextVersion}`,
+          createdBy: uid(req),
+        },
+      });
+    });
+
+    if (!version) return res.status(404).json({ ok: false, error: 'Шаблон не найден' });
+    return res.status(201).json({ ok: true, data: version });
+  } catch (err) { next(err); }
+});
+
 router.post('/templates/:id/publish', async (req, res, next) => {
   try {
     const versionId = req.body.versionId;
