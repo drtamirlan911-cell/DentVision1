@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createHash } from 'node:crypto';
 import { authenticate } from '../../middleware/auth.js';
 import { requireSuperadmin } from '../../middleware/rbac.js';
 import { validate } from '../../middleware/validate.js';
@@ -24,6 +25,10 @@ router.use(requireSuperadmin);
 
 function uid(req: any): string { return req.user?.id || 'unknown'; }
 function qs(req: any, key: string): string | undefined { return req.query[key] as string | undefined; }
+
+function hashLegalContent(content: string): string {
+  return createHash('sha256').update(content, 'utf8').digest('hex');
+}
 
 router.get('/dashboard', async (_req, res, next) => {
   try { res.json({ ok: true, data: await getDashboardStats() }); }
@@ -54,7 +59,7 @@ router.post('/templates', validate(createTemplateSchema), async (req, res, next)
         action: 'legal.template_created',
         entity: 'legal_template',
         entityId: created.id,
-        details: { type, name, version: 1, status: 'DRAFT' },
+        details: { type, name, version: 1, status: 'DRAFT', contentSha256: hashLegalContent('') },
       }, tx);
       return created;
     });
@@ -116,6 +121,7 @@ router.put('/templates/:id', validate(updateTemplateSchema), async (req, res, ne
           toVersion: newVersion,
           changedFields: Object.keys(updateData),
           status: 'DRAFT',
+          contentSha256: hashLegalContent(latestVersion?.content || ''),
         },
       }, tx);
       return template;
@@ -169,7 +175,7 @@ router.post('/templates/:id/versions', async (req, res, next) => {
         action: 'legal.template_version_created',
         entity: 'legal_template',
         entityId: templateId,
-        details: { versionId: created.id, version: nextVersion, status: 'DRAFT', changelog: changelog || null },
+        details: { versionId: created.id, version: nextVersion, status: 'DRAFT', changelog: changelog || null, contentSha256: hashLegalContent(content) },
       }, tx);
       return created;
     });
@@ -242,6 +248,7 @@ router.post('/templates/:id/publish', async (req, res, next) => {
           fromStatus: version.status,
           toStatus: 'PUBLISHED',
           approvedBy: uid(req),
+          contentSha256: hashLegalContent(version.content),
         },
       }, tx);
       return { updated };
@@ -264,7 +271,7 @@ router.post('/templates/:id/archive', async (req, res, next) => {
       if (!template) return null;
       const versions = await tx.legalTemplateVersion.findMany({
         where: { templateId, status: 'PUBLISHED' },
-        select: { id: true, version: true },
+        select: { id: true, version: true, content: true },
         orderBy: { version: 'asc' },
       });
       await tx.legalTemplateVersion.updateMany({
@@ -275,7 +282,11 @@ router.post('/templates/:id/archive', async (req, res, next) => {
         action: 'legal.template_archived',
         entity: 'legal_template',
         entityId: templateId,
-        details: { type: template.type, name: template.name, archivedVersions: versions },
+        details: {
+          type: template.type,
+          name: template.name,
+          archivedVersions: versions.map((version) => ({ id: version.id, version: version.version, contentSha256: hashLegalContent(version.content) })),
+        },
       }, tx);
       return versions;
     });
