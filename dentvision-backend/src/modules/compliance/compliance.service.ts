@@ -1,4 +1,5 @@
 import prisma from '../../lib/prisma.js';
+import { assertCurrentConsentVersion } from './consentVersion.js';
 import { getEffectiveConsentCatalog, getConsentCatalogItem } from './consentDocuments.service.js';
 export { getConsentCatalogItem } from './consentDocuments.service.js';
 import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
@@ -153,12 +154,8 @@ export async function upsertConsent(
       code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
     });
   }
-  // An affirmative consent must identify the exact immutable edition shown
-  // to the user. Never silently substitute the latest version at click time.
   // Revocation remains available even after the current edition is unpublished.
-  if (accepted && (!version || version !== resolvedVersion)) {
-    throw Object.assign(new Error('Consent version is missing or no longer current'), { code: 'STALE_CONSENT_VERSION' });
-  }
+  assertCurrentConsentVersion(accepted, version, resolvedVersion);
 
   return prisma.$transaction(async (tx) => {
     const consent = await tx.consent.upsert({
