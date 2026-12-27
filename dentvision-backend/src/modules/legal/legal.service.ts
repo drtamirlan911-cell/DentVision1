@@ -91,14 +91,6 @@ export async function changeDocumentStatus(documentId: string, newStatus: string
       throw new Error(`Cannot transition from ${doc.status} to ${newStatus}. Allowed: ${allowed.join(', ')}`);
     }
 
-    const latestSnapshot = await tx.legalDocumentVersion.findFirst({
-      where: { documentId },
-      orderBy: { version: 'desc' },
-      select: { version: true },
-    });
-    const previousHistoryVersion = Math.max(doc.version, latestSnapshot?.version || 0);
-    const nextHistoryVersion = previousHistoryVersion + 1;
-
     const updated = await tx.legalDocument.update({
       where: { id: documentId },
       data: {
@@ -107,26 +99,13 @@ export async function changeDocumentStatus(documentId: string, newStatus: string
       },
     });
 
-    // A lifecycle transition creates an immutable history snapshot but does
-    // not change the signed content revision held on LegalDocument.version.
-    // That revision changes only when document content itself is edited.
-    await tx.legalDocumentVersion.create({
-      data: {
-        documentId,
-        version: nextHistoryVersion,
-        content: doc.content,
-        status: newStatus as any,
-        changelog,
-        createdBy: performedBy,
-      },
-    });
-
+    // Status transitions are lifecycle events, not new legal text editions.
+    // Keep the content revision stable for EDS payload binding; audit history
+    // records every transition without polluting the immutable content versions.
     return {
       updated,
       fromStatus: doc.status,
       toStatus: newStatus,
-      fromHistoryVersion: previousHistoryVersion,
-      toHistoryVersion: nextHistoryVersion,
       contentRevision: doc.version,
     };
   });
@@ -136,17 +115,17 @@ export async function changeDocumentStatus(documentId: string, newStatus: string
     action: 'STATUS_CHANGED',
     fromStatus: transition.fromStatus,
     toStatus: transition.toStatus,
-    fromVersion: transition.fromHistoryVersion,
-    toVersion: transition.toHistoryVersion,
+    fromVersion: transition.contentRevision,
+    toVersion: transition.contentRevision,
     diff: {
       status: { from: transition.fromStatus, to: transition.toStatus },
       contentRevision: transition.contentRevision,
+      changelog: changelog || null,
     },
     performedBy,
   });
   return transition.updated;
-}
-export const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
+}export const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
   CLINIC: ['CLINIC_AGREEMENT', 'NDA', 'DPA'],
   DIAGNOSTIC_CENTER: ['DIAGNOSTICS_AGREEMENT', 'NDA'],
   LABORATORY: ['LABORATORY_AGREEMENT', 'NDA'],
