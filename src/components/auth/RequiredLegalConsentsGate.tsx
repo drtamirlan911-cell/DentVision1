@@ -130,7 +130,7 @@ export function RequiredLegalConsentsGate({ children }: { children: React.ReactN
                     size="sm"
                     variant="primary"
                     className="min-h-11 shrink-0"
-                    loading={accept.isPending && accept.variables === item.type}
+                    loading={accept.isPending && accept.variables?.type === item.type}
                     disabled={accept.isPending}
                     onClick={() => accept.mutate({ type: item.type, version: item.requiredVersion })}
                   >
