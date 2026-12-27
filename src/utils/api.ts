@@ -1404,9 +1404,11 @@ export interface PatientAiStatus {
   linked: boolean;
   ageEligible: boolean;
   consented: boolean;
+  aiConsentRevocationAvailable: boolean;
   consentDocumentStatus: 'DRAFT' | 'PUBLISHED';
   consentDocumentLink: string | null;
   imageAnalysisConsented: boolean;
+  imageConsentRevocationAvailable: boolean;
   imageConsentDocumentStatus: 'DRAFT' | 'PUBLISHED';
   imageConsentDocumentLink: string | null;
   remaining: number;
