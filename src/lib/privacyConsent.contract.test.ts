@@ -63,4 +63,23 @@ describe('privacy and patient-consent release contracts', () => {
     expect(ui).toContain('возраст пациента не подтверждён как 18+')
   })
 
+  it('does not accept draft clinical medical-data consent', () => {
+    const catalog = read('dentvision-backend/src/modules/compliance/consent.catalog.ts')
+    const service = read('dentvision-backend/src/modules/compliance/compliance.service.ts')
+    const consentTests = read('dentvision-backend/src/modules/compliance/consent.catalog.test.ts')
+    expect(catalog).toContain("documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA'")
+    expect(service).toContain("accepted && catalogItem.documentStatus === 'DRAFT'")
+    expect(consentTests).toContain('preserves current-version legacy acceptance')
+  })
+
+  it('records purpose, locale, version and hash metadata in the existing audit log', () => {
+    const catalog = read('dentvision-backend/src/modules/compliance/consent.catalog.ts')
+    const routes = read('dentvision-backend/src/modules/compliance/compliance.routes.ts')
+    const patientAi = read('dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts')
+    expect(catalog).toContain('export function consentAuditDetails')
+    expect(catalog).toContain('documentHash: consent.documentHash ?? null')
+    expect(routes).toContain('details: consentAuditDetails(catalogItem, accepted)')
+    expect(patientAi).toContain('consentAuditDetails(AI_CONSENT_DOCUMENT!, accepted)')
+  })
+
 })

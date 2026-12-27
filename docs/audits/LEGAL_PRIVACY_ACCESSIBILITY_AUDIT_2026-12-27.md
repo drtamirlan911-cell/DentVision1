@@ -38,13 +38,16 @@ The candidate changes the public shell to visibly state that the current text is
 
 ### 2. Consent collection and patient access
 
-The server-side consent middleware is fail-closed. The patient portal client was not: a failure or missing response from `/api/compliance/consents/required` rendered the portal children. The candidate changes this to a closed error/retry state.
+The server-side consent middleware is fail-closed. The patient portal client also fails closed when the consent-status request errors or returns incomplete data.
 
-Registration had a checkbox but no links to the legal documents and no consent ledger write. The Google signup callback did not require the checkbox. The candidate links Terms/Privacy, requires the choice for password and Google registration, and records the two current consent types through the existing API. It retries this write if account creation succeeded but recording consent failed.
+Registration links to the public Terms and Privacy pages, requires the checkbox for password and Google registration, and records both current consent types through the existing API. The server derives the applicable audience from the authenticated role/workspace; a query parameter cannot select another party's consent set.
 
-The consent catalogue had public links into an internal Legal Engine path. Terms/Privacy now link to existing public routes. The patient data-processing consent now links to an explicitly unapproved information page, and the patient gate does not offer an Accept action for that unpublished text. Platform offer and AI consents remain unapproved and cannot be represented as completed.
+The patient data-processing consent is now explicitly marked DRAFT. The server rejects a new acceptance while the approved text is unpublished. Existing same-version accepted records remain recognised during review so current patients are not unexpectedly locked out. New or unconsented patients cannot pass the patient gate until the approved consent is published and accepted.
 
-**Still open:** the server consent POST path needs an explicit caller-audience applicability audit; consent evidence must retain the precise accepted document version/hash, language, operator, purposes and disclosure details; AI assistant and image analysis require separate, evidenced choices. The patient medical-data consent remains P0.
+Each consent acceptance/revocation writes server-derived evidence to the existing AuditLog: type, version, purpose code, locale, publication status, document URL and hash field, plus actor/IP/time. The current Consent row remains a one-row-per-user/type upsert; individual history is retained in AuditLog. The document hash is intentionally null for draft texts and must be populated from the exact approved rendered text before publication.
+
+AI assistant and image-analysis consents remain separate and unpublished. AI use also requires a patient-linked date of birth confirming age 18 or older. Under-18 patients and records without a valid birth date remain blocked until a verified legal-representative workflow is implemented. Revocation remains possible even if the patient link is later removed.
+
 
 ### 4. Marketing-data minimisation
 

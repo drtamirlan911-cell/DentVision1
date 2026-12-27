@@ -4,6 +4,7 @@ import {
   audienceMatches,
   requiredVersionFor,
   audienceForRole,
+  consentAuditDetails,
   type RequiredConsent,
 } from './consent.catalog.js'
 
@@ -103,6 +104,35 @@ describe('audienceForRole', () => {
     expect(status.items[0].status).toBe('unpublished');
     expect(status.items[0].documentStatus).toBe('DRAFT');
     expect(status.allSatisfied).toBe(true);
+  });
+
+  it('preserves current-version legacy acceptance while blocking new acceptance of draft clinical consent', () => {
+    const draft: RequiredConsent = {
+      type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Clinical data',
+      documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru',
+      mandatory: true, link: '/data-processing',
+    };
+    const existing = computeConsentStatus([draft], [{ type: 'data_processing', version: '1.0', accepted: true }], 'patient');
+    expect(existing.allSatisfied).toBe(true);
+    expect(existing.items[0].status).toBe('accepted');
+
+    const missing = computeConsentStatus([draft], [], 'patient');
+    expect(missing.allSatisfied).toBe(false);
+    expect(missing.items[0].status).toBe('unpublished');
+  });
+
+  it('builds server-derived metadata for consent accept and revoke events', () => {
+    const item: RequiredConsent = {
+      type: 'ai_assistant', version: '2.0', audience: ['patient'], title: 'AI',
+      documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru',
+      documentHash: null, mandatory: false, link: '/patient-ai-consent',
+    };
+    expect(consentAuditDetails(item, true)).toEqual({
+      consentType: 'ai_assistant', accepted: true, documentVersion: '2.0',
+      documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru',
+      documentHash: null, documentLink: '/patient-ai-consent',
+    });
+    expect(consentAuditDetails(item, false).accepted).toBe(false);
   });
 
 })

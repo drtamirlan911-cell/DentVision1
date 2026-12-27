@@ -16,7 +16,7 @@ import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
 import { upsertConsent } from '../compliance/compliance.service.js';
-import { REQUIRED_CONSENTS, audienceForRole } from '../compliance/consent.catalog.js';
+import { REQUIRED_CONSENTS, audienceForRole, consentAuditDetails } from '../compliance/consent.catalog.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import type { AuthRequest } from '../../types/index.js';
 
@@ -105,7 +105,7 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
       action: accepted ? 'PATIENT_AI_CONSENT_ACCEPTED' : 'PATIENT_AI_CONSENT_REVOKED',
       entity: 'consent',
       entityId: AI_CONSENT_TYPE + '@' + record.version,
-      details: { accepted, clinicId: patient?.clinicId ?? null },
+      details: { ...consentAuditDetails(AI_CONSENT_DOCUMENT!, accepted), clinicId: patient?.clinicId ?? null },
     });
     return res.json({ ok: true, data: { consented: accepted, version: record.version } });
   } catch (e: any) {

@@ -24,6 +24,7 @@ import {
   REQUIRED_CONSENTS,
   audienceForRole,
   audienceMatches,
+  consentAuditDetails,
 } from './consent.catalog.js';
 import { auditFromReq } from './audit.service.js';
 import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
@@ -130,6 +131,7 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
       action: `CONSENT_${accepted ? 'ACCEPTED' : 'REVOKED'}`,
       entity: 'consent',
       entityId: `${type}@${catalogItem.version}`,
+      details: consentAuditDetails(catalogItem, accepted),
     });
     return res.json({ ok: true, data: consent } satisfies ApiResponse);
   } catch (error) {
