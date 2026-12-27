@@ -96,7 +96,11 @@ export function Assistant() {
   });
 
   const consent = useMutation({
-    mutationFn: ({ accepted, version }: { accepted: boolean; version?: string }) => api.setPatientAiConsent(accepted, version),
+    mutationFn: ({ accepted, version }: { accepted: boolean; version?: string }) => {
+      if (!accepted) return api.setPatientAiConsent(false)
+      if (!version) throw new Error('Обновите страницу и откройте актуальную редакцию согласия')
+      return api.setPatientAiConsent(true, version)
+    },
     onSuccess: () => {
       setError('');
       queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] });
@@ -109,7 +113,11 @@ export function Assistant() {
   });
 
   const imageConsent = useMutation({
-    mutationFn: ({ accepted, version }: { accepted: boolean; version?: string }) => api.updateConsent('ai_image_analysis', accepted, version),
+    mutationFn: ({ accepted, version }: { accepted: boolean; version?: string }) => {
+      if (!accepted) return api.updateConsent('ai_image_analysis', false)
+      if (!version) throw new Error('Обновите страницу и откройте актуальную редакцию согласия')
+      return api.updateConsent('ai_image_analysis', true, version)
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] }),
     onError: (e: any) => {
       if (e?.code === 'STALE_CONSENT_VERSION') void queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] });
