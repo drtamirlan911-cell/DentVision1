@@ -16,8 +16,8 @@ import { isAdultPatient } from '../patient-portal/patientAge.js';
 import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
-import { upsertConsent } from '../compliance/compliance.service.js';
-import { REQUIRED_CONSENTS, audienceForRole, consentAuditDetails, isConsentDocumentPublishable } from '../compliance/consent.catalog.js';
+import { getRequiredConsents, upsertConsent } from '../compliance/compliance.service.js';
+import { REQUIRED_CONSENTS, audienceForRole, consentAuditDetails } from '../compliance/consent.catalog.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import type { AuthRequest } from '../../types/index.js';
 
@@ -31,13 +31,10 @@ const AI_IMAGE_CONSENT_DOCUMENT = REQUIRED_CONSENTS.find((item) => item.type ===
 const HISTORY_TURNS = 12;
 
 async function hasCurrentConsent(userId: string, type: string): Promise<boolean> {
-  const document = REQUIRED_CONSENTS.find((item) => item.type === type);
-  if (!document || !isConsentDocumentPublishable(document)) return false;
-  const row = await prisma.consent.findUnique({
-    where: { userId_type: { userId, type } },
-    select: { accepted: true, version: true },
-  });
-  return Boolean(row?.accepted && row.version === document.version);
+  // Reuse the same version + hash + locale + purpose evidence check as the
+  // workspace API gate. The mutable Consent row alone is never sufficient.
+  const status = await getRequiredConsents(userId, 'patient');
+  return status.items.some((item) => item.type === type && item.status === 'accepted');
 }
 
 /**
@@ -179,7 +176,7 @@ aiPatientRouter.post('/chat', async (req: AuthRequest, res) => {
     if (!isAdultPatient(match.birthDate)) {
       return res.status(403).json({ ok: false, error: 'ИИ-ассистент доступен только совершеннолетним пациентам с подтверждённой датой рождения' });
     }
-    if (!(await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus))) {
+    if (!(await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE))) {
       return res.status(412).json({ ok: false, error: 'CONSENT_REQUIRED' });
     }
 
