@@ -10,14 +10,7 @@ import { PageHeader } from '../components/ui/ds/StatCard';
 import { Switch } from '@/components/ui/ds/Misc';
 import { useToast } from '@/components/ui/ds/Toast';
 
-const CONSENT_TYPES = [
-  { key: 'PERSONAL_DATA', label: 'Обработка персональных данных', desc: 'ФИО, телефон, email для оказания услуг' },
-  { key: 'MEDICAL_DATA', label: 'Обработка медицинских данных', desc: 'История болезни, диагнозы, лечение' },
-  { key: 'PHOTO_PROCESSING', label: 'Фото и снимки', desc: 'КТ, рентген, внутриротовые фото' },
-  { key: 'AI_ANALYSIS', label: 'AI-анализ данных', desc: 'Использование ИИ для диагностики и рекомендаций' },
-  { key: 'MARKETING', label: 'Маркетинговые коммуникации', desc: 'Уведомления об акциях и новостях' },
-  { key: 'EDUCATION', label: 'Обучение', desc: 'Доступ к образовательным материалам' },
-];
+
 
 export default function SecurityCompliance() {
   const toast = useToast();
@@ -26,6 +19,7 @@ export default function SecurityCompliance() {
   const [dashboard, setDashboard] = useState<any>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [consents, setConsents] = useState<any[]>([]);
+  const [requiredConsentItems, setRequiredConsentItems] = useState<Awaited<ReturnType<typeof api.getRequiredConsents>>['items']>([]);
   const [aiActions, setAiActions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,16 +27,18 @@ export default function SecurityCompliance() {
   const load = async () => {
     setLoading(true);
     try {
-      const [dash, sess, cons, ai] = await Promise.all([
+      const [dash, sess, cons, ai, required] = await Promise.all([
         api.getComplianceDashboard().catch(() => null),
         api.getSessions().catch(() => []),
         api.getConsents().catch(() => []),
         api.getAIActions().catch(() => []),
+        api.getRequiredConsents().catch(() => null),
       ]);
       setDashboard(dash);
       setSessions(Array.isArray(sess) ? sess : []);
       setConsents(Array.isArray(cons) ? cons : []);
       setAiActions(Array.isArray(ai) ? ai : []);
+      setRequiredConsentItems(Array.isArray(required?.items) ? required.items : []);
     } catch { /* ignore */ }
     setLoading(false);
   };
@@ -52,16 +48,22 @@ export default function SecurityCompliance() {
     load();
   }, [user]);
 
-  const handleConsent = async (type: string, accepted: boolean) => {
+  const handleConsent = async (type: string, accepted: boolean, version?: string) => {
     setBusy(`consent-${type}`);
     try {
-      await api.updateConsent(type, accepted);
+      if (accepted) {
+        if (!version) throw new Error('Откройте опубликованную редакцию документа перед подтверждением');
+        await api.updateConsent(type, true, version);
+      } else {
+        await api.updateConsent(type, false);
+      }
       toast.success(accepted ? 'Согласие сохранено' : 'Согласие отозвано');
       await load();
-    } catch {
-      toast.error('Ошибка сохранения согласия');
+    } catch (error) {
+      toast.error((error as Error)?.message || 'Ошибка сохранения согласия');
+    } finally {
+      setBusy(null);
     }
-    setBusy(null);
   };
 
   const handleExpireSession = async (id: string) => {
@@ -94,7 +96,7 @@ export default function SecurityCompliance() {
     setBusy(null);
   };
 
-  const consentMap = new Map(consents.map((c) => [c.type, c.accepted]));
+  const consentMap = new Map(consents.map((consent) => [consent.type, consent.accepted]));
 
   return (
     <div className="max-w-full md:max-w-4xl mx-auto p-4 md:p-6 space-y-6 overflow-x-hidden">
@@ -194,20 +196,69 @@ export default function SecurityCompliance() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {CONSENT_TYPES.map(({ key, label, desc }) => {
-                const accepted = consentMap.get(key) ?? false;
+              {requiredConsentItems.length === 0 ? (
+                <p className="py-4 text-center text-sm text-txt-muted">Для этой роли нет доступных согласий в опубликованном каталоге.</p>
+              ) : requiredConsentItems.map((item) => {
+                const storedAccepted = consentMap.get(item.type) === true;
+                const currentAccepted = item.status === 'accepted';
+                const separateFlow = ['platform_offer', 'ai_assistant', 'ai_image_analysis'].includes(item.type);
+                const canAccept = !separateFlow
+                  && item.documentStatus === 'PUBLISHED'
+                  && Boolean(item.requiredVersion)
+                  && item.status !== 'accepted';
+                const canWithdraw = !separateFlow && storedAccepted;
                 return (
-                  <div key={key} className="flex items-center justify-between">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-txt-primary">{label}</p>
-                      <p className="text-xs text-txt-muted">{desc}</p>
+                  <div key={item.type} className="flex flex-col gap-3 rounded-xl border border-bdr-subtle p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-txt-primary">{item.title}</p>
+                      <p className="mt-1 text-xs text-txt-muted">
+                        {item.status === 'accepted'
+                          ? `Принята актуальная редакция ${item.requiredVersion}`
+                          : item.status === 'stale'
+                            ? `Прежняя редакция ${item.acceptedVersion || 'неизвестна'} устарела; требуется новое подтверждение`
+                            : item.status === 'unpublished'
+                              ? 'Нет утверждённой и опубликованной редакции. Принятие заблокировано.'
+                              : `Требуется ознакомление с редакцией ${item.requiredVersion}`}
+                      </p>
+                      {item.documentStatus === 'PUBLISHED' && item.link && (
+                        <a href={item.link} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-xs font-medium text-dv-gold underline underline-offset-2">
+                          Открыть редакцию {item.requiredVersion}
+                        </a>
+                      )}
+                      {separateFlow && (
+                        <p className="mt-1 text-xs text-txt-muted">
+                          {item.type === 'platform_offer'
+                            ? 'Подписание оферты выполняется уполномоченным представителем организации через юридический кабинет и ЭЦП.'
+                            : 'Отдельное согласие управляется в личном кабинете пациента; общий переключатель не используется.'}
+                        </p>
+                      )}
                     </div>
-                    <Switch
-                      checked={accepted}
-                      disabled={busy === `consent-${key}`}
-                      onCheckedChange={(next) => handleConsent(key, next)}
-                      ariaLabel={label}
-                    />
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {!separateFlow && (
+                        <Switch
+                          checked={currentAccepted}
+                          disabled={busy === `consent-${item.type}` || (!currentAccepted && !canAccept)}
+                          onCheckedChange={(next) => void handleConsent(item.type, next, item.requiredVersion)}
+                          ariaLabel={item.title}
+                        />
+                      )}
+                      {canWithdraw && item.status !== 'accepted' && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="min-h-11"
+                          disabled={busy === `consent-${item.type}`}
+                          onClick={() => void handleConsent(item.type, false)}
+                        >
+                          Отозвать прежнее согласие
+                        </Button>
+                      )}
+                      {separateFlow && item.type !== 'platform_offer' && (
+                        <Button size="sm" variant="secondary" className="min-h-11" onClick={() => window.location.assign('/patient-portal/assistant')}>
+                          Открыть
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
