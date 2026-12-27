@@ -182,7 +182,7 @@ export async function createDraftDocumentsForPartner(
     ? commissionByType[type]
     : Number(partner.commission);
 
-  const variables: Record<string, unknown> = {
+  const variables: Record<string, any> = {
     PartnerName: partner.legalName || '',
     PartnerBIN: partner.bin || '',
     PartnerDirector: partner.director || '',
