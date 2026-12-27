@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inspectLegalConsentDocument } from './consentDocuments.service.js';
+import { CONSENT_LEGAL_TEMPLATE_TYPES, inspectLegalConsentDocument } from './consentDocuments.service.js';
 
 const approved = `---
 document_id: CONSENT-01
@@ -14,6 +14,13 @@ requires_legal_review: false
 `;
 
 describe('published consent document readiness', () => {
+
+  it('keeps image analysis consent separate from text AI assistant consent', () => {
+    expect(CONSENT_LEGAL_TEMPLATE_TYPES.ai_assistant).toBe('PATIENT_AI_CONSENT');
+    expect(CONSENT_LEGAL_TEMPLATE_TYPES.ai_image_analysis).toBe('PATIENT_AI_IMAGE_CONSENT');
+    expect(CONSENT_LEGAL_TEMPLATE_TYPES.ai_assistant).not.toBe(CONSENT_LEGAL_TEMPLATE_TYPES.ai_image_analysis);
+  });
+
   it('hashes only approved, complete text in a supported locale', () => {
     const result = inspectLegalConsentDocument(approved);
     expect(result.ready).toBe(true);
