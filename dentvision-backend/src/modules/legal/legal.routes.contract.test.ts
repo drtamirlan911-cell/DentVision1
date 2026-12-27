@@ -105,6 +105,8 @@ describe('legal administration route contracts', () => {
       expect(route).toContain('prisma.$transaction');
       expect(route).toContain('FOR UPDATE');
     }
+    expect(update).toContain('latestVersion?.content ||');
+    expect(update).toContain("status: 'DRAFT'");
     expect(publish).toContain("action: 'legal.template_version_published'");
     expect(archive).toContain("action: 'legal.template_archived'");
   });
