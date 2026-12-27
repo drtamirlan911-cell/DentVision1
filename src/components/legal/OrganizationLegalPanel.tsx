@@ -346,7 +346,7 @@ export default function OrganizationLegalPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><FileCheck2 size={17} className="text-dv-gold" /> Юридический пакет организации</CardTitle>
           <p className="text-xs leading-5 text-txt-muted">{org.name} · {org.type}</p>
-          <p className="text-xs leading-5 text-txt-muted">Этот раздел предназначен для юридических реквизитов и договоров. Аккаунт и рабочий кабинет создаются отдельно — юридическую форму не нужно проходить, чтобы начать настройку профиля организации.</p>
+          <p className="text-xs leading-5 text-txt-muted">Этот раздел предназначен для юридических реквизитов и договоров. Он не нужен для создания аккаунта и первичной настройки кабинета: сначала можно подготовить рабочий профиль, а реквизиты внести перед оформлением договоров и юридической проверкой.</p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
