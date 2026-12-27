@@ -54,7 +54,7 @@ describe('patient portal canonical branch ownership', () => {
 
   it('keeps record linking available before medical-data consent and does not return internal patient IDs', () => {
     const linkStart = source.indexOf("patientPortalRouter.post('/link'");
-    const consentGate = source.indexOf('patientPortalRouter.use(requireConsent('patient'))');
+    const consentGate = source.indexOf("patientPortalRouter.use(requireConsent('patient'))");
     expect(linkStart).toBeGreaterThanOrEqual(0);
     expect(linkStart).toBeLessThan(consentGate);
     const linkRoute = source.slice(linkStart, consentGate);
