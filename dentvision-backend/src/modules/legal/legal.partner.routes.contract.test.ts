@@ -76,6 +76,31 @@ describe('legal partner workflow security contracts', () => {
     expect(onboardingService).not.toContain('if (template) {');
   });
 
+  it('completes only missing contract types for existing organizations', () => {
+    expect(trustService).toContain('createDraftDocumentsForPartner(existing, input.userId, { onlyMissing: true })');
+    const service = read('dentvision-backend/src/modules/legal/legal.service.ts');
+    const helperStart = service.indexOf('export async function createDraftDocumentsForPartner');
+    const helperEnd = service.indexOf('export async function onboardPartner', helperStart);
+    const helper = service.slice(helperStart, helperEnd);
+    expect(helper).toContain('if (options.onlyMissing)');
+    expect(helper).toContain('existingTypes');
+    expect(helper).toContain('requiredTypes.filter((requiredType) => !existingTypes.has(requiredType))');
+  });
+
+  it('does not update organisation verification status when legal templates are missing', () => {
+    const block = routeBlock(
+      organizationRoutes,
+      "organizationsRouter.post('/me/legal'",
+      "organizationsRouter.post('/me/verification'",
+    );
+    expect(block).toContain('normalizeKazakhstanLegalIdentifiers');
+    expect(block).toContain('LEGAL_TEMPLATES_MISSING');
+    expect(block).toContain('if (!pkg.partner)');
+    expect(block.indexOf('if (pkg.missingTypes.length)')).toBeLessThan(block.indexOf('prisma.organization.update'));
+    expect(block).toContain('createdDocuments: pkg.createdDocuments || []');
+    expect(block).not.toContain('req.user!.firstName} ${req.user!.lastName');
+  });
+
   it('records an in-platform acknowledgement without claiming EDS or executing the contract', () => {
     const block = routeBlock(
       legalRoutes,
