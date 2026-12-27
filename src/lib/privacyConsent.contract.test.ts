@@ -119,11 +119,17 @@ describe('privacy and patient-consent release contracts', () => {
   it('records purpose, locale, version and hash metadata in the existing audit log', () => {
     const catalog = read('dentvision-backend/src/modules/compliance/consent.catalog.ts')
     const routes = read('dentvision-backend/src/modules/compliance/compliance.routes.ts')
+    const service = read('dentvision-backend/src/modules/compliance/compliance.service.ts')
     const patientAi = read('dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts')
     expect(catalog).toContain('export function consentAuditDetails')
     expect(catalog).toContain('documentHash: consent.documentHash ?? null')
-    expect(routes).toContain('details: consentAuditDetails(catalogItem, accepted)')
-    expect(patientAi).toContain('consentAuditDetails(consentDocument, accepted)')
+    expect(service).toContain('export async function getConsentAuditEvidence(')
+    expect(service).toContain('withdrawnPreviousEdition: !accepted && Boolean(previousAcceptance)')
+    expect(routes).toContain('getConsentAuditEvidence(req.user!.id, type, consent.version, accepted)')
+    expect(routes).toContain('entityId: `${type}@${consent.version}`')
+    expect(routes).toContain('details: auditEvidence')
+    expect(patientAi).toContain('getConsentAuditEvidence(req.user.id, AI_CONSENT_TYPE, record.version, accepted)')
+    expect(patientAi).toContain('details: { ...auditEvidence, clinicId: patient?.clinicId ?? null }')
   })
 
   it('requires a verified adult DOB before patient AI or image analysis', () => {
