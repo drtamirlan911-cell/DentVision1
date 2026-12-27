@@ -21,7 +21,8 @@ describe('patient AI consent catalogue contracts', () => {
   it('records audit metadata from the same effective document edition used for acceptance', () => {
     expect(source).toContain('const displayedVersion = typeof req.body.version === \'string\' ? req.body.version : undefined');
     expect(source).toContain('accepted ? displayedVersion : undefined');
-    expect(source).toContain('consentAuditDetails(consentDocument, accepted)');
+    expect(source).toContain('getConsentAuditEvidence(req.user.id, AI_CONSENT_TYPE, record.version, accepted)');
+    expect(source).toContain('details: { ...auditEvidence, clinicId: patient?.clinicId ?? null }');
     expect(source).not.toContain('consentAuditDetails(AI_CONSENT_DOCUMENT!');
   });
 });
