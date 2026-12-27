@@ -1,4 +1,5 @@
 import prisma from '../../lib/prisma.js';
+import { inspectLegalTemplateApproval } from '../compliance/consentDocuments.service.js';
 import { generateDocumentNumber, nextSequenceFromDb } from './legal.number.js';
 import { writeAuditLog } from './legal.audit.js';
 import { buildPlatformVars } from './legal.constants.js';
@@ -153,6 +154,8 @@ export async function createDraftDocumentsForPartner(
 
   const latestTemplateByType = new Map<string, (typeof templates)[number]>();
   for (const template of templates) {
+    const published = template.versions[0];
+    if (!published || !inspectLegalTemplateApproval(published.content).ready) continue;
     const type = String(template.type).toUpperCase();
     if (!latestTemplateByType.has(type)) latestTemplateByType.set(type, template);
   }
@@ -257,6 +260,8 @@ export async function onboardPartner(data: any, createdBy: string) {
   });
   const latestTemplateByType = new Map<string, (typeof templates)[number]>();
   for (const template of templates) {
+    const published = template.versions[0];
+    if (!published || !inspectLegalTemplateApproval(published.content).ready) continue;
     const type = String(template.type).toUpperCase();
     if (!latestTemplateByType.has(type)) latestTemplateByType.set(type, template);
   }
