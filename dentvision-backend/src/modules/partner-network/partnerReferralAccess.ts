@@ -1,5 +1,6 @@
 import prisma from '../../lib/prisma.js';
 import { parseTengeToMinor } from '../../lib/money.js';
+import { canExchangeClinicalReferralData } from './partnerReferralVerification.js';
 
 export type PartnerReferralAssignmentInput = {
   clinicId: string;
@@ -92,7 +93,7 @@ export async function validatePartnerReferralAssignment(
   const [clinicOrganization, partnerOrganization] = await Promise.all([
     prisma.organization.findFirst({
       where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
-      select: { id: true },
+      select: { id: true, settings: true },
     }),
     prisma.organization.findFirst({
       where: {
@@ -101,7 +102,7 @@ export async function validatePartnerReferralAssignment(
         originalId: centerId || labId,
         archivedAt: null,
       },
-      select: { id: true, type: true, originalType: true, originalId: true },
+      select: { id: true, type: true, originalType: true, originalId: true, settings: true },
     }),
   ]);
   if (!clinicOrganization) {
@@ -109,6 +110,22 @@ export async function validatePartnerReferralAssignment(
   }
   if (!partnerOrganization) {
     return { ok: false, status: 404, code: 'PARTNER_ORGANIZATION_NOT_FOUND', error: 'Организация выбранного партнёра не найдена или отключена' };
+  }
+  if (!canExchangeClinicalReferralData(clinicOrganization.settings)) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'CLINIC_VERIFICATION_REQUIRED',
+      error: 'Передача клинических направлений откроется после завершения проверки клиники. Настройка кабинета и обычная работа с ним доступны отдельно.',
+    };
+  }
+  if (!canExchangeClinicalReferralData(partnerOrganization.settings)) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'PARTNER_VERIFICATION_REQUIRED',
+      error: 'Партнёр может продолжать настройку кабинета, каталога и коммерческих условий. Передача клинических направлений откроется после завершения проверки организации.',
+    };
   }
   const clinicBranch = await prisma.branch.findFirst({
     where: { id: clinicBranchId, organizationId: clinicOrganization.id, active: true },
