@@ -761,6 +761,16 @@ export function resolveRoleOnboardingScenario(context: RoleOnboardingContext): R
   }
 
   if (scopeType === "ACADEMY" || scopeType === "LECTURER" || roleKey === "lecturer" || roleKey === "academy_owner") {
+    if (roleKey === "student") {
+      const copy = {
+        title: "Ваш учебный кабинет",
+        description: "Продолжайте назначенное обучение, открывайте учебные материалы и следите за собственным прогрессом.",
+        benefits: ["Доступные курсы и программы", "Личный учебный прогресс", "Результаты и сертификаты при наличии"],
+        setup: "Проверьте профиль и откройте список доступных курсов.",
+      };
+      return withRoleCopy("personal:student", roleKey, roleLabel, copy, PERSONAL_TASKS.student, permissions, pages, GLOBAL_TOUR);
+    }
+
     const lecturer = roleKey === "lecturer";
     const copy = lecturer ? {
       title: "Развивайте профессиональный образовательный профиль",

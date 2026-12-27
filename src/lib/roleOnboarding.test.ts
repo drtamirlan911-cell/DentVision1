@@ -190,6 +190,16 @@ describe("resolveRoleOnboardingScenario", () => {
     ]);
   });
 
+  it("keeps academy students in the personal learning scenario, not academy administration", () => {
+    const scenario = resolveRoleOnboardingScenario({
+      permissions: ["academy.read"],
+      workspace: { scopeType: "ACADEMY", roleKey: "student", roleLabel: "Студент" },
+    });
+    expect(scenario.key).toBe("personal:student");
+    expect(scenario.title).toContain("учебный кабинет");
+    expect(scenario.tasks.some((item) => item.id === "academy.team")).toBe(false);
+  });
+
   it("assigns distinct tours to clinic, finance, diagnostics, laboratory and commercial workspaces", () => {
     const cases = [
       { context: { permissions: ["*"], workspace: { scopeType: "CLINIC", roleKey: "clinic.owner", roleLabel: "Владелец" } }, marker: "clinic-schedule" },

@@ -589,8 +589,8 @@ export default function DentalLabPlatform() {
       </Card>
       </>}
       {effectiveTab === 'board' && <>
+        <div data-onboarding="dental-lab-production-navigation">
         <Tabs
-          data-onboarding="dental-lab-production-navigation"
           size="sm"
           ariaLabel="Фильтр по этапам производства — используйте горизонтальную прокрутку"
           tabs={[
@@ -605,6 +605,7 @@ export default function DentalLabPlatform() {
           onChange={(id) => setFilter(id === 'all' ? undefined : id)}
           className="mb-2"
         />
+        </div>
         {orders.isLoading ? (
           <Card padding="lg"><p className="m-0 text-sm text-txt-muted">Загружаем производственную очередь…</p></Card>
         ) : orders.isError ? (
