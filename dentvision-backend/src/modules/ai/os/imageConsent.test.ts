@@ -6,6 +6,16 @@ const { clinicFindUnique, patientFindFirst, consentFindUnique } = vi.hoisted(() 
   consentFindUnique: vi.fn(),
 }));
 
+vi.mock('../../compliance/consent.catalog.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../compliance/consent.catalog.js')>();
+  return {
+    ...original,
+    REQUIRED_CONSENTS: original.REQUIRED_CONSENTS.map((item) =>
+      item.type === 'ai_image_analysis' ? { ...item, documentStatus: 'PUBLISHED' as const, link: '/ai-image-consent' } : item,
+    ),
+  };
+});
+
 vi.mock('../../../lib/prisma.js', () => ({
   default: {
     clinic: { findUnique: clinicFindUnique },
@@ -67,14 +77,13 @@ describe('checkImageAnalysisConsent — the clinic gate', () => {
 describe('checkImageAnalysisConsent — the patient gate', () => {
   beforeEach(() => clinicFindUnique.mockResolvedValue(CLINIC_ON));
 
-  it('allows an unregistered patient on the clinic decision alone', async () => {
+  it('denies an unregistered patient even when the clinic enabled the feature', async () => {
     patientFindFirst.mockResolvedValue({ userId: null });
 
     await expect(checkImageAnalysisConsent('c1', 'p1')).resolves.toEqual({
-      allowed: true,
-      patientRegistered: false,
+      allowed: false,
+      reason: 'PATIENT_NOT_ASKED',
     });
-    // Nobody to ask, so nothing is looked up.
     expect(consentFindUnique).not.toHaveBeenCalled();
   });
 

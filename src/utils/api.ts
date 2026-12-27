@@ -1330,11 +1330,25 @@ export async function getOrganizationTypes(): Promise<any> { return apiRequest('
 export async function getRoles(): Promise<any> { return apiRequest('/api/iam/roles'); }
 export async function assignPersonRole(personId: string, roleId: string, scopeType?: string, scopeId?: string): Promise<any> { return apiRequest(`/api/iam/persons/${personId}/roles`, { method: 'POST', body: JSON.stringify({ roleId, scopeType, scopeId }) }); }
 export async function removePersonRole(personId: string, roleId: string): Promise<any> { return apiRequest(`/api/iam/persons/${personId}/roles/${roleId}`, { method: 'DELETE' }); }
-export interface PatientAiStatus { linked: boolean; consented: boolean; remaining: number; dailyLimit: number; }
+export interface PatientAiStatus {
+  linked: boolean;
+  consented: boolean;
+  consentDocumentStatus: 'DRAFT' | 'PUBLISHED';
+  consentDocumentLink: string | null;
+  imageAnalysisConsented: boolean;
+  imageConsentDocumentStatus: 'DRAFT' | 'PUBLISHED';
+  imageConsentDocumentLink: string | null;
+  remaining: number;
+  dailyLimit: number;
+}
 export interface PatientAiMessage { id: string; role: 'user' | 'assistant'; content: string; createdAt: string; }
 export interface PatientAiReply { reply: string; toolsUsed: string[]; data: Record<string, unknown>; remaining: number; }
 export async function getPatientAiStatus(): Promise<PatientAiStatus> { const res = await apiRequest('/api/patient-portal/ai/status'); return res.data ?? res; }
-export async function acceptPatientAiConsent(): Promise<{ consented: boolean }> { const res = await apiRequest('/api/patient-portal/ai/consent', { method: 'POST', body: JSON.stringify({ accepted: true }) }); return res.data ?? res; }
+export async function setPatientAiConsent(accepted: boolean): Promise<{ consented: boolean }> {
+  const res = await apiRequest('/api/patient-portal/ai/consent', { method: 'POST', body: JSON.stringify({ accepted }) });
+  return res.data ?? res;
+}
+export async function acceptPatientAiConsent(): Promise<{ consented: boolean }> { return setPatientAiConsent(true); }
 export async function getPatientAiHistory(): Promise<PatientAiMessage[]> { const res = await apiRequest('/api/patient-portal/ai/history'); return res.data ?? res ?? []; }
 export async function sendPatientAiMessage(text: string): Promise<PatientAiReply> { const res = await apiRequest('/api/patient-portal/ai/chat', { method: 'POST', body: JSON.stringify({ text }) }); return res.data ?? res; }
 export type ConversationStatus = 'WAITING' | 'LIVE' | 'RESOLVED';

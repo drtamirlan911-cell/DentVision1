@@ -70,6 +70,11 @@ export async function upsertConsent(
   // The client may not back-date an acceptance to an older document version.
   // The catalog is the source of truth for the version that is actually accepted.
   const resolvedVersion = catalogItem.version;
+  if (accepted && catalogItem.documentStatus === 'DRAFT') {
+    throw Object.assign(new Error('Consent document has not been legally approved and published'), {
+      code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
+    });
+  }
   if (version && version !== resolvedVersion) {
     throw Object.assign(new Error('Consent version is not current'), { code: 'STALE_CONSENT_VERSION' });
   }

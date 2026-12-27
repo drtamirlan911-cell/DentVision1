@@ -304,7 +304,11 @@ export default function SettingsPage() {
                 <Button variant="secondary" size="sm" className="min-h-11 w-full justify-start" icon={<User size={14} />} onClick={() => navigate('/help?request=data-deletion')}>
                   Запросить удаление моих данных
                 </Button>
-                <p className="text-xs leading-5 text-txt-muted">Это официальный запрос на рассмотрение, а не мгновенное удаление. Клинические, финансовые и аудиторские записи проверяются отдельно с учётом обязательных сроков хранения.</p>
+                <p className="text-xs leading-5 text-txt-muted">Запрос не означает безусловное удаление: при наличии обязательного основания хранения доступ может быть ограничен, а обработка приостановлена в предусмотренных законом случаях. Ответ даётся в срок, установленный применимым законодательством.</p>
+                <Button variant="secondary" size="sm" className="min-h-11 w-full justify-start" icon={<Shield size={14} />} onClick={() => navigate('/help?request=ai-processing-objection')}>
+                  Оспорить автоматизированную обработку
+                </Button>
+                <p className="text-xs leading-5 text-txt-muted">Возражение по статье 19-1 Закона РК передаётся ответственному за privacy/legal и должно быть рассмотрено с уведомлением в течение трёх рабочих дней.</p>
                 <Button variant="ghost" size="sm" className="min-h-11 w-full justify-start text-error hover:bg-error/10" icon={<LogOut size={14} />} onClick={() => { logout(); navigate('/login') }}>
                   Выйти из аккаунта
                 </Button>

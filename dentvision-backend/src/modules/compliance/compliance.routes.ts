@@ -137,6 +137,9 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
     if (code === 'STALE_CONSENT_VERSION') {
       return res.status(409).json({ ok: false, error: 'Версия согласия устарела. Откройте актуальный текст и подтвердите его заново.', code } satisfies ApiResponse);
     }
+    if (code === 'CONSENT_DOCUMENT_NOT_PUBLISHED') {
+      return res.status(409).json({ ok: false, error: 'Этот документ ещё не прошёл юридическое утверждение и не может быть принят.', code } satisfies ApiResponse);
+    }
     return res.status(500).json({ ok: false, error: 'Ошибка сохранения согласия' } satisfies ApiResponse);
   }
 });

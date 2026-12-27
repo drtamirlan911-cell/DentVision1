@@ -127,14 +127,34 @@ supportRouter.post('/tickets', async (req: AuthRequest,res) => {
   if (!subject || subject.length<3) return res.status(400).json({ok:false,error:'Тема обязательна (3–160 символов)'} satisfies ApiResponse);
   if (!description) return res.status(400).json({ok:false,error:'Описание обязательно (до 4000 символов)'} satisfies ApiResponse);
   if (typeof category!=='string' || !CATEGORIES.has(category)) return res.status(400).json({ok:false,error:'Выберите категорию'} satisfies ApiResponse);
+  const isAiProcessingObjection = sourcePath === '/help?request=ai-processing-objection';
+  const isDataDeletionRequest = sourcePath === '/help?request=data-deletion';
+  const privacyRequest = isAiProcessingObjection || isDataDeletionRequest;
+  const priority = privacyRequest ? SupportTicketPriority.HIGH : SupportTicketPriority.NORMAL;
   try {
     const ticket=await prisma.$transaction(async tx=>{
       const created=await tx.supportTicket.create({data:{
         id:uid(),requesterUserId:req.user!.id,category:category as SupportTicketCategory,subject,description,sourcePath,
-        status:SupportTicketStatus.OPEN,priority:SupportTicketPriority.NORMAL,
+        status:SupportTicketStatus.OPEN,priority,
       },include:summaryInclude});
-      await audit(tx,req,'support.ticket.created',created.id,{category:created.category,status:created.status,priority:created.priority});
-      await notifyStaff(tx,created.id,req.user!.id,'Новое обращение DentVision','В очереди поддержки появилось новое обращение.');
+      await audit(
+        tx,
+        req,
+        isAiProcessingObjection ? 'support.privacy_ai_objection.created' : isDataDeletionRequest ? 'support.personal_data_deletion.created' : 'support.ticket.created',
+        created.id,
+        {category:created.category,status:created.status,priority:created.priority,privacyRequestKind:isAiProcessingObjection?'AUTOMATED_PROCESSING_OBJECTION':isDataDeletionRequest?'PERSONAL_DATA_ERASURE':null,responseSlaBusinessDays:isAiProcessingObjection?3:null},
+      );
+      await notifyStaff(
+        tx,
+        created.id,
+        req.user!.id,
+        isAiProcessingObjection ? 'Возражение против автоматизированной обработки' : isDataDeletionRequest ? 'Запрос на удаление персональных данных' : 'Новое обращение DentVision',
+        isAiProcessingObjection
+          ? 'Запрос субъекта по статье 19-1 Закона РК. Передать privacy/legal ответственному, обеспечить human review и уведомить заявителя в течение 3 рабочих дней.'
+          : isDataDeletionRequest
+            ? 'Запрос субъекта на удаление/ограничение обработки. Проверить основания и обязательные сроки хранения, применить ограничения по статье 41 Цифрового кодекса и дать ответ в срок, установленный применимым законодательством.'
+            : 'В очереди поддержки появилось новое обращение.',
+      );
       return created;
     });
     return res.status(201).json({ok:true,data:ticket} satisfies ApiResponse);

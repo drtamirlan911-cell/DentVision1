@@ -120,13 +120,13 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
                     {item.status === 'stale' ? ' · обновилась, нужно принять заново' : ''}
                   </p>
                 </div>
-                {item.link && item.type !== 'data_processing' ? (
+                {item.link && item.type !== 'data_processing' && item.documentStatus !== 'DRAFT' ? (
                   <Button size="sm" variant="primary" className="min-h-11" loading={accepting === item.type} onClick={() => { setAccepting(item.type); accept.mutate(item.type) }}>
                     Принимаю
                   </Button>
                 ) : (
                   <p className="w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-txt-muted" role="note">
-                    Полный утверждённый текст этого согласия пока не опубликован. Не подтверждайте его без предоставленного клиникой документа; обратитесь к администратору клиники.
+                    Документ не опубликован для принятия. До его юридического утверждения согласие на соответствующую обработку получить нельзя.
                   </p>
                 )}
               </li>

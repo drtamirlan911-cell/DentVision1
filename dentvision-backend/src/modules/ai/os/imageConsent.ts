@@ -7,10 +7,9 @@
  *     Off by default — radiographs are medical data leaving the platform, so
  *     it is a decision somebody makes, never something that happens because
  *     nobody looked at a setting.
- *  2. **The patient**, when they have an account in the portal
- *     (`Patient.userId`). A registered patient can answer for themselves, so
- *     they are asked; a walk-in with only a paper chart cannot be, and the
- *     clinic's consent stands alone for them.
+ *  2. **The patient**, linked to a verified portal account and having accepted
+ *     a published, version-current purpose-specific consent. A clinic setting
+ *     cannot substitute for the patient's own permission.
  *
  * Fail-closed throughout: anything unknown — no clinic, no patient row, an
  * unreadable settings blob — denies. The cost of a wrong "no" is a doctor
@@ -29,7 +28,8 @@ export type ImageConsentDenyReason =
   | 'CLINIC_DISABLED'
   | 'NO_PATIENT'
   | 'PATIENT_DECLINED'
-  | 'PATIENT_NOT_ASKED';
+  | 'PATIENT_NOT_ASKED'
+  | 'CONSENT_DOCUMENT_NOT_PUBLISHED';
 
 export type ImageConsentDenied = { allowed: false; reason: ImageConsentDenyReason };
 
@@ -54,7 +54,8 @@ export const IMAGE_CONSENT_MESSAGE: Record<ImageConsentDenyReason, string> = {
   CLINIC_DISABLED: 'Клиника не включила анализ снимков ИИ — включается в настройках клиники',
   NO_PATIENT: 'Пациент не найден',
   PATIENT_DECLINED: 'Пациент не дал согласия на анализ снимков ИИ',
-  PATIENT_NOT_ASKED: 'Пациент ещё не отвечал на запрос согласия — попросите подтвердить его в личном кабинете',
+  PATIENT_NOT_ASKED: 'Нет подтверждённого согласия пациента. До его получения анализ снимка не запускается',
+  CONSENT_DOCUMENT_NOT_PUBLISHED: 'Согласие на анализ снимков ИИ ещё не утверждено. Передача изображения модели заблокирована',
 };
 
 /** Current catalogue version, so a bumped version re-asks instead of grandfathering. */
@@ -85,9 +86,14 @@ export async function checkImageAnalysisConsent(
   });
   if (!patient) return { allowed: false, reason: 'NO_PATIENT' };
 
-  // Not registered in the portal — there is no one to ask, and the clinic's
-  // decision is the whole answer.
-  if (!patient.userId) return { allowed: true, patientRegistered: false };
+  // Clinic enablement is not the patient's consent. A walk-in without a linked
+  // identity has no verifiable digital permission, so external AI is denied.
+  if (!patient.userId) return { allowed: false, reason: 'PATIENT_NOT_ASKED' };
+
+  const consentDocument = REQUIRED_CONSENTS.find((item) => item.type === IMAGE_CONSENT_TYPE);
+  if (!consentDocument || consentDocument.documentStatus !== 'PUBLISHED' || !consentDocument.link) {
+    return { allowed: false, reason: 'CONSENT_DOCUMENT_NOT_PUBLISHED' };
+  }
 
   const consent = await prisma.consent.findUnique({
     where: { userId_type: { userId: patient.userId, type: IMAGE_CONSENT_TYPE } },

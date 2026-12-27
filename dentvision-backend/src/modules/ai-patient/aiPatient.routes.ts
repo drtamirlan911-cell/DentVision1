@@ -15,22 +15,29 @@ import { resolvePatientForUser } from '../patient-portal/patientLink.js';
 import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
+import { upsertConsent } from '../compliance/compliance.service.js';
+import { REQUIRED_CONSENTS, audienceForRole } from '../compliance/consent.catalog.js';
+import { auditFromReq } from '../compliance/audit.service.js';
 import type { AuthRequest } from '../../types/index.js';
 
 export const aiPatientRouter = Router();
 aiPatientRouter.use(authenticate);
 
 const AI_CONSENT_TYPE = 'ai_assistant';
-const AI_CONSENT_VERSION = '1.0';
+const AI_CONSENT_DOCUMENT = REQUIRED_CONSENTS.find((item) => item.type === AI_CONSENT_TYPE);
+const AI_IMAGE_CONSENT_DOCUMENT = REQUIRED_CONSENTS.find((item) => item.type === 'ai_image_analysis');
 /** Turns replayed as context. Enough to follow a thread, short enough to stay cheap. */
 const HISTORY_TURNS = 12;
 
-async function hasAiConsent(userId: string): Promise<boolean> {
-  const row = await prisma.consent.findFirst({
-    where: { userId, type: AI_CONSENT_TYPE, version: AI_CONSENT_VERSION, accepted: true },
-    select: { id: true },
+async function hasCurrentConsent(userId: string, type: string, documentStatus?: string): Promise<boolean> {
+  if (documentStatus === 'DRAFT') return false;
+  const document = REQUIRED_CONSENTS.find((item) => item.type === type);
+  if (!document) return false;
+  const row = await prisma.consent.findUnique({
+    where: { userId_type: { userId, type } },
+    select: { accepted: true, version: true },
   });
-  return Boolean(row);
+  return Boolean(row?.accepted && row.version === document.version);
 }
 
 /**
@@ -61,7 +68,12 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
       ok: true,
       data: {
         linked: Boolean(match),
-        consented: await hasAiConsent(req.user.id),
+        consented: await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus),
+        consentDocumentStatus: AI_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
+        consentDocumentLink: AI_CONSENT_DOCUMENT?.link ?? null,
+        imageAnalysisConsented: await hasCurrentConsent(req.user.id, 'ai_image_analysis', AI_IMAGE_CONSENT_DOCUMENT?.documentStatus),
+        imageConsentDocumentStatus: AI_IMAGE_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
+        imageConsentDocumentLink: AI_IMAGE_CONSENT_DOCUMENT?.link ?? null,
         remaining: await patientAiRemaining(req.user.id),
         dailyLimit: PATIENT_AI_DAILY_LIMIT,
       },
@@ -71,23 +83,37 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
   }
 });
 
-/** Record the patient's agreement to let the assistant read their record. */
+/** The patient can accept or withdraw the separate assistant permission. */
 aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
   try {
-    const accepted = req.body?.accepted !== false;
-    await prisma.consent.create({
-      data: {
-        id: uid(),
-        userId: req.user.id,
-        type: AI_CONSENT_TYPE,
-        version: AI_CONSENT_VERSION,
-        accepted,
-        ipAddress: req.ip || null,
-      },
+    if (typeof req.body?.accepted !== 'boolean') {
+      return res.status(400).json({ ok: false, error: 'accepted должен быть true или false' });
+    }
+    if (audienceForRole({ role: req.user?.role }) !== 'patient') {
+      return res.status(403).json({ ok: false, error: 'Это действие доступно только пациенту' });
+    }
+    const patient = await resolvePatientForUser(req.user);
+    if (!patient) {
+      return res.status(403).json({ ok: false, error: 'Сначала свяжите аккаунт с картой пациента через клинику' });
+    }
+
+    const accepted = req.body.accepted as boolean;
+    const record = await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted, req.ip || undefined);
+    await auditFromReq(req, {
+      action: accepted ? 'PATIENT_AI_CONSENT_ACCEPTED' : 'PATIENT_AI_CONSENT_REVOKED',
+      entity: 'consent',
+      entityId: AI_CONSENT_TYPE + '@' + record.version,
+      details: { accepted, clinicId: patient.clinicId },
     });
-    return res.json({ ok: true, data: { consented: accepted } });
+    return res.json({ ok: true, data: { consented: accepted, version: record.version } });
   } catch (e: any) {
-    return res.status(500).json({ ok: false, error: e.message });
+    if (e?.code === 'CONSENT_DOCUMENT_NOT_PUBLISHED') {
+      return res.status(409).json({ ok: false, error: 'Согласие на ИИ-ассистента ещё не утверждено и не может быть принято', code: e.code });
+    }
+    if (e?.code === 'STALE_CONSENT_VERSION') {
+      return res.status(409).json({ ok: false, error: 'Версия согласия изменилась. Обновите страницу и проверьте документ', code: e.code });
+    }
+    return res.status(500).json({ ok: false, error: 'Не удалось сохранить выбор согласия' });
   }
 });
 
@@ -127,7 +153,7 @@ aiPatientRouter.post('/chat', async (req: AuthRequest, res) => {
       });
     }
 
-    if (!(await hasAiConsent(req.user.id))) {
+    if (!(await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus))) {
       return res.status(412).json({ ok: false, error: 'CONSENT_REQUIRED' });
     }
 

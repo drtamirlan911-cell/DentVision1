@@ -97,4 +97,12 @@ describe('audienceForRole', () => {
     expect(audienceForRole({ role: 'owner', organizationType: 'Clinic' })).toBe('clinic')
     expect(audienceForRole({})).toBe('all')
   })
+  it('marks draft AI documents unpublished and does not let them count as accepted', () => {
+    const draft: RequiredConsent = { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'AI', documentStatus: 'DRAFT', mandatory: false, link: '/patient-ai-consent' };
+    const status = computeConsentStatus([draft], [{ type: 'ai_assistant', version: '1.0', accepted: true }], 'patient');
+    expect(status.items[0].status).toBe('unpublished');
+    expect(status.items[0].documentStatus).toBe('DRAFT');
+    expect(status.allSatisfied).toBe(true);
+  });
+
 })

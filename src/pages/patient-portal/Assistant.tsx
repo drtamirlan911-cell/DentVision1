@@ -96,10 +96,53 @@ export function Assistant() {
   });
 
   const consent = useMutation({
-    mutationFn: () => api.acceptPatientAiConsent(),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] }),
+    mutationFn: (accepted: boolean) => api.setPatientAiConsent(accepted),
+    onSuccess: () => {
+      setError('');
+      queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] });
+      queryClient.invalidateQueries({ queryKey: ['pp-ai-history'] });
+    },
     onError: (e: any) => setError(e?.message || 'Не удалось сохранить согласие'),
   });
+
+  const imageConsent = useMutation({
+    mutationFn: (accepted: boolean) => api.updateConsent('ai_image_analysis', accepted),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['pp-ai-status'] }),
+    onError: (e: any) => setError(e?.message || 'Не удалось сохранить согласие на анализ изображений'),
+  });
+
+  const imageConsentCard = (
+    <Card padding="lg">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h3 className="font-semibold text-txt-primary">Отдельное разрешение на анализ снимков с ИИ</h3>
+          <p className="mt-1 text-sm leading-relaxed text-txt-secondary">
+            Это отдельная цель обработки. Согласие на переписку с ассистентом не разрешает отправлять рентгеновские снимки или другие медицинские изображения в модель.
+          </p>
+          {statusQuery.data?.imageConsentDocumentLink && (
+            <a href={statusQuery.data.imageConsentDocumentLink} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-dv-gold underline underline-offset-2">
+              Открыть текст согласия на анализ снимков
+            </a>
+          )}
+          {statusQuery.data?.imageConsentDocumentStatus !== 'PUBLISHED' ? (
+            <p className="mt-2 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
+              Документ ещё не утверждён. Анализ снимков с ИИ и передача изображения внешнему модельному сервису заблокированы; согласие сейчас принять нельзя.
+            </p>
+          ) : null}
+        </div>
+        {statusQuery.data?.imageConsentDocumentStatus === 'PUBLISHED' && (
+          <Button
+            variant={statusQuery.data.imageAnalysisConsented ? 'secondary' : 'primary'}
+            className="min-h-11 shrink-0"
+            loading={imageConsent.isPending}
+            onClick={() => imageConsent.mutate(!statusQuery.data?.imageAnalysisConsented)}
+          >
+            {statusQuery.data.imageAnalysisConsented ? 'Отозвать разрешение' : 'Разрешить анализ снимков'}
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
 
   const send = useMutation({
     mutationFn: (text: string) => api.sendPatientAiMessage(text),
@@ -186,17 +229,29 @@ export function Assistant() {
               и предложит связаться с клиникой.
             </p>
             <p className="mt-2 text-sm text-txt-muted">
-              Отказ ничего не ломает — все разделы кабинета работают как обычно.
+              Отказ ничего не ломает — все разделы кабинета и связь с клиникой работают как обычно.
             </p>
+            {statusQuery.data.consentDocumentLink && (
+              <a href={statusQuery.data.consentDocumentLink} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-dv-gold underline underline-offset-2">
+                Открыть отдельное согласие на ИИ-ассистента
+              </a>
+            )}
+            {statusQuery.data.consentDocumentStatus !== 'PUBLISHED' ? (
+              <p className="mt-3 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
+                Документ согласия пока находится на юридическом рассмотрении. До утверждения содержимое медицинской карты не отправляется в ИИ-сервис.
+              </p>
+            ) : (
+              <div className="mt-4">
+                <Button variant="primary" loading={consent.isPending} onClick={() => consent.mutate(true)}>
+                  Согласен, включить ассистента
+                </Button>
+              </div>
+            )}
             {error && <p className="mt-3 text-xs text-error">{error}</p>}
-            <div className="mt-4">
-              <Button variant="primary" loading={consent.isPending} onClick={() => consent.mutate()}>
-                Согласен, включить ассистента
-              </Button>
-            </div>
           </div>
         </div>
       </Card>
+      {imageConsentCard}
     );
   }
 
@@ -204,6 +259,18 @@ export function Assistant() {
 
   return (
     <div className="space-y-4">
+      {imageConsentCard}
+      {!isLive && statusQuery.data?.consented && (
+        <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-txt-primary">ИИ-ассистент включён</p>
+            <p className="text-xs text-txt-muted">Разрешение можно отозвать. После отзыва новые вопросы не будут отправляться в ИИ.</p>
+          </div>
+          <Button variant="secondary" size="sm" className="min-h-11" loading={consent.isPending} onClick={() => consent.mutate(false)}>
+            Отключить ассистента
+          </Button>
+        </Card>
+      )}
       {isLive && (
         <div
           className={cn(

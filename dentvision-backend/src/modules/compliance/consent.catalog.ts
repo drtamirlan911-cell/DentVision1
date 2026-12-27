@@ -22,6 +22,8 @@ export interface RequiredConsent {
   title: string;
   /** Blocks "all satisfied" until accepted; non-mandatory are informational. */
   mandatory: boolean;
+  /** Draft documents cannot be accepted by users or used to authorize processing. */
+  documentStatus?: 'DRAFT' | 'PUBLISHED';
   /** Where the full text lives (for the UI to link/render). */
   link?: string;
 }
@@ -37,15 +39,15 @@ export const REQUIRED_CONSENTS: RequiredConsent[] = [
   // a consent wall in front of someone who only wants to see when their
   // appointment is — and would make "agree or leave" the price of the record
   // they already consented to under `data_processing`.
-  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', mandatory: false },
+  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', documentStatus: 'DRAFT', mandatory: false, link: '/patient-ai-consent' },
   // Separate from `ai_assistant` on purpose. Agreeing to chat with the
   // assistant is not agreeing to have your radiographs read by a model, and
   // one consent standing in for the other would be consent the patient never
   // actually gave. Non-mandatory for the same reason as `ai_assistant`.
-  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', mandatory: false },
+  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', documentStatus: 'DRAFT', mandatory: false, link: '/ai-image-consent' },
 ];
 
-export type ConsentState = 'accepted' | 'stale' | 'missing';
+export type ConsentState = 'accepted' | 'stale' | 'missing' | 'unpublished';
 
 export interface ConsentStatusItem {
   type: string;
@@ -54,6 +56,7 @@ export interface ConsentStatusItem {
   acceptedVersion: string | null;
   status: ConsentState;
   mandatory: boolean;
+  documentStatus?: 'DRAFT' | 'PUBLISHED';
   link?: string;
 }
 
@@ -90,7 +93,8 @@ export function computeConsentStatus(
     if (!audienceMatches(r, audience)) continue;
     const cur = byType.get(r.type);
     let status: ConsentState;
-    if (!cur || !cur.accepted) status = 'missing';
+    if (r.documentStatus === 'DRAFT') status = 'unpublished';
+    else if (!cur || !cur.accepted) status = 'missing';
     else if (cur.version !== r.version) status = 'stale';
     else status = 'accepted';
     items.push({
@@ -100,6 +104,7 @@ export function computeConsentStatus(
       acceptedVersion: cur?.accepted ? cur.version : null,
       status,
       mandatory: r.mandatory,
+      documentStatus: r.documentStatus,
       link: r.link,
     });
   }
