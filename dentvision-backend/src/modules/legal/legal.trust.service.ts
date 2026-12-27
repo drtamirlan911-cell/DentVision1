@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
-import { onboardPartner } from './legal.service.js';
+import { onboardPartner, requiredLegalDocumentTypes } from './legal.service.js';
 
 /**
  * Resolve the legal partner for the active DentVision organization.
@@ -98,6 +98,7 @@ export async function ensureLegalTrustPackage(input: {
  * intentionally insufficient for EDS-based organisation verification.
  */
 export function hasVerifiedKazakhstanEds(document: {
+  status?: string | null;
   ecpStatus?: string | null;
   ecpProvider?: string | null;
   ecpCertSerial?: string | null;
@@ -121,7 +122,8 @@ export function hasVerifiedKazakhstanEds(document: {
   // Metadata from a browser callback is not proof. Until the server-side
   // adapter validates the NCALayer/eGov certificate chain, signature and
   // exact signed payload, these verification-only fields stay unset.
-  return String(document.ecpStatus || '').trim().toLowerCase() === 'signed'
+  return String(document.status || '').trim().toUpperCase() === 'PUBLISHED'
+    && String(document.ecpStatus || '').trim().toLowerCase() === 'signed'
     && approvedProvider
     && Boolean(String(document.ecpCertSerial || '').trim())
     && Boolean(String(document.ecpSignature || '').trim())
@@ -156,12 +158,28 @@ export async function hasExecutedLegalPrerequisites(
   });
   if (!fullPartner) return { ok: false, reason: 'LEGAL_PARTNER_MISSING' as const };
 
-  const docs = requiredTypes?.length
-    ? fullPartner.documents.filter((doc) => requiredTypes.includes(String(doc.template.type)))
-    : fullPartner.documents;
+  const expectedTypes = requiredTypes?.length
+    ? requiredTypes.map((type) => String(type).toUpperCase())
+    : requiredLegalDocumentTypes(fullPartner.type);
+  if (expectedTypes.length === 0) {
+    return { ok: false, reason: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED' as const };
+  }
 
-  if (docs.length === 0) return { ok: false, reason: 'LEGAL_DOCUMENTS_MISSING' as const };
+  const documentsByType = new Map(
+    fullPartner.documents.map((doc) => [String(doc.template.type).toUpperCase(), doc]),
+  );
+  const missingTypes = expectedTypes.filter((type) => !documentsByType.has(type));
+  if (missingTypes.length) {
+    return {
+      ok: false,
+      reason: 'LEGAL_DOCUMENTS_MISSING' as const,
+      missingTypes,
+    };
+  }
 
+  const docs = expectedTypes
+    .map((type) => documentsByType.get(type)!)
+    .filter(Boolean);
   const unsigned = docs.filter((doc) => !hasVerifiedKazakhstanEds(doc));
   if (unsigned.length) {
     return {
