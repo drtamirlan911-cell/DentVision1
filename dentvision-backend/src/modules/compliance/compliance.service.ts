@@ -187,7 +187,7 @@ export async function upsertConsent(
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id"
         FROM "legal_templates"
-        WHERE "type" = ${templateType}
+        WHERE "type" = ${templateType}::"TemplateType"
         ORDER BY "updatedAt" DESC
         FOR SHARE
       `;
