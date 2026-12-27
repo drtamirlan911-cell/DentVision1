@@ -164,11 +164,12 @@ export default function OrganizationLegalPanel() {
     },
     onSuccess: async (result: any) => {
       const missing = Array.isArray(result?.missingTypes) ? result.missingTypes : []
+      const createdDocuments = Array.isArray(result?.createdDocuments) ? result.createdDocuments : []
       setTemplateWarning(missing)
       if (missing.length) {
         toast.error('Реквизиты сохранены, но часть утверждённых шаблонов отсутствует. Проверьте список документов.')
-      } else if (Array.isArray(result?.documents) && result.documents.length) {
-        toast.success(`Реквизиты сохранены. Создано новых черновиков: ${result.documents.length}; прежние версии сохранены.`)
+      } else if (createdDocuments.length) {
+        toast.success(`Реквизиты сохранены. Создано новых черновиков: ${createdDocuments.length}; прежние версии сохранены.`)
       } else {
         toast.success(legalPartner.data?.id ? 'Юридические реквизиты сохранены' : 'Юридический пакет сформирован')
       }
