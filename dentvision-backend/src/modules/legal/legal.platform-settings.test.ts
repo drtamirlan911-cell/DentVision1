@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stripLegacyDemoValues } from './legal.platform-settings.js';
+import { sanitizePlatformSettings, stripLegacyDemoValues } from './legal.platform-settings.js';
 
 const LEGACY_VALUES = {
   PlatformDirector: 'Тамирлан Нариманулы',
@@ -61,4 +61,20 @@ describe('legacy platform legal identity cleanup', () => {
     expect(result).toEqual(stored);
     expect(stored.PLATFORM_BIN).toBe('990123450012');
   });
+  it('does not reintroduce demo values when a stale form resubmits the old profile', () => {
+    const submitted = {
+      ...LEGACY_VALUES,
+      PlatformName: 'DentVision',
+      PlatformLegalName: 'ТОО «Оператор»',
+    };
+    const result = sanitizePlatformSettings(submitted);
+
+    expect(result.PlatformDirector).toBe('');
+    expect(result.PlatformBIN).toBe('');
+    expect(result.PlatformAddress).toBe('');
+    expect(result.PlatformBankDetails).toBe('');
+    expect(result.DisclosingParty).toBe('ТОО «Оператор»');
+    expect(result.PlatformName).toBe('DentVision');
+  });
+
 });
