@@ -8,6 +8,7 @@ import prisma from './prisma.js';
 export function organizationLegalOwnerRoleKeys(orgType: string): string[] {
   switch (String(orgType || '').toUpperCase()) {
     case 'CLINIC': return ['owner', 'org_owner'];
+    case 'CORPORATE': return ['owner', 'org_owner'];
     case 'DIAGNOSTIC_CENTER': return ['diagnostic_owner'];
     case 'LABORATORY': return ['medical_lab_owner', 'dental_lab_owner'];
     // Supplier legal authority is derived from SupplierMember.role === owner;
