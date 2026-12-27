@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { isConsentGateBypassPath, shouldEnforceConsentGate } from './consentGatePolicy.js';
+
+describe('consent gate policy', () => {
+  it('allows only the consent and identity-recovery endpoints before acceptance', () => {
+    expect(isConsentGateBypassPath('/api/compliance/consents')).toBe(true);
+    expect(isConsentGateBypassPath('/api/compliance/consents/required?portal=patient')).toBe(true);
+    expect(isConsentGateBypassPath('/api/auth/me')).toBe(true);
+    expect(isConsentGateBypassPath('/api/organizations/self-service')).toBe(true);
+    expect(isConsentGateBypassPath('/api/patients')).toBe(false);
+    expect(isConsentGateBypassPath('/api/partner-network')).toBe(false);
+  });
+
+  it('enforces consent for customer and partner workspaces', () => {
+    expect(shouldEnforceConsentGate('PATIENT', '/api/patient-portal')).toBe(true);
+    expect(shouldEnforceConsentGate('OWNER', '/api/patients')).toBe(true);
+    expect(shouldEnforceConsentGate('STUDENT', '/api/diagnostics')).toBe(true);
+  });
+
+  it('does not trap platform governance users in customer click-wrap', () => {
+    expect(shouldEnforceConsentGate('SUPERADMIN', '/api/patients')).toBe(false);
+    expect(shouldEnforceConsentGate('PLATFORM_OWNER', '/api/organizations')).toBe(false);
+  });
+});
