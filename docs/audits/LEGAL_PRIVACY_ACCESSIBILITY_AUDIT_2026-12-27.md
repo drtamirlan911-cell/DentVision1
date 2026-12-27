@@ -38,13 +38,13 @@ The candidate changes the public shell to visibly state that the current text is
 
 ### 2. Consent collection and patient access
 
-The server-side consent middleware is fail-closed. The patient portal client also fails closed when the consent-status request errors or returns incomplete data.
+The shared authentication middleware now derives the user's consent audience from the verified role/workspace and fails closed for protected API requests: missing or stale mandatory documents return `403 CONSENT_REQUIRED`, while consent-status database failures return `503`. Only explicit, method-scoped consent, identity recovery, patient-linking, support-request and owner-scoped legal-document routes are exempt. The patient portal client also fails closed when the consent-status request errors or returns incomplete data. `SUPERADMIN` and `PLATFORM_OWNER` remain outside customer click-wrap.
 
-Registration links to the public Terms and Privacy pages, requires the checkbox for password and Google registration, and records both current consent types through the existing API. The server derives the applicable audience from the authenticated role/workspace; a query parameter cannot select another party's consent set.
+Registration links to the public Terms and Privacy pages and requires an explicit checkbox for password and Google signup. The checkbox no longer silently creates acceptance records for preliminary texts: the client writes a Terms/Privacy record only when the catalogue says the exact document is published and hash-verified. Public registration now accepts only the unprivileged `PATIENT` intent or the default `STUDENT`; clinic/partner roles still come from verified organization scope or invitation. The server derives the applicable audience from the authenticated role/workspace; a query parameter cannot select another party's consent set.
 
 The patient data-processing consent is now explicitly marked DRAFT. The server rejects a new acceptance while the approved text is unpublished. Existing same-version accepted records remain recognised during review so current patients are not unexpectedly locked out. New or unconsented patients cannot pass the patient gate until the approved consent is published and accepted.
 
-Each consent acceptance/revocation writes server-derived evidence to the existing AuditLog: type, version, purpose code, locale, publication status, document URL and hash field, plus actor/IP/time. The current Consent row remains a one-row-per-user/type upsert; individual history is retained in AuditLog. The document hash is intentionally null for draft texts and must be populated from the exact approved rendered text before publication.
+Each consent acceptance/revocation now updates the current `Consent` row and creates a `ConsentEvent` evidence record in the same database transaction. Evidence includes type, version, accepted/revoked state, document hash, locale, publication status, purpose, link, audience, role, organization/session context, IP and timestamp. The authenticated history endpoint and Settings > Security view expose the user's own events without returning IP addresses. The existing AuditLog remains as a parallel security audit. The event model has no application update/delete route; database-level immutability/retention controls still require a separate hardening review. Draft hashes remain null; publication must use the SHA-256 of the exact approved rendered edition.
 
 AI assistant and image-analysis consents remain separate and unpublished. AI use also requires a patient-linked date of birth confirming age 18 or older. Under-18 patients and records without a valid birth date remain blocked until a verified legal-representative workflow is implemented. Revocation remains possible even if the patient link is later removed.
 
@@ -106,7 +106,7 @@ Kazakhstan counsel must validate the live amendments/effective dates, health-sec
 
 ## AI consent implementation status (27 December 2026)
 
-The patient-facing AI documents are deliberately marked **DRAFT / unpublished**. The backend consent catalogue returns `unpublished` for these items even if an old accepted ledger row exists; the patient AI assistant and image-analysis paths fail closed until the exact version is published. The consent endpoint rejects acceptance while the catalogue is draft. This is a safety gate, not a claim that the legal text is approved.
+The patient-facing AI documents are deliberately marked **DRAFT / unpublished**. Patient AI status and image-analysis checks require the current document to be published with a valid SHA-256 hash; an old accepted row cannot authorise processing of an unverified edition. The consent endpoint rejects new acceptance while the catalogue is not publishable. This is a safety gate, not a claim that the legal text is approved.
 
 The AI assistant permission is separate from image-analysis permission. A patient must be linked to a patient record to accept; acceptance is idempotent, versioned in the existing consent ledger, and audited. Revocation is supported. Image analysis requires a linked portal account and a current purpose-specific consent; a clinic-level toggle is not treated as a substitute for the patient's consent. The UI exposes the draft text, clearly states that processing remains blocked, and offers no acceptance action until publication.
 
@@ -116,7 +116,7 @@ The external model provider and transfer geography are not yet evidenced as comp
 
 - Patient consent checks fail closed on network/API/status inconsistency.
 - No Accept action is shown for the unpublished medical-data consent.
-- Terms/Privacy registration click-wrap writes to the existing consent ledger for password and Google signup.
+- Terms/Privacy registration requires explicit acknowledgement; a legal ledger write is made only for a published, hash-verified version on password and Google signup.
 - Consent catalogue public links now match actual public routes; unpublished platform/AI documents are not linked as if published.
 - Public legal shell displays draft status; public Privacy claims are softened where not proven.
 - Cookie policy is updated to source-derived inventory; an informational notice is added and explicitly not a consent manager.
@@ -126,4 +126,19 @@ The external model provider and transfer geography are not yet evidenced as comp
 
 ## Release decision
 
-**NOT READY.** The candidate improves truthful disclosure and fail-closed behavior and removes diagnosis codes/free-form patient service labels from the marketing AI prompt, but does not close Kazakhstan data residency, approved legal documents, medical and guardian consent, consent evidence, deletion fulfilment, network-level cookie inventory/withdrawal, marketing unsubscribe, contractual billing/returns or full accessibility acceptance. Do not merge or enable broad public patient onboarding until the P0/P1 items are closed.
+**NOT READY.** The candidate now has method-scoped server-side click-wrap enforcement, a shared workspace gate, consent evidence events, patient-only public registration intent, strict publication/hash validation for AI consents, and safer organization-document access. It still does not close Kazakhstan data residency, approved and hash-published legal documents, a real NCALayer/eGov EDS adapter with cryptographic certificate/signature verification, medical and guardian consent, purpose/recipient-specific disclosure, consent-event database immutability and retention, deletion fulfilment, network-level cookie inventory/withdrawal, marketing unsubscribe, contractual billing/returns or full accessibility acceptance. The in-platform acknowledgement endpoint is not a Kazakhstan EDS, and the organization verification path must remain blocked until a genuine trusted EDS integration exists. Do not merge or enable broad public patient onboarding until the P0/P1 items are closed.
+
+
+## Implementation addendum — 27 December 2026 (PR #372)
+
+The following changes are implemented on the PR branch but have not been merged or deployed:
+
+- The legal consent catalogue requires `PUBLISHED` status, a 64-character hexadecimal SHA-256, locale, purpose code and link before a new acceptance can be recorded. The public Terms, Privacy, patient data-processing, platform offer and patient AI texts remain `DRAFT` with null hashes; none has been published by this patch.
+- A role-derived API consent gate is wired into the shared authentication middleware. It fails closed on a missing/stale mandatory consent or an inability to read consent state. Its bypass list is constrained by exact HTTP method; identity linking, current-user consent APIs, patient support requests and organization-owner legal-document review remain possible without opening clinical/operational endpoints.
+- A shared frontend gate is added for protected workspaces. It does not offer an accept action for an unpublished/unhashed document. Patient portal retains its existing dedicated gate.
+- Public signup may request only `PATIENT` or default to `STUDENT`. Owner/doctor/laboratory/diagnostic/supplier/platform roles remain organization-scoped or invitation-derived.
+- `ConsentEvent` and a migration preserve a transactional event history of acceptance and revocation in addition to the existing current-state `Consent` row. A user can inspect their own history in Settings > Security. The migration has not been applied to production.
+- `POST /api/partner/legal/documents/:id/sign` now records only an in-platform acknowledgement (`202`); it no longer writes `ecpStatus=signed`, publishes the document or creates fake EDS metadata. Organization verification now rejects that acknowledgement and requires EDS evidence from a named Kazakhstan provider. There is still no completed NCALayer/eGov integration or cryptographic certificate-chain validation, so this does not make EDS signing operational.
+- `GET /api/partner/legal/documents` is read-only; legal document, profile, invoice, export and history reads require the organization's legal-owner authority.
+
+The exact implementation and tests are tracked in PR #372. CI must pass on the final PR head, and the legal document texts, organization identifiers, EDS integration, staging migration and data-residency review remain release blockers.
