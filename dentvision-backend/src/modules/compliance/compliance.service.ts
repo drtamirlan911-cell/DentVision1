@@ -1,4 +1,5 @@
 import prisma from '../../lib/prisma.js';
+import { getEffectiveConsentCatalog, getConsentCatalogItem } from './consentDocuments.service.js';
 import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 import {
   REQUIRED_CONSENTS,
@@ -99,7 +100,8 @@ export async function getRequiredConsents(userId: string, audience: ConsentAudie
     };
   });
 
-  return computeConsentStatus(REQUIRED_CONSENTS, evidence, audience);
+  const catalog = await getEffectiveConsentCatalog();
+  return computeConsentStatus(catalog, evidence, audience);
 }
 
 /**
@@ -138,7 +140,7 @@ export async function upsertConsent(
   version?: string,
   evidence: { audience?: string; role?: string; organizationId?: string; sessionId?: string } = {},
 ) {
-  const catalogItem = REQUIRED_CONSENTS.find((item) => item.type === type);
+  const catalogItem = await getConsentCatalogItem(type);
   if (!catalogItem) {
     throw Object.assign(new Error('Unknown consent type'), { code: 'UNKNOWN_CONSENT' });
   }
