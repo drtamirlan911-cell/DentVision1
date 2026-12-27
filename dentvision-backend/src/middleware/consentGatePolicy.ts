@@ -14,7 +14,7 @@ const CONSENT_GATE_EXACT_METHODS: Record<string, readonly string[]> = {
   '/api/iam/invitations/lookup': ['GET'],
   '/api/iam/switch-context': ['POST'],
   '/api/organizations/self-service': ['POST'],
-  '/api/organizations/me': ['GET', 'PATCH'],
+  '/api/organizations/me': ['GET'],
   '/api/organizations/me/legal': ['POST'],
   '/api/organizations/me/verification': ['POST'],
   '/api/patient-portal/claim': ['POST'],
