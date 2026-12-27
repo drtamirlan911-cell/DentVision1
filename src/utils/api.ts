@@ -243,6 +243,42 @@ export async function getSuperadminPartnerWorkspaces(type: 'DIAGNOSTIC_CENTER' |
 }
 export async function updateMyOrganization(data: Record<string, unknown>): Promise<any> { return apiRequest('/api/organizations/me', { method: 'PATCH', body: JSON.stringify(data) }); }
 export async function submitMyOrganizationVerification(): Promise<any> { return apiRequest('/api/organizations/me/verification', { method: 'POST', body: JSON.stringify({}) }); }
+export async function createMyOrganizationLegalPackage(data: {
+  legalName: string; bin: string; director: string; address: string; iban: string;
+}): Promise<any> {
+  return apiRequest('/api/organizations/me/legal', { method: 'POST', body: JSON.stringify(data) });
+}
+export async function getMyPartnerLegalProfile(): Promise<any | null> {
+  const result = await apiRequestOptional('/api/partner/legal/partner');
+  return result?.data ?? null;
+}
+export async function updateMyPartnerLegalProfile(data: Partial<{
+  legalName: string; bin: string; director: string; address: string; iban: string; phone: string; email: string;
+}>): Promise<any> {
+  return apiRequest('/api/partner/legal/partner', { method: 'PUT', body: JSON.stringify(data) });
+}
+export async function getMyPartnerLegalDocuments(): Promise<any[]> {
+  const result = await apiRequest('/api/partner/legal/documents');
+  return Array.isArray(result) ? result : [];
+}
+export async function getMyPartnerLegalDocument(documentId: string): Promise<any> {
+  return apiRequest(`/api/partner/legal/documents/${encodeURIComponent(documentId)}`);
+}
+export async function exportMyPartnerLegalDocument(documentId: string): Promise<any> {
+  return apiRequest(`/api/partner/legal/documents/${encodeURIComponent(documentId)}/export?format=json`);
+}
+export async function regenerateMyPartnerLegalDocuments(): Promise<any> {
+  return apiRequest('/api/partner/legal/documents/regenerate', { method: 'POST', body: JSON.stringify({}) });
+}
+export async function getMyPartnerLegalInvoices(): Promise<any[]> {
+  const result = await apiRequest('/api/partner/legal/invoices');
+  return Array.isArray(result) ? result : [];
+}
+export async function getMyPartnerLegalHistory(): Promise<any[]> {
+  const result = await apiRequest('/api/partner/legal/history');
+  return Array.isArray(result) ? result : [];
+}
+
 export async function listBranches(params: { organizationId?: string; clinicId?: string } = {}, signal?: AbortSignal): Promise<any[]> { const q = new URLSearchParams(); if (params.organizationId) q.set('organizationId', params.organizationId); if (params.clinicId) q.set('clinicId', params.clinicId); const res = await apiRequest(`/api/branches${q.toString() ? `?${q}` : ''}`, { signal }); return Array.isArray(res) ? res : (res?.data || []); }
 export async function createBranch(data: { organizationId: string; clinicId?: string | null; name: string; code?: string; city?: string; address?: string; phone?: string; settings?: unknown }): Promise<any> { return apiRequest('/api/branches', { method: 'POST', body: JSON.stringify(data) }); }
 export async function updateBranch(id: string, data: Record<string, unknown>): Promise<any> { return apiRequest(`/api/branches/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }); }
