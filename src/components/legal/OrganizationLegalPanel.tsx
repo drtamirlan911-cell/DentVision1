@@ -46,6 +46,7 @@ function statusLabel(status: string): string {
     ACCEPTED: 'Принят',
     EXECUTED: 'Исполнен',
     ACTIVE: 'Действует',
+    PUBLISHED: 'Опубликован',
     CANCELLED: 'Отменён',
   }
   return values[String(status || '').toUpperCase()] || status || 'Не указан'
@@ -62,16 +63,18 @@ export default function OrganizationLegalPanel() {
     && !['platform_owner', 'superadmin', 'support'].includes(globalRole)
   const [form, setForm] = useState<LegalForm>(EMPTY_FORM)
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null)
+  const [hydratedLegalProfileKey, setHydratedLegalProfileKey] = useState('')
+  const activeOrganizationContextKey = String(activeWorkspace?.organizationId || activeWorkspace?.id || 'unscoped')
 
   const organization = useQuery({
-    queryKey: ['my-organization'],
+    queryKey: ['my-organization', activeOrganizationContextKey],
     queryFn: api.getMyOrganization,
     retry: false,
     staleTime: 30_000,
   })
 
   const legalPartner = useQuery({
-    queryKey: ['my-partner-legal-profile'],
+    queryKey: ['my-partner-legal-profile', activeOrganizationContextKey],
     queryFn: api.getMyPartnerLegalProfile,
     enabled: Boolean(organization.data?.organization?.id),
     retry: false,
@@ -79,7 +82,7 @@ export default function OrganizationLegalPanel() {
   })
 
   const documents = useQuery({
-    queryKey: ['my-partner-legal-documents'],
+    queryKey: ['my-partner-legal-documents', legalPartner.data?.id || null],
     queryFn: api.getMyPartnerLegalDocuments,
     enabled: Boolean(legalPartner.data?.id),
     retry: false,
@@ -92,20 +95,39 @@ export default function OrganizationLegalPanel() {
     retry: false,
   })
 
+  // Reset local legal data on every organization switch. A form populated for
+  // a previous clinic/partner must never be reused in another organization's contract.
+  useEffect(() => {
+    setForm(EMPTY_FORM)
+    setSelectedDocumentId(null)
+    setHydratedLegalProfileKey('')
+  }, [activeOrganizationContextKey])
+
   useEffect(() => {
     const org = organization.data?.organization
     const partner = legalPartner.data
-    if (!org && !partner) return
-    setForm((current) => ({
-      legalName: partner?.legalName || current.legalName || org?.name || '',
-      bin: partner?.bin || current.bin || org?.taxId || '',
-      director: partner?.director || current.director || '',
-      address: partner?.address || current.address || org?.address || '',
-      iban: partner?.iban || current.iban || '',
-      phone: partner?.phone || current.phone || org?.phone || '',
-      email: partner?.email || current.email || org?.email || user?.email || '',
-    }))
-  }, [organization.data?.organization, legalPartner.data, user?.email])
+    if (!org || !legalPartner.isFetched) return
+
+    const profileKey = `${org.id}:${partner?.id || 'no-legal-profile'}`
+    if (hydratedLegalProfileKey === profileKey) return
+
+    setForm({
+      legalName: partner?.legalName || org.name || '',
+      bin: partner?.bin || org.taxId || '',
+      director: partner?.director || '',
+      address: partner?.address || org.address || '',
+      iban: partner?.iban || '',
+      phone: partner?.phone || org.phone || '',
+      email: partner?.email || org.email || user?.email || '',
+    })
+    setHydratedLegalProfileKey(profileKey)
+  }, [
+    organization.data?.organization,
+    legalPartner.data,
+    legalPartner.isFetched,
+    hydratedLegalProfileKey,
+    user?.email,
+  ])
 
   const refreshLegalQueries = async () => {
     await Promise.all([
