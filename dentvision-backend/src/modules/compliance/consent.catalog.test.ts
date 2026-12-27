@@ -10,10 +10,10 @@ import {
 } from './consent.catalog.js'
 
 const CATALOG: RequiredConsent[] = [
-  { type: 'terms', version: '2.0', audience: ['all'], title: 'Terms', mandatory: true },
-  { type: 'data', version: '1.0', audience: ['patient'], title: 'Data', mandatory: true },
-  { type: 'offer', version: '3.0', audience: ['clinic', 'supplier'], title: 'Offer', mandatory: true },
-  { type: 'marketing', version: '1.0', audience: ['all'], title: 'Marketing', mandatory: false },
+  { type: 'terms', version: '2.0', audience: ['all'], title: 'Terms', mandatory: true, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/terms' },
+  { type: 'data', version: '1.0', audience: ['patient'], title: 'Data', mandatory: true, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/data' },
+  { type: 'offer', version: '3.0', audience: ['clinic', 'supplier'], title: 'Offer', mandatory: true, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/offer' },
+  { type: 'marketing', version: '1.0', audience: ['all'], title: 'Marketing', mandatory: false, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/marketing' },
 ]
 
 describe('audienceMatches', () => {
