@@ -17,6 +17,7 @@ type LegalForm = {
   iban: string
   phone: string
   email: string
+  legalDetails: Record<string, string>
 }
 
 const EMPTY_FORM: LegalForm = {
@@ -27,6 +28,7 @@ const EMPTY_FORM: LegalForm = {
   iban: '',
   phone: '',
   email: '',
+  legalDetails: {},
 }
 
 const REQUIRED_FIELDS: Array<{ key: keyof LegalForm; label: string; placeholder: string }> = [
@@ -36,6 +38,63 @@ const REQUIRED_FIELDS: Array<{ key: keyof LegalForm; label: string; placeholder:
   { key: 'address', label: 'Юридический адрес', placeholder: 'Адрес регистрации организации' },
   { key: 'iban', label: 'IBAN', placeholder: 'Счёт организации в формате KZ…' },
 ]
+
+const PARTNER_DETAIL_FIELDS: Record<string, Array<{ key: string; label: string; placeholder: string }>> = {
+  CLINIC: [
+    { key: 'ClinicDirectorTitle', label: 'Должность подписанта', placeholder: 'Например, директор — только если это подтверждено документами' },
+    { key: 'ClinicLicense', label: 'Лицензия клиники', placeholder: 'Номер и дата лицензии' },
+    { key: 'ClinicBank', label: 'Банк клиники', placeholder: 'Полное наименование банка' },
+    { key: 'ClinicBIC', label: 'БИК клиники', placeholder: 'БИК банка' },
+    { key: 'ClinicKBE', label: 'КБЕ клиники', placeholder: 'Код бенефициара' },
+  ],
+  DIAGNOSTIC_CENTER: [
+    { key: 'DiagnosticCenterDirectorTitle', label: 'Должность подписанта', placeholder: 'Должность по документам' },
+    { key: 'DiagnosticCenterDoc', label: 'Основание полномочий', placeholder: 'Устав, доверенность или иной документ' },
+    { key: 'DiagnosticCenterLicense', label: 'Лицензия диагностического центра', placeholder: 'Номер и дата лицензии' },
+    { key: 'DiagnosticCenterBank', label: 'Банк диагностического центра', placeholder: 'Полное наименование банка' },
+    { key: 'DiagnosticCenterBIC', label: 'БИК диагностического центра', placeholder: 'БИК банка' },
+  ],
+  LABORATORY: [
+    { key: 'LabDirectorTitle', label: 'Должность подписанта', placeholder: 'Должность по документам' },
+    { key: 'LabDirectorDoc', label: 'Основание полномочий', placeholder: 'Устав или доверенность' },
+    { key: 'LabPermits', label: 'Разрешения / лицензии лаборатории', placeholder: 'Номера и даты документов' },
+    { key: 'LabBank', label: 'Банк лаборатории', placeholder: 'Полное наименование банка' },
+    { key: 'LabBIC', label: 'БИК лаборатории', placeholder: 'БИК банка' },
+  ],
+  SUPPLIER: [
+    { key: 'SupplierDirectorDoc', label: 'Основание полномочий', placeholder: 'Устав или доверенность' },
+    { key: 'SupplierDirectorTitle', label: 'Должность подписанта', placeholder: 'Должность по документам' },
+    { key: 'SupplierBank', label: 'Банк поставщика', placeholder: 'Полное наименование банка' },
+    { key: 'SupplierBIC', label: 'БИК поставщика', placeholder: 'БИК банка' },
+    { key: 'SupplierKBE', label: 'КБЕ поставщика', placeholder: 'Код бенефициара' },
+  ],
+  EDUCATION_CENTER: [
+    { key: 'AcademyAuthority', label: 'Основание полномочий академии', placeholder: 'Устав, доверенность или иной документ' },
+    { key: 'AcademyBankDetails', label: 'Банковские реквизиты академии', placeholder: 'Банк, БИК, IBAN, КБЕ' },
+  ],
+  LECTURER: [
+    { key: 'LecturerDoc', label: 'Документ, удостоверяющий личность', placeholder: 'Вид и номер документа' },
+    { key: 'LecturerStatus', label: 'Статус лектора', placeholder: 'ИП, физическое лицо или иной статус' },
+    { key: 'LecturerID', label: 'Идентификатор преподавателя', placeholder: 'Подтверждённый идентификатор' },
+    { key: 'LecturerIIN', label: 'ИИН лектора', placeholder: '12 цифр' },
+    { key: 'LecturerBank', label: 'Банк лектора', placeholder: 'Полное наименование банка' },
+    { key: 'LecturerBIC', label: 'БИК банка', placeholder: 'БИК банка' },
+    { key: 'LecturerInvoice', label: 'Реквизиты для счёта', placeholder: 'Реквизиты выставления счёта' },
+  ],
+};
+
+const COMMON_NDA_FIELDS = [
+  { key: 'NDATerm', label: 'Срок конфиденциальности', placeholder: 'Срок должен быть согласован юристом' },
+  { key: 'NDApenalty', label: 'Неустойка по NDA', placeholder: 'Сумма и валюта по согласованному условию' },
+];
+
+function legalPartnerTypeForForm(organizationType: string, partnerType?: string): string {
+  const value = String(partnerType || organizationType || '').toUpperCase();
+  if (value === 'ACADEMY') return 'EDUCATION_CENTER';
+  if (value === 'SUPPLIER_COMPANY') return 'SUPPLIER';
+  if (value === 'DENTAL_LAB') return 'LABORATORY';
+  return value;
+}
 
 function statusLabel(status: string): string {
   const values: Record<string, string> = {
@@ -121,6 +180,9 @@ export default function OrganizationLegalPanel() {
       iban: partner?.iban || '',
       phone: partner?.phone || org.phone || '',
       email: partner?.email || org.email || user?.email || '',
+      legalDetails: partner?.legalDetails && typeof partner.legalDetails === 'object' && !Array.isArray(partner.legalDetails)
+        ? Object.fromEntries(Object.entries(partner.legalDetails).map(([key, value]) => [key, String(value ?? '')]))
+        : {},
     })
     setHydratedLegalProfileKey(profileKey)
   }, [
@@ -152,6 +214,7 @@ export default function OrganizationLegalPanel() {
         iban: form.iban.trim(),
         phone: form.phone.trim(),
         email: form.email.trim().toLowerCase(),
+        legalDetails: form.legalDetails,
       }
       const missing = REQUIRED_FIELDS.filter((field) => !payload[field.key])
       if (missing.length) throw new Error('Заполните обязательные реквизиты: ' + missing.map((field) => field.label).join(', '))
@@ -203,6 +266,10 @@ export default function OrganizationLegalPanel() {
   })
 
   const update = (key: keyof LegalForm, value: string) => setForm((current) => ({ ...current, [key]: value }))
+  const updateLegalDetail = (key: string, value: string) => setForm((current) => ({
+    ...current,
+    legalDetails: { ...current.legalDetails, [key]: value },
+  }))
 
   const downloadDocument = async (documentId: string) => {
     try {
@@ -251,6 +318,8 @@ export default function OrganizationLegalPanel() {
   const org = organization.data.organization
   const partner = legalPartner.data
   const docs = documents.data || []
+  const legalDetailType = legalPartnerTypeForForm(String(org.type || ''), partner?.type)
+  const additionalFields = PARTNER_DETAIL_FIELDS[legalDetailType] || []
   const supportedLegalOrganizationTypes = new Set([
     'CLINIC', 'CORPORATE', 'DIAGNOSTIC_CENTER', 'LABORATORY',
     'SUPPLIER', 'SUPPLIER_COMPANY', 'ACADEMY',
@@ -311,6 +380,29 @@ export default function OrganizationLegalPanel() {
               <span>Email</span>
               <input type="email" value={form.email} onChange={(event) => update('email', event.target.value)} maxLength={160} className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-0 px-3 text-sm text-txt-primary outline-none focus:border-dv-gold/60" />
             </label>
+            {(additionalFields.length > 0 || COMMON_NDA_FIELDS.length > 0) && (
+              <section className="space-y-3 rounded-xl border border-bdr-subtle bg-surface-1 p-3 sm:col-span-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-txt-primary">Дополнительные договорные реквизиты</h3>
+                  <p className="mt-1 text-xs leading-5 text-txt-muted">Эти данные попадут только в черновики договоров вашей организации. Не заполняйте значения по предположению.</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[...additionalFields, ...COMMON_NDA_FIELDS].map((field) => (
+                    <label key={field.key} className="grid gap-1.5 text-xs text-txt-secondary">
+                      <span>{field.label}</span>
+                      <input
+                        value={form.legalDetails[field.key] || ''}
+                        onChange={(event) => updateLegalDetail(field.key, event.target.value)}
+                        placeholder={field.placeholder}
+                        maxLength={1000}
+                        autoComplete="off"
+                        className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 text-sm text-txt-primary outline-none focus:border-dv-gold/60"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </section>
+            )}
             <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
               <Button type="submit" className="min-h-11" loading={saveMutation.isPending}>
                 {partner ? 'Сохранить реквизиты' : 'Сформировать юридический пакет'}
