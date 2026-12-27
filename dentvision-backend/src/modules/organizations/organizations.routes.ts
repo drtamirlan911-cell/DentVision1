@@ -789,23 +789,121 @@ organizationsRouter.get('/verification/queue', requireSuperadmin, async (req: Au
 
 organizationsRouter.post('/:id/verification', requireSuperadmin, async (req: AuthRequest, res) => {
   try {
-    const id = String(req.params.id); const status = String(req.body?.status || '').toUpperCase();
-    const org = await prisma.organization.findUnique({ where: { id } }); if (!org) return res.status(404).json({ ok: false, error: 'Организация не найдена' });
-    const settings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
-    const legal = (settings.legal && typeof settings.legal === 'object') ? settings.legal as Record<string, unknown> : {};
+    const id = String(req.params.id);
+    const status = String(req.body?.status || '').toUpperCase();
+    const org = await prisma.organization.findUnique({ where: { id } });
+    if (!org) return res.status(404).json({ ok: false, error: 'Организация не найдена' });
+
+    const settings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings))
+      ? org.settings as Record<string, unknown>
+      : {};
+    const legal = (settings.legal && typeof settings.legal === 'object')
+      ? settings.legal as Record<string, unknown>
+      : {};
+
     if (status === 'APPROVED') {
-      if (legal.ownerSigned !== true) return res.status(400).json({ ok: false, error: 'Нельзя активировать организацию до подписи владельца.' });
-      const partner = legal.partnerId ? await prisma.legalPartner.findUnique({ where: { id: String(legal.partnerId) }, include: { documents: true } }) : null;
-      if (!partner || !partner.documents.length || !partner.documents.every((d) => String(d.status) === 'PUBLISHED')) return res.status(400).json({ ok: false, error: 'Не все документы подписаны владельцем.' });
-      const updated = await prisma.organization.update({ where: { id }, data: { settings: { ...settings, lifecycle: 'ACTIVE_VERIFIED', verification: 'APPROVED', ecosystemVisible: true, legal: { ...legal, platformSigned: true, platformSignedAt: new Date().toISOString() } } } });
+      if (legal.ownerSigned !== true) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Нельзя активировать организацию до подтверждённой подписи владельца ЭЦП НУЦ РК.',
+          code: 'KAZAKHSTAN_EDS_REQUIRED',
+        });
+      }
+
+      const partner = legal.partnerId
+        ? await prisma.legalPartner.findUnique({
+            where: { id: String(legal.partnerId) },
+            include: {
+              documents: {
+                include: { template: { select: { type: true } } },
+                orderBy: { createdAt: 'desc' },
+              },
+            },
+          })
+        : null;
+      if (!partner) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Не найден юридический профиль организации.',
+          code: 'LEGAL_PARTNER_MISSING',
+        });
+      }
+
+      const expectedTypes = requiredLegalDocumentTypes(partner.type);
+      if (expectedTypes.length === 0) {
+        return res.status(422).json({
+          ok: false,
+          error: 'Для этого типа организации не настроен утверждённый перечень юридических документов.',
+          code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+        });
+      }
+
+      const documentsByType = new Map<string, (typeof partner.documents)[number]>();
+      for (const document of partner.documents) {
+        const type = String(document.template.type).toUpperCase();
+        if (!documentsByType.has(type)) documentsByType.set(type, document);
+      }
+
+      const missingTypes = expectedTypes.filter((type) => !documentsByType.has(type));
+      if (missingTypes.length) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Нельзя активировать организацию: отсутствуют обязательные юридические документы.',
+          code: 'LEGAL_DOCUMENTS_MISSING',
+          missingTypes,
+        });
+      }
+
+      const requiredDocuments = expectedTypes.map((type) => documentsByType.get(type)!);
+      const unsigned = requiredDocuments.filter((document) => !hasVerifiedKazakhstanEds(document));
+      if (unsigned.length) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Публикация документа и внутреннее подтверждение не заменяют действительную подпись ЭЦП НУЦ РК.',
+          code: 'KAZAKHSTAN_EDS_REQUIRED',
+          documentIds: unsigned.map((document) => document.id),
+        });
+      }
+
+      const updated = await prisma.organization.update({
+        where: { id },
+        data: {
+          settings: {
+            ...settings,
+            lifecycle: 'ACTIVE_VERIFIED',
+            verification: 'APPROVED',
+            ecosystemVisible: true,
+            legal: { ...legal, platformSigned: true, platformSignedAt: new Date().toISOString() },
+          },
+        },
+      });
       await auditFromReq(req, { action: 'organization.platform_signature_completed', entity: 'organization', entityId: id });
       return res.json({ ok: true, data: { organization: updated, verification: 'APPROVED', ecosystemVisible: true } });
     }
-    if (!['REJECTED','PENDING'].includes(status)) return res.status(400).json({ ok: false, error: 'Статус должен быть APPROVED, REJECTED или PENDING' });
-    const updated = await prisma.organization.update({ where: { id }, data: { settings: { ...settings, lifecycle: status === 'REJECTED' ? 'REJECTED' : 'PENDING_VERIFICATION', verification: status, ecosystemVisible: false, verificationReviewedAt: new Date().toISOString(), verificationReviewedBy: req.user!.id } } });
+
+    if (!['REJECTED', 'PENDING'].includes(status)) {
+      return res.status(400).json({ ok: false, error: 'Статус должен быть APPROVED, REJECTED или PENDING' });
+    }
+
+    const updated = await prisma.organization.update({
+      where: { id },
+      data: {
+        settings: {
+          ...settings,
+          lifecycle: status === 'REJECTED' ? 'REJECTED' : 'PENDING_VERIFICATION',
+          verification: status,
+          ecosystemVisible: false,
+          verificationReviewedAt: new Date().toISOString(),
+          verificationReviewedBy: req.user!.id,
+        },
+      },
+    });
     await auditFromReq(req, { action: 'organization.verification_reviewed', entity: 'organization', entityId: id, details: { status } });
     return res.json({ ok: true, data: { organization: updated, verification: status, ecosystemVisible: false } });
-  } catch (error) { return res.status(400).json({ ok: false, error: 'Не удалось изменить статус проверки' }); }
+  } catch (error) {
+    console.error('[organizations] verification review failed:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось изменить статус проверки' });
+  }
 });
 
 organizationsRouter.get('/', async (req: AuthRequest, res) => {
