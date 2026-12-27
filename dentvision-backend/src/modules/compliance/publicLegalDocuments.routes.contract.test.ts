@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+
+describe('public legal document delivery contract', () => {
+  const publicRoutes = read('dentvision-backend/src/modules/public/public.routes.ts');
+  const consentService = read('dentvision-backend/src/modules/compliance/consentDocuments.service.ts');
+  const complianceService = read('dentvision-backend/src/modules/compliance/compliance.service.ts');
+  const complianceRoutes = read('dentvision-backend/src/modules/compliance/compliance.routes.ts');
+  const layout = read('src/pages/legal-public/LegalDocLayout.tsx');
+
+  it('serves only published, approval-marked, complete legal text', () => {
+    expect(publicRoutes).toContain("publicRouter.get('/legal-documents/:type'");
+    expect(publicRoutes).toContain('getCurrentConsentDocument(type)');
+    expect(consentService).toContain("status !== 'PUBLISHED'");
+    expect(consentService).toContain("reviewRequired !== 'false'");
+    expect(consentService).toContain('LEGAL_DOCUMENT_VARIABLES_UNRESOLVED');
+    expect(consentService).toContain('createHash(\'sha256\')');
+  });
+
+  it('uses the same live version and hash for click-wrap acceptance', () => {
+    expect(complianceService).toContain('getEffectiveConsentCatalog()');
+    expect(complianceService).toContain('getConsentCatalogItem(type)');
+    expect(complianceRoutes).toContain('await getConsentCatalogItem(type)');
+    expect(complianceRoutes).toContain('consentAuditDetails(catalogItem, accepted)');
+  });
+
+  it('renders the returned document as safe text rather than interpreting raw HTML', () => {
+    expect(layout).toContain('getPublishedLegalConsentDocument(consentType)');
+    expect(layout).toContain('renderLegalMarkdown(publishedDocument.content)');
+    expect(layout).not.toContain('dangerouslySetInnerHTML');
+    expect(layout).toContain('Предварительная редакция — не утверждена.');
+  });
+});
