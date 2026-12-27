@@ -13,7 +13,7 @@ import { generateTokens } from '../../lib/jwt.js';
 import { resolveAuthContext, resolveOrganizationRoleKey } from '../../lib/authContext.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { createNotificationForMany, NOTIFICATION_TYPES } from '../../services/notification.service.js';
-import { ensureLegalTrustPackage, getLegalPartnerForContext } from '../legal/legal.trust.service.js';
+import { ensureLegalTrustPackage, getLegalPartnerForContext, hasVerifiedKazakhstanEds } from '../legal/legal.trust.service.js';
 import { TRIAL_DAYS } from '../billing/clinicSubscription.service.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 
@@ -484,8 +484,13 @@ organizationsRouter.post('/me/verification', requireOrganizationClinicWritable, 
     const partner = await getLegalPartnerForContext(req.user!.id, org.id);
     if (!partner) return res.status(400).json({ ok: false, error: 'Сначала заполните юридические реквизиты и сформируйте документы.' });
     const docs = await prisma.legalDocument.findMany({ where: { partnerId: partner.id } });
-    const unsigned = docs.filter((d) => String(d.ecpStatus || '') !== 'signed');
-    if (unsigned.length) return res.status(400).json({ ok: false, error: 'Подпишите все документы со стороны организации.', documentIds: unsigned.map((d) => d.id) });
+    const unsigned = docs.filter((document) => !hasVerifiedKazakhstanEds(document));
+    if (unsigned.length) return res.status(409).json({
+      ok: false,
+      error: 'Для юридической верификации требуется действительная подпись ЭЦП НУЦ РК через подключённого провайдера. Внутреннее подтверждение DentVision не заменяет ЭЦП.',
+      code: 'KAZAKHSTAN_EDS_REQUIRED',
+      documentIds: unsigned.map((document) => document.id),
+    });
     const settings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
     const legal = (settings.legal && typeof settings.legal === 'object') ? settings.legal as Record<string, unknown> : {};
     const updated = await prisma.organization.update({ where: { id: org.id }, data: { settings: { ...settings, lifecycle: 'SIGNATURE_PENDING', verification: 'OWNER_SIGNED', ecosystemVisible: false, legal: { ...legal, ownerSigned: true, ownerSignedAt: new Date().toISOString() } } } });
