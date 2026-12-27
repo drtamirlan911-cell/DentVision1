@@ -526,6 +526,7 @@ organizationsRouter.post('/me/verification', requireOrganizationClinicWritable, 
     const docs = await prisma.legalDocument.findMany({
       where: { partnerId: partner.id },
       include: { template: { select: { type: true } } },
+      orderBy: { createdAt: 'desc' },
     });
     const expectedTypes = requiredLegalDocumentTypes(partner.type);
     if (expectedTypes.length === 0) {
@@ -535,7 +536,11 @@ organizationsRouter.post('/me/verification', requireOrganizationClinicWritable, 
         code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
       });
     }
-    const documentsByType = new Map(docs.map((document) => [String(document.template.type).toUpperCase(), document]));
+    const documentsByType = new Map<string, (typeof docs)[number]>();
+    for (const document of docs) {
+      const type = String(document.template.type).toUpperCase();
+      if (!documentsByType.has(type)) documentsByType.set(type, document);
+    }
     const missingTypes = expectedTypes.filter((type) => !documentsByType.has(type));
     if (missingTypes.length) {
       return res.status(409).json({
