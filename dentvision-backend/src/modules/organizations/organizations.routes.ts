@@ -460,12 +460,14 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
     if (!(await hasOrganizationLegalOwnerAuthority(req.user!.id, org.id, org.type))) {
       return res.status(403).json({ ok: false, error: 'Юридические документы может оформлять только уполномоченный владелец организации', code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED' });
     }
-    const legalName = String(body.legalName || org.name || '').trim();
-    const director = String(body.director || `${req.user!.firstName} ${req.user!.lastName}`).trim();
-    const address = String(body.address || org.address || '').trim();
+    const legalName = String(body.legalName || '').trim();
+    // Never infer a legal signatory from the logged-in user. The organisation
+    // owner must enter the actual representative or authorised signatory.
+    const director = String(body.director || '').trim();
+    const address = String(body.address || '').trim();
     const phone = String(body.phone || org.phone || '').trim();
     const identifierResult = normalizeKazakhstanLegalIdentifiers({
-      bin: body.bin || org.taxId || '',
+      bin: body.bin || '',
       iban: body.iban || '',
       email: body.email || org.email || req.user!.email || '',
     });
@@ -505,10 +507,32 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
       });
     }
     const pkg = await ensureLegalTrustPackage({ userId: req.user!.id, organizationId: org.id, type, legalName, bin, director, address, iban, phone, email });
+    if (pkg.unsupportedType) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для этого типа организации не настроен перечень юридических документов.',
+        code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+      });
+    }
+    if (pkg.missingTypes.length) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Пакет не сформирован: отсутствуют опубликованные обязательные шаблоны.',
+        code: 'LEGAL_TEMPLATES_MISSING',
+        missingTypes: pkg.missingTypes,
+      });
+    }
+    if (!pkg.partner) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Не удалось сформировать полный юридический пакет организации.',
+        code: 'LEGAL_PACKAGE_INCOMPLETE',
+      });
+    }
     const settings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
     const updated = await prisma.organization.update({ where: { id: org.id }, data: { taxId: bin, address, settings: { ...settings, lifecycle: 'SIGNATURE_PENDING', verification: 'SUBMITTED', ecosystemVisible: false, legal: { status: 'DOCUMENTS_READY', partnerId: pkg.partner.id, ownerSigned: false, platformSigned: false } } } });
     await auditFromReq(req, { action: 'organization.legal_package_created', entity: 'organization', entityId: org.id, details: { partnerId: pkg.partner.id } });
-    return res.json({ ok: true, data: { organization: updated, partner: pkg.partner, documents: pkg.documents } });
+    return res.json({ ok: true, data: { organization: updated, partner: pkg.partner, documents: pkg.documents, createdDocuments: pkg.createdDocuments || [] } });
   } catch (error) { return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось оформить юридический пакет' }); }
 });
 
