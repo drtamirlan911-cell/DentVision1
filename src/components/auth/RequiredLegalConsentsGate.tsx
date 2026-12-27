@@ -141,9 +141,7 @@ export function RequiredLegalConsentsGate({ children }: { children: React.ReactN
           <p className="text-xs leading-5 text-txt-muted">
             Согласие на медицинскую обработку, передачу медицинских сведений конкретному получателю, публикацию изображений и использование ИИ оформляется отдельно по цели и не подменяется общими условиями платформы.
           </p>
-          {['clinic', 'supplier', 'center', 'lab', 'lecturer'].includes(String(data.audience || '')) && (
-            <OrganizationLegalPanel />
-          )}
+          {data.organizationId && <OrganizationLegalPanel />}
           <div className="flex justify-end">
             <Button variant="ghost" className="min-h-11" loading={isFetching} onClick={() => { void refetch() }}>
               Обновить статус
