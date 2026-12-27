@@ -69,7 +69,7 @@ describe('privacy and patient-consent release contracts', () => {
     const consentTests = read('dentvision-backend/src/modules/compliance/consent.catalog.test.ts')
     expect(catalog).toContain("documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA'")
     expect(service).toContain("accepted && catalogItem.documentStatus === 'DRAFT'")
-    expect(consentTests).toContain('preserves current-version legacy acceptance')
+    expect(consentTests).toContain('does not treat a legacy accepted row as proof of the exact published document')
   })
 
   it('records purpose, locale, version and hash metadata in the existing audit log', () => {
