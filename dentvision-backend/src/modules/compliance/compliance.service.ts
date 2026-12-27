@@ -102,7 +102,16 @@ export async function getRequiredConsents(userId: string, audience: ConsentAudie
   });
 
   const catalog = await getEffectiveConsentCatalog();
-  return computeConsentStatus(catalog, evidence, audience);
+  const status = computeConsentStatus(catalog, evidence, audience);
+  return {
+    ...status,
+    items: status.items.map((item) => ({
+      ...item,
+      link: item.link && item.requiredVersion
+        ? `${item.link}${item.link.includes('?') ? '&' : '?'}version=${encodeURIComponent(item.requiredVersion)}`
+        : item.link,
+    })),
+  };
 }
 
 /**
