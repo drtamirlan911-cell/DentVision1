@@ -23,7 +23,7 @@ describe('normalizeKazakhstanLegalIdentifiers', () => {
   });
 
   it('rejects non-Kazakhstan or malformed IBAN values', () => {
-    for (const iban of ['', 'KZ123', 'US551231234564567891', 'KZ12345678901234567A']) {
+    for (const iban of ['', 'KZ123', 'US551231234564567891', 'KZ12345678901234567A', 'KZ551231234564567892']) {
       const result = normalizeKazakhstanLegalIdentifiers({ bin: '123456789012', iban });
       expect(result).toMatchObject({ ok: false, code: 'LEGAL_IBAN_INVALID' });
     }
