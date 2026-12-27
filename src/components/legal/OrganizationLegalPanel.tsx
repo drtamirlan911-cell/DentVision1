@@ -175,7 +175,15 @@ export default function OrganizationLegalPanel() {
       }
       await refreshLegalQueries()
     },
-    onError: (error: any) => toast.error(error?.message || 'Не удалось сохранить юридические реквизиты'),
+    onError: (error: any) => {
+      const missing = Array.isArray(error?.missingTypes) ? error.missingTypes : []
+      setTemplateWarning(missing)
+      if (error?.code === 'LEGAL_TEMPLATES_MISSING' && missing.length) {
+        toast.error(`Не хватает опубликованных шаблонов: ${missing.join(', ')}. Юридический пакет не активирован.`)
+      } else {
+        toast.error(error?.message || 'Не удалось сохранить юридические реквизиты')
+      }
+    },
   })
 
   const regenerateMutation = useMutation({
