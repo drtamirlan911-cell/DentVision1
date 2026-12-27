@@ -4606,6 +4606,7 @@ model LegalPartner {
   commission     Decimal?    @db.Decimal(5, 2)
   plan           String?
   subscriptionId String?
+  legalDetails   Json?
 
   documents LegalDocument[]
   invoices  LegalInvoice[]
