@@ -37,7 +37,7 @@ export async function getConsentHistory(userId: string) {
       documentLink: true,
       createdAt: true,
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { eventSequence: 'desc' },
     take: 100,
   });
 }
@@ -77,7 +77,7 @@ export async function getRequiredConsents(userId: string, audience: ConsentAudie
       FROM "consent_events" AS e
       WHERE e."userId" = c."userId"
         AND e."type" = c."type"
-      ORDER BY e."createdAt" DESC, e."id" DESC
+      ORDER BY e."eventSequence" DESC
       LIMIT 1
     ) AS latest ON TRUE
     WHERE c."userId" = ${userId}
