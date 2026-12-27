@@ -3,7 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { authenticate } from '../../middleware/auth.js';
 import prisma from '../../lib/prisma.js';
 import { writeAuditLog } from './legal.audit.js';
-import { onboardPartner, buildDocumentContent } from './legal.service.js';
+import { createDraftDocumentsForPartner } from './legal.service.js';
+import { normalizeKazakhstanLegalIdentifiers } from './kazakhstanLegalIdentifiers.js';
 import { ensureLegalTrustPackage, getLegalPartnerForContext } from './legal.trust.service.js';
 import { resolveAnyClinicMembership } from '../../lib/orgContext.js';
 import { hasOrganizationLegalOwnerAuthority } from '../../lib/organizationLegalAccess.js';
@@ -145,47 +146,34 @@ router.post('/documents/regenerate', async (req: any, res, next) => {
     if (!(await requireLegalOwner(req, res))) return;
     const partner = await prisma.legalPartner.findUnique({ where: { id: req.partner.id } });
     if (!partner) return res.status(404).json({ ok: false, error: 'Partner not found' });
-    const docs = await prisma.legalDocument.findMany({ where: { partnerId: req.partner.id } });
-    const updated: any[] = [];
-    for (const doc of docs) {
-      const vars: Record<string, any> = {
-        PartnerName: partner.legalName || '',
-        PartnerBIN: partner.bin || '',
-        PartnerDirector: partner.director || '',
-        PartnerAddress: partner.address || '',
-        PartnerIBAN: partner.iban || '',
-        PartnerPhone: partner.phone || '',
-        PartnerEmail: partner.email || '',
-      };
-      const type = partner.type;
-      const prefix = type === 'CLINIC' || type === 'CORPORATE' ? 'Clinic'
-        : type === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
-        : type === 'LABORATORY' ? 'Laboratory'
-        : type === 'LECTURER' ? 'Lecturer'
-        : 'Partner';
-      vars[`${prefix}Name`] = partner.legalName || '';
-      vars[`${prefix}BIN`] = partner.bin || '';
-      vars[`${prefix}Director`] = partner.director || '';
-      vars[`${prefix}Address`] = partner.address || '';
-      vars[`${prefix}IBAN`] = partner.iban || '';
-      vars[`${prefix}Phone`] = partner.phone || '';
-      vars[`${prefix}Email`] = partner.email || '';
-      vars.ClinicIBAN = partner.iban || '';
-      vars.ClinicBank = '';
-      vars.ClinicBIC = '';
-      vars.ContractNumber = doc.documentNumber;
-      vars.DocumentNumber = doc.documentNumber;
-      vars.Subscription = '';
-      vars.ClinicLicense = '';
-      vars.ClinicDirectorTitle = 'Директор';
-      const content = await buildDocumentContent(doc.templateId, vars);
-      await prisma.legalDocument.update({ where: { id: doc.id }, data: { content } });
-      await prisma.legalDocumentVersion.create({
-        data: { documentId: doc.id, version: doc.version + 1, content, status: 'DRAFT', changelog: 'Content regenerated with partner data', createdBy: req.user.id },
+
+    const result = await createDraftDocumentsForPartner(partner, req.user.id);
+    if (result.unsupportedType) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для этого типа юридического профиля не настроен перечень обязательных документов.',
+        code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
       });
-      updated.push({ id: doc.id, documentNumber: doc.documentNumber });
     }
-    res.json({ ok: true, data: updated });
+    if (result.missingTypes.length) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Не все утверждённые шаблоны опубликованы. Старые версии договоров не изменены.',
+        code: 'LEGAL_TEMPLATES_MISSING',
+        missingTypes: result.missingTypes,
+      });
+    }
+
+    // Each returned row is a new DRAFT document with its own immutable v1
+    // snapshot. Existing published/signed documents and their history stay intact.
+    return res.status(201).json({
+      ok: true,
+      data: {
+        documents: result.documents,
+        createdCount: result.documents.length,
+        preservedExistingVersions: true,
+      },
+    });
   } catch (err) { next(err); }
 });
 
@@ -300,13 +288,108 @@ router.get('/partner', async (req: any, res, next) => {
 router.put('/partner', async (req: any, res, next) => {
   try {
     if (!(await requireLegalOwner(req, res))) return;
-    const allowed = ['legalName', 'bin', 'director', 'address', 'iban', 'phone', 'email'];
-    const updates: Record<string, any> = {};
-    for (const key of allowed) {
-      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    const current = await prisma.legalPartner.findUnique({ where: { id: req.partner.id } });
+    if (!current) return res.status(404).json({ ok: false, error: 'Legal partner profile not found' });
+
+    const body = req.body || {};
+    const legalName = String(body.legalName ?? current.legalName ?? '').trim();
+    const director = String(body.director ?? current.director ?? '').trim();
+    const address = String(body.address ?? current.address ?? '').trim();
+    const phone = String(body.phone ?? current.phone ?? '').trim();
+    const identifiers = normalizeKazakhstanLegalIdentifiers({
+      bin: body.bin ?? current.bin ?? '',
+      iban: body.iban ?? current.iban ?? '',
+      email: body.email ?? current.email ?? '',
+    });
+    if (!legalName || !director || !address) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Заполните юридическое наименование, руководителя и юридический адрес.',
+        code: 'LEGAL_REQUIRED_FIELDS_MISSING',
+      });
     }
-    const partner = await prisma.legalPartner.update({ where: { id: req.partner.id }, data: updates });
-    res.json({ ok: true, data: partner });
+    if (identifiers.ok === false) {
+      return res.status(400).json({ ok: false, error: identifiers.error, code: identifiers.code });
+    }
+
+    const updates = {
+      legalName,
+      bin: identifiers.bin,
+      director,
+      address,
+      iban: identifiers.iban,
+      phone: phone || null,
+      email: identifiers.email || null,
+    };
+    const changedFields = Object.keys(updates).filter((key) =>
+      String((current as any)[key] ?? '') !== String((updates as any)[key] ?? ''),
+    );
+
+    if (changedFields.length === 0) {
+      return res.json({
+        ok: true,
+        data: { partner: current, documents: [], unchanged: true },
+      });
+    }
+
+    const partner = await prisma.$transaction(async (tx) => {
+      const updated = await tx.legalPartner.update({
+        where: { id: current.id },
+        data: updates,
+      });
+
+      // Keep the organization's legal identity in step with the scoped legal
+      // partner profile. Display name remains an operational field.
+      if (req.legalOrganizationId) {
+        await tx.organization.updateMany({
+          where: { id: req.legalOrganizationId, archivedAt: null },
+          data: {
+            taxId: updated.bin,
+            address: updated.address,
+            phone: updated.phone,
+            email: updated.email,
+          },
+        });
+      }
+      return updated;
+    });
+
+    const draftResult = await createDraftDocumentsForPartner(partner, req.user.id);
+    if (draftResult.unsupportedType) {
+      return res.status(200).json({
+        ok: true,
+        data: {
+          partner,
+          documents: [],
+          missingTypes: [],
+          code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+          warning: 'Реквизиты сохранены, но для этого типа партнёра пока нет утверждённой матрицы шаблонов.',
+        },
+      });
+    }
+    if (draftResult.missingTypes.length) {
+      return res.status(200).json({
+        ok: true,
+        data: {
+          partner,
+          documents: [],
+          missingTypes: draftResult.missingTypes,
+          code: 'LEGAL_TEMPLATES_MISSING',
+          warning: 'Реквизиты сохранены. Новые черновики не созданы, поскольку отсутствуют опубликованные утверждённые шаблоны.',
+        },
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      data: {
+        partner,
+        documents: draftResult.documents,
+        changedFields,
+        preservedExistingVersions: true,
+        reapprovalRequired: draftResult.documents.length > 0,
+      },
+    });
   } catch (err) { next(err); }
 });
 
