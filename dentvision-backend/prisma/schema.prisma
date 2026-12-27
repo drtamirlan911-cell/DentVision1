@@ -3374,6 +3374,8 @@ model Consent {
 /// This preserves the event history even though the current Consent row is upserted.
 model ConsentEvent {
   id              String   @id @default(uuid())
+  /// Monotonic insert order; UUIDs are random and must not be used as chronology.
+  eventSequence   BigInt   @default(autoincrement()) @unique
   userId          String?
   type            String
   version         String
