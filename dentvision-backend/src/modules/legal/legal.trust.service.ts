@@ -67,6 +67,7 @@ export async function ensureLegalTrustPackage(input: {
       created: false,
       partner: refreshed || existing,
       documents: refreshed?.documents || existing.documents,
+      createdDocuments: completion.documents,
       missingTypes: completion.missingTypes,
       unsupportedType: completion.unsupportedType,
     };
@@ -90,6 +91,7 @@ export async function ensureLegalTrustPackage(input: {
       created: false,
       partner: null,
       documents: [],
+      createdDocuments: [],
       missingTypes: result.missingTypes,
       unsupportedType: result.unsupportedType,
     };
@@ -107,10 +109,10 @@ export async function ensureLegalTrustPackage(input: {
     if (code !== 'P2002' && !String(error?.message || '').includes('duplicate key')) throw error;
     const raced = await getLegalPartnerForContext(input.userId, input.organizationId);
     if (!raced) throw error;
-    return { created: false, partner: raced, documents: raced.documents, missingTypes: [], unsupportedType: false as const };
+    return { created: false, partner: raced, documents: raced.documents, createdDocuments: [], missingTypes: [], unsupportedType: false as const };
   }
 
-  return { created: true, partner: result.partner, documents: result.documents, missingTypes: [], unsupportedType: false as const };
+  return { created: true, partner: result.partner, documents: result.documents, createdDocuments: result.documents, missingTypes: [], unsupportedType: false as const };
 }
 
 /**
