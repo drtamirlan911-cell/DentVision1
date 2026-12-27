@@ -35,7 +35,34 @@ ALTER TABLE "consent_events"
     NOT "accepted"
     OR (
       "documentStatus" = 'PUBLISHED'
-      AND "documentHash" ~ '^[0-9a-fA-F]{64}$'
+      AND "documentHash" IS NOT NULL
+      AND "documentHash" ~ '^[0-9a-fA-F]{64}
+      AND "documentLocale" IS NOT NULL
+      AND "purposeCode" IS NOT NULL
+      AND "documentLink" IS NOT NULL
+    )
+  );
+
+-- Audit evidence is append-only. The only allowed update is the FK's
+-- ON DELETE SET NULL anonymisation when the associated user account is erased.
+CREATE FUNCTION prevent_consent_event_mutation() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'UPDATE'
+    AND OLD."userId" IS NOT NULL
+    AND NEW."userId" IS NULL
+    AND (to_jsonb(NEW) - 'userId') = (to_jsonb(OLD) - 'userId')
+  THEN
+    RETURN NEW;
+  END IF;
+
+  RAISE EXCEPTION 'consent_events is append-only';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER "consent_events_append_only_guard"
+  BEFORE UPDATE OR DELETE ON "consent_events"
+  FOR EACH ROW EXECUTE FUNCTION prevent_consent_event_mutation();
+
       AND "documentLocale" IS NOT NULL
       AND "purposeCode" IS NOT NULL
       AND "documentLink" IS NOT NULL
