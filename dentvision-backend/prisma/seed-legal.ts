@@ -30,7 +30,8 @@ const DISPLAY_NAMES: Record<string, string> = {
   'cookie-policy.md': 'Политика использования Cookie',
   'marketplace-offer.md': 'Оферта маркетплейса',
   'patient-personal-data-consent.md': 'Согласие пациента на обработку ПД',
-  'patient-ai-consent.md': 'Согласие пациента на AI-обработку',
+  'patient-ai-consent.md': 'Согласие пациента на использование AI-ассистента',
+  'patient-ai-image-consent.md': 'Согласие пациента на AI-анализ медицинских изображений',
 };
 
 const EXTRAS: Record<string, { description: string; category: string }> = {
