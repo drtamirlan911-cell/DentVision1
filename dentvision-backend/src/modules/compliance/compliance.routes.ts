@@ -26,7 +26,6 @@ import {
 import {
   audienceForRole,
   audienceMatches,
-  consentAuditDetails,
 } from './consent.catalog.js';
 import { auditFromReq } from './audit.service.js';
 import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
