@@ -38,7 +38,7 @@ export function normalizeKazakhstanLegalIdentifiers(input: {
     };
   }
 
-  if (!/^KZ[0-9A-Z]{18}$/.test(iban)) {
+  if (!/^KZ\d{2}[0-9A-Z]{3}\d{13}$/.test(iban)) {
     return {
       ok: false,
       code: 'LEGAL_IBAN_INVALID',
