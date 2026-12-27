@@ -11,6 +11,7 @@ export const LEGAL_TEMPLATE_FILE_TYPES = {
   'laboratory-agreement.md': 'LABORATORY_AGREEMENT',
   'supplier-agreement.md': 'SUPPLIER_AGREEMENT',
   'lecturer-agreement.md': 'LECTURER_AGREEMENT',
+  'academy-agreement.md': 'ACADEMY_AGREEMENT',
   'nda.md': 'NDA',
   'dpa.md': 'DPA',
   'sla.md': 'SLA',
