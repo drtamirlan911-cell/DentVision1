@@ -25,7 +25,7 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient()
   const [accepting, setAccepting] = useState<string | null>(null)
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['required-consents'],
     queryFn: () => api.getRequiredConsents(),
     retry: false,
@@ -46,13 +46,32 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
     )
   }
 
-  // A failure here must not lock the patient out of a portal they may already
-  // be entitled to — let the tabs below report their own errors.
-  if (isError || !data || data.allSatisfied) return <>{children}</>
-
-  // `pending` is a list of type keys; the readable detail lives in `items`.
+  // A consent-status outage is not proof of consent. Keep clinical data behind
+  // the gate until the server positively confirms all mandatory agreements.
+  if (isError || !data) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-xl items-center justify-center p-4 sm:p-6">
+        <Card padding="lg" className="w-full shadow-elev-2" role="alert">
+          <h2 className="text-lg font-semibold text-txt-primary">Не удалось проверить согласия</h2>
+          <p className="mt-2 text-sm text-txt-muted">Доступ к медицинским данным временно приостановлен. Повторите проверку; кабинет не открывается до подтверждения статуса согласий.</p>
+          <Button className="mt-4 min-h-11" loading={isFetching} onClick={() => { void refetch() }}>Повторить проверку</Button>
+        </Card>
+      </div>
+    )
+  }
+  if (data.allSatisfied === true) return <>{children}</>
   const pending = (data.items || []).filter((i) => i.mandatory && i.status !== 'accepted')
-  if (pending.length === 0) return <>{children}</>
+  if (pending.length === 0) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-xl items-center justify-center p-4 sm:p-6">
+        <Card padding="lg" className="w-full shadow-elev-2" role="alert">
+          <h2 className="text-lg font-semibold text-txt-primary">Статус согласий не подтверждён</h2>
+          <p className="mt-2 text-sm text-txt-muted">Сервер вернул неполный статус. Кабинет останется закрытым до корректной проверки.</p>
+          <Button className="mt-4 min-h-11" loading={isFetching} onClick={() => { void refetch() }}>Повторить проверку</Button>
+        </Card>
+      </div>
+    )
+  }
 
   return (
     <motion.div
@@ -101,15 +120,15 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
                     {item.status === 'stale' ? ' · обновилась, нужно принять заново' : ''}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  className="min-h-11"
-                  loading={accepting === item.type}
-                  onClick={() => { setAccepting(item.type); accept.mutate(item.type) }}
-                >
-                  Принимаю
-                </Button>
+                {item.link && item.type !== 'data_processing' ? (
+                  <Button size="sm" variant="primary" className="min-h-11" loading={accepting === item.type} onClick={() => { setAccepting(item.type); accept.mutate(item.type) }}>
+                    Принимаю
+                  </Button>
+                ) : (
+                  <p className="w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-txt-muted" role="note">
+                    Полный утверждённый текст этого согласия пока не опубликован. Не подтверждайте его без предоставленного клиникой документа; обратитесь к администратору клиники.
+                  </p>
+                )}
               </li>
             ))}
           </ul>

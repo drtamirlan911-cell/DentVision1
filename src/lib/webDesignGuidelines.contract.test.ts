@@ -652,4 +652,64 @@ describe('web design system contracts', () => {
     expect(medicalLab).toContain('<ListSkeleton count={4} />')
   })
 
+
+  it('fails closed when patient consent status is unavailable and does not accept unpublished medical-data consent', () => {
+    const gate = read('src/pages/patient-portal/ConsentGate.tsx')
+    const catalog = read('dentvision-backend/src/modules/compliance/consent.catalog.ts')
+    expect(gate).toContain('if (isError || !data)')
+    expect(gate).toContain('if (data.allSatisfied === true)')
+    expect(gate).toContain("item.type !== 'data_processing'")
+    expect(gate).toContain('Полный утверждённый текст этого согласия пока не опубликован')
+    expect(gate).not.toContain('if (isError || !data || data.allSatisfied) return <>{children}</>')
+    expect(catalog).toContain("link: '/terms'")
+    expect(catalog).toContain("link: '/privacy'")
+    expect(catalog).toContain("link: '/data-processing'")
+    expect(catalog).not.toContain("link: '/legal/data-processing'")
+  })
+
+  it('records Terms and Privacy click-wrap for password and Google registration', () => {
+    const register = read('src/pages/auth/Register.tsx')
+    expect(register).toContain("updateConsent('terms_of_service', true)")
+    expect(register).toContain("updateConsent('privacy_policy', true)")
+    expect(register).toContain('await recordMandatoryConsents()')
+    expect(register).toContain('if (!agreed)')
+    expect(register).toContain('href="/terms"')
+    expect(register).toContain('href="/privacy"')
+  })
+
+  it('does not fabricate a default five-star review and describes clinical case images', () => {
+    const profile = read('src/pages/Profile.tsx')
+    expect(profile).toContain('Оценка не указана')
+    expect(profile).toContain('Изображение до лечения:')
+    expect(profile).toContain('Изображение после лечения:')
+    expect(profile).not.toContain('r.rating || 5')
+  })
+
+  it('offers a data-rights request without representing it as immediate erasure', () => {
+    const settings = read('src/pages/Settings.tsx')
+    const help = read('src/pages/Help.tsx')
+    expect(settings).toContain("navigate('/help?request=data-deletion')")
+    expect(settings).toContain('Запросить удаление моих данных')
+    expect(help).toContain("params.get('request') === 'data-deletion'")
+    expect(help).toContain('Запрос на удаление персональных данных')
+    expect(help).toContain('не запускает автоматическое удаление')
+    expect(help).toContain('ответственному за privacy/legal')
+  })
+
+  it('distinguishes an informational cookie notice from a consent manager', () => {
+    const notice = read('src/components/legal/CookieNotice.tsx')
+    const cookies = read('src/pages/legal-public/Cookies.tsx')
+    const routes = read('src/index.tsx')
+    const policy = read('legal/policies/cookie-policy.md')
+    expect(notice).toContain('не панель управления согласием')
+    expect(notice).toContain('href="/cookies"')
+    expect(cookies).toContain('не предоставляет выбор между рекламными')
+    expect(routes).toContain('path="cookies"')
+    expect(routes).toContain('path="returns"')
+    expect(routes).toContain('path="data-processing"')
+    expect(routes).toContain('<CookieNotice />')
+    expect(policy).not.toContain('_fbp')
+    expect(policy).not.toContain('_ga')
+  })
+
 })

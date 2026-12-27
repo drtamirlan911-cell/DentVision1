@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { Providers } from '@/app/providers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/ds';
+import CookieNotice from './components/legal/CookieNotice';
 import IntelligenceLayout from './layouts/IntelligenceLayout';
 import { lazyWithRetry } from '@/utils/lazyWithRetry';
 import { RequirePage } from '@/components/auth/RequirePage';
@@ -53,6 +54,9 @@ const Demo = lazyWithRetry(() => import('./pages/Demo'));
 const Pricing = lazyWithRetry(() => import('./pages/Pricing'));
 const Terms = lazyWithRetry(() => import('./pages/legal-public/Terms'));
 const Privacy = lazyWithRetry(() => import('./pages/legal-public/Privacy'));
+const Cookies = lazyWithRetry(() => import('./pages/legal-public/Cookies'));
+const Returns = lazyWithRetry(() => import('./pages/legal-public/Returns'));
+const DataProcessing = lazyWithRetry(() => import('./pages/legal-public/DataProcessing'));
 
 const DiagnosticsLayout = lazyWithRetry(() => import('./pages/diagnostics/DiagnosticsLayout'));
 const DiagnosticsDashboard = lazyWithRetry(() => import('./pages/diagnostics/DiagnosticsDashboard'));
@@ -132,6 +136,7 @@ if (container) {
       <ErrorBoundary>
         <ToastProvider>
           <Providers>
+            <CookieNotice />
             <Routes>
               <Route path="/login" element={<Suspense fallback={<PageLoader />}><Login /></Suspense>} />
               <Route path="/register" element={<Navigate to="/login?register=1" replace />} />
@@ -342,6 +347,9 @@ if (container) {
                 <Route path="pricing" element={<Suspense fallback={<PageLoader />}><Pricing /></Suspense>} />
                 <Route path="terms" element={<Suspense fallback={<PageLoader />}><Terms /></Suspense>} />
                 <Route path="privacy" element={<Suspense fallback={<PageLoader />}><Privacy /></Suspense>} />
+                <Route path="cookies" element={<Suspense fallback={<PageLoader />}><Cookies /></Suspense>} />
+                <Route path="returns" element={<Suspense fallback={<PageLoader />}><Returns /></Suspense>} />
+                <Route path="data-processing" element={<Suspense fallback={<PageLoader />}><DataProcessing /></Suspense>} />
                 <Route path="crm/schedule" element={guarded('schedule', <Schedule />)} />
                 <Route path="crm/patients" element={guarded('patients', <Patients />)} />
                 <Route path="crm/cases" element={guarded('treatment-plans', <ClinicalCaseWorkspace />)} />

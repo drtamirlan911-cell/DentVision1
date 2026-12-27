@@ -28,21 +28,21 @@ export interface RequiredConsent {
 
 /** Bump a `version` to force re-acceptance of that agreement across all parties. */
 export const REQUIRED_CONSENTS: RequiredConsent[] = [
-  { type: 'terms_of_service', version: '1.0', audience: ['all'], title: 'Пользовательское соглашение', mandatory: true, link: '/legal/terms' },
-  { type: 'privacy_policy', version: '1.0', audience: ['all'], title: 'Политика конфиденциальности', mandatory: true, link: '/legal/privacy' },
-  { type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Согласие на обработку персональных и медицинских данных', mandatory: true, link: '/legal/data-processing' },
-  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', mandatory: true, link: '/legal/offer' },
+  { type: 'terms_of_service', version: '1.0', audience: ['all'], title: 'Пользовательское соглашение', mandatory: true, link: '/terms' },
+  { type: 'privacy_policy', version: '1.0', audience: ['all'], title: 'Политика конфиденциальности', mandatory: true, link: '/privacy' },
+  { type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Согласие на обработку персональных и медицинских данных', mandatory: true, link: '/data-processing' },
+  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', mandatory: true },
   // Non-mandatory on purpose: a patient who declines still gets the whole
   // portal, they just do not get the assistant. Making it mandatory would put
   // a consent wall in front of someone who only wants to see when their
   // appointment is — and would make "agree or leave" the price of the record
   // they already consented to under `data_processing`.
-  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', mandatory: false, link: '/legal/ai-assistant' },
+  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', mandatory: false },
   // Separate from `ai_assistant` on purpose. Agreeing to chat with the
   // assistant is not agreeing to have your radiographs read by a model, and
   // one consent standing in for the other would be consent the patient never
   // actually gave. Non-mandatory for the same reason as `ai_assistant`.
-  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', mandatory: false, link: '/legal/ai-assistant' },
+  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', mandatory: false },
 ];
 
 export type ConsentState = 'accepted' | 'stale' | 'missing';

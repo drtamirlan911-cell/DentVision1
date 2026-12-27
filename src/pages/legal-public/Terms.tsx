@@ -5,7 +5,7 @@ export default function Terms() {
   return (
     <LegalDocLayout
       title="Условия использования"
-      updatedAt="25 августа 2026 г."
+      updatedAt="27 декабря 2026 г. · предварительная редакция"
       sections={[
         {
           heading: '1. Стороны и предмет договора',

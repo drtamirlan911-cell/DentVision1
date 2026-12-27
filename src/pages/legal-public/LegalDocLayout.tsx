@@ -25,6 +25,9 @@ export default function LegalDocLayout({ title, updatedAt, sections }: LegalDocL
     <div className="min-h-screen bg-surface-0 max-w-full overflow-x-hidden">
       <div className="max-w-3xl mx-auto px-4 py-12">
         <PageHeader title={title} subtitle={`Обновлено: ${updatedAt}`} icon={<Scale size={20} />} />
+        <div role="note" className="mb-7 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm leading-6 text-txt-secondary">
+          <strong className="text-txt-primary">Предварительная редакция — не утверждена.</strong> Документ требует юридической проверки, подтверждения реквизитов оператора, фактических обработчиков и мест хранения, сроков, языковых версий и процедур. Текущая публикация не подтверждает завершённое соответствие законодательству.
+        </div>
         <div className="space-y-7">
           {sections.map((s) => (
             <section key={s.heading}>

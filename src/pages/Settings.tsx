@@ -301,6 +301,10 @@ export default function SettingsPage() {
                 <Button variant="secondary" size="sm" className="min-h-11 w-full justify-start" icon={<ExternalLink size={14} />} onClick={() => navigate('/security')}>
                   Security & Compliance
                 </Button>
+                <Button variant="secondary" size="sm" className="min-h-11 w-full justify-start" icon={<User size={14} />} onClick={() => navigate('/help?request=data-deletion')}>
+                  Запросить удаление моих данных
+                </Button>
+                <p className="text-xs leading-5 text-txt-muted">Это официальный запрос на рассмотрение, а не мгновенное удаление. Клинические, финансовые и аудиторские записи проверяются отдельно с учётом обязательных сроков хранения.</p>
                 <Button variant="ghost" size="sm" className="min-h-11 w-full justify-start text-error hover:bg-error/10" icon={<LogOut size={14} />} onClick={() => { logout(); navigate('/login') }}>
                   Выйти из аккаунта
                 </Button>

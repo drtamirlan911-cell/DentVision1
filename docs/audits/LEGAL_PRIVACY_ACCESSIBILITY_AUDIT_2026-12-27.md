@@ -1,0 +1,108 @@
+# Privacy, consent, cookie, consumer-transparency and accessibility audit — 2026-12-27
+
+**Repository:** `drtamirlan911-cell/DentVision1`  
+**Branch:** `audit/commercial-readiness-20261219`  
+**Baseline reviewed:** `86b8a9f96ec5b89f3bff239a289fb77348a9efb5`  
+**Decision:** **NOT READY for commercial release or broad public patient onboarding.**
+
+This is a source/configuration review, not a legal opinion, penetration test, production network capture or confirmation of every deployed runtime integration. No production tables, patient records, payments, credentials or role assignments were inspected or changed.
+
+## Executive decision
+
+| Checklist topic | Current result | Severity |
+|---|---|---|
+| Privacy, agreement, return terms | Public pages and repository drafts differ; operator details/approval absent; account-erasure promise was inaccurate | P0 |
+| Kazakhstan data residency | Neon project metadata reports `aws-us-east-2`; active production `DATABASE_URL` mapping still needs confirmation | P0 |
+| Mandatory consent | Registration checkbox was not linked to documents or written to ledger; Google registration bypassed it | Fixed in candidate for Terms/Privacy only |
+| Patient consent failure | Portal UI opened protected children if consent-status API failed | Fixed in candidate; fail closed |
+| Medical/guardian consent | Patient data-processing agreement is unpublished; no guardian/parent verification flow found | P0 |
+| Cookie inventory / banner | Cookie policy listed SDK cookies without matching web initializers and described a non-existent preference panel | Partially fixed; real consent manager/network capture remains open |
+| Third-party SDKs | Google Fonts, conditional Google Identity and conditional Sentry detected; no GA/Meta Pixel/Intercom initializer found in checked frontend source | P1 verification |
+| Unsubscribe | In-app notification preferences are not marketing unsubscribe; outbound email provider returns null; SMS/WhatsApp can be clinic-configured | P1 |
+| Data minimisation | Patient signup asks name/email and optional phone; no IIN/DOB. Existing medical intake categories still need purpose mapping | P1 |
+| Minors | No patient age/guardian consent and evidence workflow found | P0 |
+| Fake reviews | Missing rating displayed five stars | Fixed in candidate |
+| Alt text | Before/after clinical case images lacked alt | Fixed in candidate |
+| Stock-photo / patient-image rights | No obvious static stock library found in scanned assets; no complete proof of user-image licences or patient publication consent | P1 |
+| Delete-my-data | No erasure endpoint found; candidate adds auditable support-request intake, not automatic erasure | Partially fixed |
+| Hidden payments / refunds | Reviewed clinic billing uses explicit plan selection and QR; legal terms promise recurring renewal/refund behavior not yet reconciled with all actual providers | P1 |
+| Keyboard / contrast | Some shared keyboard and geometry checks exist; complete axe/WCAG 2.2 AA evidence absent | Partial |
+
+## Confirmed source findings
+
+### 1. Legal texts are preliminary
+
+Legal source files are marked DRAFT or planned and contain placeholders for the operator's registered name, BIN/address, legal contact, approval date and Kazakh translation. The public Privacy page is hard-coded separately from the Markdown policy and made stronger claims than the reviewed evidence supported (for example, the exact IIN HMAC treatment and blanket encryption claims). The public Terms previously said an account could be deleted in Profile Settings, but no matching erasure action or endpoint was found.
+
+The candidate changes the public shell to visibly state that the current text is preliminary and not approved, and removes the inaccurate immediate-delete promise. This warning is not legal approval and does not close the legal blocker.
+
+### 2. Consent collection and patient access
+
+The server-side consent middleware is fail-closed. The patient portal client was not: a failure or missing response from `/api/compliance/consents/required` rendered the portal children. The candidate changes this to a closed error/retry state.
+
+Registration had a checkbox but no links to the legal documents and no consent ledger write. The Google signup callback did not require the checkbox. The candidate links Terms/Privacy, requires the choice for password and Google registration, and records the two current consent types through the existing API. It retries this write if account creation succeeded but recording consent failed.
+
+The consent catalogue had public links into an internal Legal Engine path. Terms/Privacy now link to existing public routes. The patient data-processing consent now links to an explicitly unapproved information page, and the patient gate does not offer an Accept action for that unpublished text. Platform offer and AI consents remain unapproved and cannot be represented as completed.
+
+**Still open:** the server consent POST path needs an explicit caller-audience applicability audit; consent evidence must retain the precise accepted document version/hash, language, operator, purposes and disclosure details; AI assistant and image analysis require separate, evidenced choices. The patient medical-data consent remains P0.
+
+### 3. Cookie inventory and third parties
+
+The checked web source uses cookie names `accessToken`, `refreshToken`, and `dv_csrf`; `sessionStorage` includes `dv_tokens`; `localStorage` includes `dv_remember_me` and `dv_ui_prefs`. Google Fonts are loaded from Google domains. Google Identity Services loads only when `VITE_GOOGLE_CLIENT_ID` is configured. Sentry initializes only with `VITE_SENTRY_DSN`; the inspected configuration disables default PII and cookies.
+
+No initialization of Google Analytics, Meta Pixel or Intercom was found in the checked web dependencies/source. That is a repository-scoped finding, not a guarantee about CDN/edge cookies, reverse proxies, deployment dashboards or later runtime integrations.
+
+The old source cookie policy listed `_ga`, `_gid`, `_gat`, `_fbp`, `__cf_bm` and Intercom IDs and claimed that a preference panel existed. The candidate replaces that false inventory with a source-derived draft. An informational cookie notice and public inventory page are added, but the notice is explicitly not a consent manager; it does not block Google Fonts, Google Identity or Sentry until a user choice. Production/Preview clean-browser network capture remains required.
+
+### 4. Data residency and cross-border processing
+
+Neon project metadata for `DentVision-DB` reports region `aws-us-east-2` (United States). This is not, by itself, proof that the production API's active `DATABASE_URL` points to this exact Neon project. The deployment owner must confirm the active connection and all replicas/backups/object-storage routes. If this project holds Kazakhstan personal data, a US region conflicts with the draft's Kazakhstan-only storage representation and requires a P0 remediation before launch. No production database tables or rows were queried.
+
+### 5. Data rights and erasure
+
+No direct account erasure endpoint or action was found in the reviewed profile/settings/auth routes. The candidate adds a Settings entry that opens an existing audited support ticket, prefilled as a request for deletion. It warns that the ticket does not erase records automatically. Support triage directs the request to privacy/legal and prohibits automatic deletion of clinical, financial and audit records.
+
+This is a request intake route only. A complete fulfilment process still needs identity verification, controller/legal review, per-data-set legal basis/retention matrix, decision and response notification, execution/backup handling, audit evidence and applicable response deadlines.
+
+### 6. Reviews, media and accessibility
+
+The public Profile previously converted a missing rating to five stars. The candidate shows only a valid integer rating from 1 to 5, otherwise “Оценка не указана”. Before/after case images receive contextual alt text.
+
+A static licensed stock-photo library was not obvious in the public asset paths scanned. This does not establish the rights to user-submitted URLs, generated images or clinician/patient content. Clinical case images require a distinct, specific permission to publish identifiable patient material, plus rights provenance and a removal route.
+
+Shared UI contracts include semantic keyboard tabs and reduced-motion controls. Mobile/role gates check clipping, focus names, overflow and hit targets. A complete automated axe/WCAG 2.2 AA run, colour-contrast measurement across all themes/states, screen-reader review and keyboard-only end-to-end acceptance were not evidenced. Do not describe the platform as WCAG compliant.
+
+### 7. Payments, returns and unsubscribe
+
+The inspected clinic billing screen shows plan selection and QR payment. That does not prove all billing providers or subscription products behave the same way. The draft Terms' recurring/renewal and pro-rata refund promises must be checked against every actual provider contract and the deployed UI before publication. The Marketplace offer contains detailed delivery/return timelines that this audit did not prove operationally.
+
+A return/complaint information page and checkout link are added, but the page explicitly says a single approved platform-wide refund policy is not verified and does not invent deadlines. Before order confirmation, the product must consistently disclose seller/performer, full price, delivery availability/cost and relevant conditions for each seller/order.
+
+In-app notification preference toggles are not an unsubscribe mechanism for marketing. The notification dispatcher has no configured email provider (returns `null`); SMS/WhatsApp may be sent when clinic configuration permits. A campaign-specific basis, per-channel marketing opt-out, suppression list and auditable unsubscribe flow were not found. Do not enable marketing sends until these controls are built and verified.
+
+## Kazakhstan legal checkpoints for counsel
+
+These are law-source checkpoints, not legal advice:
+
+- Personal Data Law No. 94-V, Article 8: the consent record must disclose operator identity, subject, duration, third-party and cross-border transfer, public disclosure and the list of collected data; consent may be given or withdrawn by a legal representative where applicable. The current provision and 2026 amendments require counsel to check effective dates. [Adilet — Article 8](https://adilet.kz/ru/laws/o-personalnykh-dannykh-i-ikh-zashchite-21-05-2013-no-94-v/st-8/)
+- Personal Data Law, Articles 12 and 16: collection must be necessary and sufficient; database/digital storage must be considered against the Kazakhstan territorial requirement; cross-border transfer has statutory conditions. [Adilet — Law No. 94-V](https://adilet.zan.kz/eng/docs/Z1300000094)
+- Online Platforms and Online Advertising Law, Article 20: targeted ads must be labelled; profiling from health and specified identifying/sensitive data is prohibited; targeted ads must not be distributed to users identified as minors. [Adilet — Article 20](https://adilet.kz/ru/laws/ob-onlayn-platformakh-i-onlayn-reklame-10-07-2023-no-18-viii/st-20/)
+- Consumer Protection Law, Article 30: electronic-commerce sellers must disclose delivery availability, cost and other delivery terms before contract conclusion. [Adilet — Consumer Protection Law](https://old.adilet.zan.kz/rus/docs/Z100000274_)
+
+Kazakhstan counsel must validate the live amendments/effective dates, health-sector laws, controller/operator roles, minor/legal-representative pathways and each processing purpose before launch.
+
+## Candidate code changes
+
+- Patient consent checks fail closed on network/API/status inconsistency.
+- No Accept action is shown for the unpublished medical-data consent.
+- Terms/Privacy registration click-wrap writes to the existing consent ledger for password and Google signup.
+- Consent catalogue public links now match actual public routes; unpublished platform/AI documents are not linked as if published.
+- Public legal shell displays draft status; public Privacy claims are softened where not proven.
+- Cookie policy is updated to source-derived inventory; an informational notice is added and explicitly not a consent manager.
+- Settings provides a privacy/data-deletion request route through support ticketing, not a false instant delete.
+- Profile no longer fabricates five-star reviews and before/after images have alt text.
+- Returns/data-processing information pages are explicitly marked preliminary; checkout links to returns information.
+
+## Release decision
+
+**NOT READY.** The candidate improves truthful disclosure and fail-closed behavior but does not close Kazakhstan data residency, approved legal documents, medical and guardian consent, consent evidence, deletion fulfilment, network-level cookie inventory/withdrawal, marketing unsubscribe, contractual billing/returns or full accessibility acceptance. Do not merge or enable broad public patient onboarding until the P0/P1 items are closed.
