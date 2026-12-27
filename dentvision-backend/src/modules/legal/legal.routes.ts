@@ -8,6 +8,7 @@ import { writeAuditLog } from './legal.audit.js';
 import { exportDocument } from './legal.export.js';
 import { explainDocument, diffVersions, checkConflicts } from './legal.ai.js';
 import { getPlatformSettings, updatePlatformSettings } from './legal.platform-settings.js';
+import { CONSENT_LEGAL_TEMPLATE_TYPES, inspectLegalConsentDocument } from '../compliance/consentDocuments.service.js';
 import {
   createBlockSchema, updateBlockSchema, createTemplateSchema, updateTemplateSchema,
   createPartnerSchema, createDocumentSchema, updateDocumentStatusSchema,
@@ -88,8 +89,27 @@ router.post('/templates/:id/publish', async (req, res, next) => {
   try {
     const versionId = req.body.versionId;
     if (!versionId) return res.status(400).json({ ok: false, error: 'versionId required' });
-    const version = await prisma.legalTemplateVersion.findUnique({ where: { id: versionId } });
-    if (!version) return res.status(404).json({ ok: false, error: 'Version not found' });
+    const templateId = String(req.params.id);
+    const version = await prisma.legalTemplateVersion.findFirst({
+      where: { id: versionId, templateId },
+      include: { template: { select: { id: true, type: true } } },
+    });
+    if (!version) return res.status(404).json({ ok: false, error: 'Version not found for this template' });
+
+    const isPatientConsentTemplate = Object.values(CONSENT_LEGAL_TEMPLATE_TYPES).includes(String(version.template.type));
+    if (isPatientConsentTemplate) {
+      const readiness = inspectLegalConsentDocument(version.content);
+      if (!readiness.ready) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Согласие нельзя опубликовать: заполните текст и метаданные юридического утверждения.',
+          code: 'LEGAL_CONSENT_DOCUMENT_NOT_READY',
+          reason: readiness.reason,
+          unresolvedVariables: readiness.unresolvedVariables,
+        });
+      }
+    }
+
     const updated = await prisma.legalTemplateVersion.update({
       where: { id: versionId },
       data: { status: 'PUBLISHED', publishedAt: new Date(), approvedBy: uid(req) },
