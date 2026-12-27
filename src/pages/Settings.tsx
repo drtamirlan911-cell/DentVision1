@@ -1,10 +1,11 @@
 ﻿import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
   Settings as SettingsIcon, User, Shield, Palette, LayoutGrid,
   Building2, CreditCard, ExternalLink, Store, GraduationCap, Brain,
-  BarChart3, Bell, Save, LogOut, ChevronRight, Terminal,
+  BarChart3, Bell, Save, LogOut, ChevronRight, Terminal, FileCheck,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/ds/Card'
 import { PageHeader } from '@/components/ui/ds/StatCard'
@@ -15,6 +16,7 @@ import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam/useIam'
 import { useUIStore } from '@/store/ui.store'
 import { useToast } from '@/components/ui/ds/Toast'
+import { getConsentHistory } from '@/utils/api'
 
 const DeveloperTab = lazy(() => import('./settings/DeveloperTab'))
 const OrganizationBranchesTab = lazy(() => import('./settings/OrganizationBranchesTab'))
@@ -47,6 +49,13 @@ export default function SettingsPage() {
   const darkMode = useUIStore((s) => s.darkMode)
   const notifications = useUIStore((s) => s.notifications)
   const autoSave = useUIStore((s) => s.autoSave)
+  const consentHistory = useQuery({
+    queryKey: ['consent-history'],
+    queryFn: getConsentHistory,
+    enabled: tab === 'security',
+    retry: false,
+    staleTime: 30_000,
+  })
   const setDarkMode = useUIStore((s) => s.setDarkMode)
   const setNotifications = useUIStore((s) => s.setNotifications)
   const setAutoSave = useUIStore((s) => s.setAutoSave)
@@ -312,6 +321,40 @@ export default function SettingsPage() {
                 <Button variant="ghost" size="sm" className="min-h-11 w-full justify-start text-error hover:bg-error/10" icon={<LogOut size={14} />} onClick={() => { logout(); navigate('/login') }}>
                   Выйти из аккаунта
                 </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+          <motion.div variants={item}>
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileCheck size={16} className="text-dv-gold" />
+                  История юридических согласий
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {consentHistory.isLoading && <p className="text-sm text-txt-muted" role="status">Загружаем историю…</p>}
+                {consentHistory.isError && (
+                  <div className="space-y-2" role="alert">
+                    <p className="text-sm text-txt-muted">Не удалось получить историю. Это не меняет текущий статус согласий.</p>
+                    <Button size="sm" variant="secondary" className="min-h-11" loading={consentHistory.isFetching} onClick={() => { void consentHistory.refetch() }}>Повторить</Button>
+                  </div>
+                )}
+                {consentHistory.isSuccess && consentHistory.data.length === 0 && (
+                  <p className="text-sm leading-6 text-txt-muted">События принятия и отзыва будут появляться здесь. Ранние записи, созданные до включения журнала событий, могут быть доступны только в журнале аудита.</p>
+                )}
+                {consentHistory.data?.map((event) => (
+                  <div key={event.id} className="rounded-lg border border-bdr-subtle bg-surface-1 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-txt-primary">{event.type}</p>
+                      <span className={event.accepted ? 'text-xs text-success' : 'text-xs text-warning'}>{event.accepted ? 'Принято' : 'Отозвано'}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-txt-muted">Версия {event.version} · {new Date(event.createdAt).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                    <p className="mt-1 text-xs text-txt-muted">Редакция: {event.documentStatus} · язык: {event.documentLocale || 'не указан'}</p>
+                    {event.documentHash && <p className="mt-1 break-all font-mono text-[10px] text-txt-muted">SHA-256: {event.documentHash}</p>}
+                    {event.documentLink && <a href={event.documentLink} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-9 items-center text-xs text-dv-gold underline underline-offset-2">Открыть редакцию документа</a>}
+                  </div>
+                ))}
               </CardContent>
             </Card>
           </motion.div>
