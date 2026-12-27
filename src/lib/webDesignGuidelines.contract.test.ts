@@ -748,7 +748,7 @@ describe('web design system contracts', () => {
     expect(context).not.toContain('icdCode(')
     expect(context).toContain('MIN_MARKETING_AGGREGATE_COUNT = 5')
     expect(context).toContain('approvedServiceNames.has(name.toLowerCase())')
-    expect(context).toContain('service.count >= MIN_MARKETING_AGGREGATE_COUNT')
+    expect(context).toContain('.filter(([, count]) => count >= MIN_MARKETING_AGGREGATE_COUNT)')
     expect(context).toContain('averagePrice: priceByService.get(name.toLowerCase()) || 0')
     expect(context).not.toContain('(line as { price?: number }).price')
     expect(context).not.toContain('    doctorCount,\n    doctorCount:')
