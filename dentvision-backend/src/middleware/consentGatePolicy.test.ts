@@ -19,6 +19,16 @@ describe('consent gate policy', () => {
     expect(isConsentGateBypassPath('/api/partner-network')).toBe(false);
   });
 
+  it('allows requesters to create and follow their own support/privacy tickets before consent', () => {
+    expect(isConsentGateBypassPath('/api/support/mine', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/support/tickets', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/support/tickets/ticket-1', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/support/tickets/ticket-1/messages', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/support/queue', 'GET')).toBe(false);
+    expect(isConsentGateBypassPath('/api/support/tickets', 'GET')).toBe(false);
+    expect(isConsentGateBypassPath('/api/support/tickets/ticket-1', 'PATCH')).toBe(false);
+  });
+
   it('enforces consent for customer and partner workspaces', () => {
     expect(shouldEnforceConsentGate('PATIENT', '/api/patient-portal')).toBe(true);
     expect(shouldEnforceConsentGate('OWNER', '/api/patients')).toBe(true);
