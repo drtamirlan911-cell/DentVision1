@@ -14,6 +14,7 @@ import {
   getRequiredConsents,
   getConsentHistory,
   upsertConsent,
+  getConsentAuditEvidence,
   getConsentCatalogItem,
   getMedicalFileAccess,
   logMedicalFileAccess,
@@ -202,11 +203,12 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
       organizationId: req.user!.organizationId,
       sessionId: req.user!.sessionId,
     });
+    const auditEvidence = await getConsentAuditEvidence(req.user!.id, type, consent.version, accepted);
     await auditFromReq(req, {
       action: `CONSENT_${accepted ? 'ACCEPTED' : 'REVOKED'}`,
       entity: 'consent',
-      entityId: `${type}@${catalogItem.version}`,
-      details: consentAuditDetails(catalogItem, accepted),
+      entityId: `${type}@${consent.version}`,
+      details: auditEvidence,
     });
     return res.json({ ok: true, data: consent } satisfies ApiResponse);
   } catch (error) {
