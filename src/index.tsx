@@ -59,6 +59,8 @@ const Returns = lazyWithRetry(() => import('./pages/legal-public/Returns'));
 const DataProcessing = lazyWithRetry(() => import('./pages/legal-public/DataProcessing'));
 const PatientAiConsent = lazyWithRetry(() => import('./pages/legal-public/PatientAiConsent'));
 const AiImageConsent = lazyWithRetry(() => import('./pages/legal-public/AiImageConsent'));
+const PatientAiConsent = lazyWithRetry(() => import('./pages/legal-public/PatientAiConsent'));
+const AiImageConsent = lazyWithRetry(() => import('./pages/legal-public/AiImageConsent'));
 const Offer = lazyWithRetry(() => import('./pages/legal-public/Offer'));
 
 const DiagnosticsLayout = lazyWithRetry(() => import('./pages/diagnostics/DiagnosticsLayout'));
@@ -353,6 +355,8 @@ if (container) {
                 <Route path="cookies" element={<Suspense fallback={<PageLoader />}><Cookies /></Suspense>} />
                 <Route path="returns" element={<Suspense fallback={<PageLoader />}><Returns /></Suspense>} />
                 <Route path="data-processing" element={<Suspense fallback={<PageLoader />}><DataProcessing /></Suspense>} />
+                <Route path="patient-ai-consent" element={<Suspense fallback={<PageLoader />}><PatientAiConsent /></Suspense>} />
+                <Route path="ai-image-consent" element={<Suspense fallback={<PageLoader />}><AiImageConsent /></Suspense>} />
                 <Route path="patient-ai-consent" element={<Suspense fallback={<PageLoader />}><PatientAiConsent /></Suspense>} />
                 <Route path="ai-image-consent" element={<Suspense fallback={<PageLoader />}><AiImageConsent /></Suspense>} />
                 <Route path="offer" element={<Suspense fallback={<PageLoader />}><Offer /></Suspense>} />

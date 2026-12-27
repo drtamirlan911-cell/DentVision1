@@ -101,6 +101,14 @@ These are law-source checkpoints, not legal advice:
 
 Kazakhstan counsel must validate the live amendments/effective dates, health-sector laws, controller/operator roles, minor/legal-representative pathways and each processing purpose before launch.
 
+## AI consent implementation status (27 December 2026)
+
+The patient-facing AI documents are deliberately marked **DRAFT / unpublished**. The backend consent catalogue returns `unpublished` for these items even if an old accepted ledger row exists; the patient AI assistant and image-analysis paths fail closed until the exact version is published. The consent endpoint rejects acceptance while the catalogue is draft. This is a safety gate, not a claim that the legal text is approved.
+
+The AI assistant permission is separate from image-analysis permission. A patient must be linked to a patient record to accept; acceptance is idempotent, versioned in the existing consent ledger, and audited. Revocation is supported. Image analysis requires a linked portal account and a current purpose-specific consent; a clinic-level toggle is not treated as a substitute for the patient's consent. The UI exposes the draft text, clearly states that processing remains blocked, and offers no acceptance action until publication.
+
+The external model provider and transfer geography are not yet evidenced as compliant. The present code path calls the OpenAI API endpoint; the project must not describe this as Azure OpenAI, EU hosting, anonymisation, or a signed DPA until contracts, deployment configuration and network traces prove those claims. Do not publish either AI consent until the operator, processor, exact fields, purposes, locations, retention, safeguards, legal basis and withdrawal consequences are confirmed.
+
 ## Candidate code changes
 
 - Patient consent checks fail closed on network/API/status inconsistency.
