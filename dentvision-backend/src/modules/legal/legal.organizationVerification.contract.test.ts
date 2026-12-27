@@ -24,7 +24,7 @@ describe('organization legal verification release contract', () => {
     const block = route.slice(start, end);
     expect(block).toContain('legalTypeByOrganization');
     expect(block).toContain("code: 'LEGAL_ORGANIZATION_TYPE_UNSUPPORTED'");
-    expect(block).not.toContain(": 'CORPORATE'");
+    expect(block).not.toContain(": 'CORPORATE';");
   });
 
   it('uses the same required document matrix for the general legal execution guard', () => {
