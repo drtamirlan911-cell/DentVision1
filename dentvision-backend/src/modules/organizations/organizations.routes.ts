@@ -476,7 +476,7 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
         code: 'LEGAL_REQUIRED_FIELDS_MISSING',
       });
     }
-    if (!identifierResult.ok) {
+    if (identifierResult.ok === false) {
       return res.status(400).json({
         ok: false,
         error: identifierResult.error,
