@@ -12,6 +12,7 @@ import {
 import {
   getConsents,
   getRequiredConsents,
+  getConsentHistory,
   upsertConsent,
   getMedicalFileAccess,
   logMedicalFileAccess,
@@ -80,6 +81,15 @@ complianceRouter.get('/consents', async (req: AuthRequest, res) => {
     return res.json({ ok: true, data: consents } satisfies ApiResponse);
   } catch (error) {
     return res.status(500).json({ ok: false, error: 'Ошибка загрузки согласий' } satisfies ApiResponse);
+  }
+});
+
+complianceRouter.get('/consents/history', async (req: AuthRequest, res) => {
+  try {
+    const events = await getConsentHistory(req.user!.id);
+    return res.json({ ok: true, data: events } satisfies ApiResponse);
+  } catch {
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить историю согласий' } satisfies ApiResponse);
   }
 });
 
