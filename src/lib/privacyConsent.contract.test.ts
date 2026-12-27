@@ -123,6 +123,7 @@ describe('privacy and patient-consent release contracts', () => {
     const patientAi = read('dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts')
     expect(catalog).toContain('export function consentAuditDetails')
     expect(catalog).toContain('documentHash: consent.documentHash ?? null')
+    expect(service).toContain('pg_advisory_xact_lock(hashtext(${userId}), hashtext(${type}))')
     expect(service).toContain('export async function getConsentAuditEvidence(')
     expect(service).toContain('withdrawnPreviousEdition: !accepted && Boolean(previousAcceptance)')
     expect(service).toContain('documentHash: priorAcceptance ? priorAcceptance.documentHash : catalogItem.documentHash ?? null')
