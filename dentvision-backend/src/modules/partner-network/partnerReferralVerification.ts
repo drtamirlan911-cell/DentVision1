@@ -11,7 +11,7 @@
 export function hasOrganizationVerificationLifecycle(settings: unknown): boolean {
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return false;
   const value = settings as Record<string, unknown>;
-  return ['lifecycle', 'verification', 'ecosystemVisible']
+  return ['lifecycle', 'verification']
     .some((key) => Object.prototype.hasOwnProperty.call(value, key));
 }
 
