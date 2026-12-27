@@ -354,6 +354,8 @@ router.post('/documents/:id/version', validate(createDocumentVersionSchema), asy
         data: {
           version: newVersion,
           content: req.body.content,
+          status: 'DRAFT',
+          approvedBy: null,
           ecpStatus: null,
           ecpSignedAt: null,
           ecpCertSerial: null,
@@ -372,7 +374,7 @@ router.post('/documents/:id/version', validate(createDocumentVersionSchema), asy
     await writeAuditLog({
       documentId: documentId,
       action: 'VERSION_ADDED',
-      fromStatus: undefined,
+      fromStatus: result.previousStatus,
       toStatus: 'DRAFT',
       fromVersion: result.previousVersion,
       toVersion: result.version.version,
