@@ -43,13 +43,13 @@ export async function getConsentHistory(userId: string) {
 }
 
 export async function getRequiredConsents(userId: string, audience: ConsentAudience = 'all') {
-  const [existing, events] = await Promise.all([
+  const [existing, latestEvents] = await Promise.all([
     prisma.consent.findMany({
       where: { userId },
       select: { type: true, version: true, accepted: true },
     }),
-    prisma.consentEvent.findMany({
-      where: { userId },
+    Promise.all(REQUIRED_CONSENTS.map((item) => prisma.consentEvent.findFirst({
+      where: { userId, type: item.type },
       select: {
         type: true,
         version: true,
@@ -59,16 +59,15 @@ export async function getRequiredConsents(userId: string, audience: ConsentAudie
         purposeCode: true,
       },
       orderBy: { createdAt: 'desc' },
-      take: 100,
-    }),
+    }))),
   ]);
 
-  // Latest event wins. A mutable legacy Consent row with no matching evidence
-  // cannot prove acceptance of the exact legal revision currently on screen.
-  const latestEventByType = new Map<string, (typeof events)[number]>();
-  for (const event of events) {
-    if (!latestEventByType.has(event.type)) latestEventByType.set(event.type, event);
-  }
+  // Query the latest event per type independently. A fixed global take limit
+  // could otherwise hide the latest event for a rarely-used consent type.
+  const latestEventByType = new Map(
+    latestEvents.filter((event): event is NonNullable<typeof event> => Boolean(event))
+      .map((event) => [event.type, event]),
+  );
   const evidence = existing.map((consent) => {
     const event = latestEventByType.get(consent.type);
     const matchesCurrentRecord = Boolean(
