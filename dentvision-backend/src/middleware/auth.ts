@@ -369,7 +369,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     // A hidden frontend gate is not an authorization boundary. Check the current
     // role-derived consent set on every protected API request; database errors fail closed.
     const consentGatePath = String(req.originalUrl || req.url || '').split('?')[0];
-    if (shouldEnforceConsentGate(effectiveRole, consentGatePath, req.method)) {
+    if (!isGuest && shouldEnforceConsentGate(effectiveRole, consentGatePath, req.method)) {
       try {
         let audience = audienceForRole({
           role: effectiveRole,
