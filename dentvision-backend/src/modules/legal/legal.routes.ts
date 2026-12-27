@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { AuthRequest } from '../../types/index.js';
 import { createHash } from 'node:crypto';
 import { authenticate } from '../../middleware/auth.js';
 import { requireSuperadmin } from '../../middleware/rbac.js';
@@ -55,7 +56,7 @@ router.post('/templates', validate(createTemplateSchema), async (req, res, next)
       await tx.legalTemplateVersion.create({
         data: { templateId: created.id, version: 1, content: '', createdBy: uid(req) },
       });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.template_created',
         entity: 'legal_template',
         entityId: created.id,
@@ -112,7 +113,7 @@ router.put('/templates/:id', validate(updateTemplateSchema), async (req, res, ne
           createdBy: uid(req),
         },
       });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.template_metadata_updated',
         entity: 'legal_template',
         entityId: template.id,
@@ -171,7 +172,7 @@ router.post('/templates/:id/versions', async (req, res, next) => {
           createdBy: uid(req),
         },
       });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.template_version_created',
         entity: 'legal_template',
         entityId: templateId,
@@ -205,7 +206,7 @@ router.post('/templates/:id/publish', async (req, res, next) => {
       // re-created as a version by an accountable editor before review.
       if (!version.createdBy || version.createdBy === uid(req)) {
         const reason = version.createdBy ? 'SAME_AUTHOR' : 'AUTHOR_NOT_RECORDED';
-        await auditFromReq(req, {
+        await auditFromReq(req as unknown as AuthRequest, {
           action: 'legal.template_publication_blocked',
           entity: 'legal_template',
           entityId: templateId,
@@ -262,7 +263,7 @@ router.post('/templates/:id/publish', async (req, res, next) => {
         where: { id: versionId },
         data: { status: 'PUBLISHED', publishedAt: new Date(), approvedBy: uid(req) },
       });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.template_version_published',
         entity: 'legal_template',
         entityId: templateId,
@@ -303,7 +304,7 @@ router.post('/templates/:id/archive', async (req, res, next) => {
         where: { templateId, status: 'PUBLISHED' },
         data: { status: 'ARCHIVED' },
       });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.template_archived',
         entity: 'legal_template',
         entityId: templateId,
@@ -334,7 +335,7 @@ router.post('/blocks', validate(createBlockSchema), async (req, res, next) => {
       const created = await tx.legalBlock.create({
         data: { name, category, content, variables, createdBy: uid(req) },
       });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.block_created',
         entity: 'legal_block',
         entityId: created.id,
@@ -367,7 +368,7 @@ router.put('/blocks/:id', validate(updateBlockSchema), async (req, res, next) =>
       const existing = await tx.legalBlock.findUnique({ where: { id: blockId } });
       if (!existing) return null;
       const block = await tx.legalBlock.update({ where: { id: blockId }, data: updateData });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.block_updated',
         entity: 'legal_block',
         entityId: blockId,
@@ -399,7 +400,7 @@ router.delete('/blocks/:id', async (req, res, next) => {
         where: { id: blockId },
         data: { isActive: false },
       });
-      await auditFromReq(req, {
+      await auditFromReq(req as unknown as AuthRequest, {
         action: 'legal.block_archived',
         entity: 'legal_block',
         entityId: blockId,
