@@ -13,7 +13,7 @@ describe('public legal document delivery contract', () => {
 
   it('serves only published, approval-marked, complete legal text', () => {
     expect(publicRoutes).toContain("publicRouter.get('/legal-documents/:type'");
-    expect(publicRoutes).toContain('getCurrentConsentDocument(type)');
+    expect(publicRoutes).toContain('getCurrentConsentDocument(type, requestedVersion)');
     expect(consentService).toContain("status !== 'PUBLISHED'");
     expect(consentService).toContain("reviewRequired !== 'false'");
     expect(consentService).toContain('LEGAL_DOCUMENT_VARIABLES_UNRESOLVED');
@@ -24,7 +24,7 @@ describe('public legal document delivery contract', () => {
     expect(complianceService).toContain('getEffectiveConsentCatalog()');
     expect(complianceService).toContain('getConsentCatalogItem(type)');
     expect(complianceRoutes).toContain('await getConsentCatalogItem(type)');
-    expect(complianceRoutes).toContain('consentAuditDetails(catalogItem, accepted)');
+    expect(complianceRoutes).toContain('getConsentAuditEvidence(req.user!.id, type, consent.version, accepted)');
   });
 
   it('serves the exact version requested by the patient link, including archived historical revisions', () => {
@@ -37,14 +37,14 @@ describe('public legal document delivery contract', () => {
   });
 
   it('renders the returned document as safe text rather than interpreting raw HTML', () => {
-    expect(layout).toContain('getPublishedLegalConsentDocument(consentType)');
+    expect(layout).toContain('getPublishedLegalConsentDocument(consentType, requestedVersion)');
     expect(layout).toContain('renderLegalMarkdown(publishedDocument.content)');
     expect(layout).not.toContain('dangerouslySetInnerHTML');
     expect(layout).toContain('Предварительная редакция — не утверждена.');
   });
   it('keeps legacy privacy and terms endpoints on the same published legal registry', () => {
-    expect(publicRoutes).toContain("servePublishedLegalText('privacy_policy', res)");
-    expect(publicRoutes).toContain("servePublishedLegalText('terms_of_service', res)");
+    expect(publicRoutes).toContain("servePublishedLegalText('privacy_policy', res, typeof req.query.version === 'string' ? req.query.version : undefined)");
+    expect(publicRoutes).toContain("servePublishedLegalText('terms_of_service', res, typeof req.query.version === 'string' ? req.query.version : undefined)");
     expect(publicRoutes).not.toContain('const PRIVACY_POLICY =');
     expect(publicRoutes).not.toContain('const TERMS_OF_SERVICE =');
     expect(publicRoutes).toContain("code: 'LEGAL_DOCUMENT_NOT_PUBLISHED'");
