@@ -17,6 +17,7 @@ import { useIam } from '@/iam/useIam'
 import { useUIStore } from '@/store/ui.store'
 import { useToast } from '@/components/ui/ds/Toast'
 import { getConsentHistory } from '@/utils/api'
+import OrganizationLegalPanel from '@/components/legal/OrganizationLegalPanel'
 
 const DeveloperTab = lazy(() => import('./settings/DeveloperTab'))
 const OrganizationBranchesTab = lazy(() => import('./settings/OrganizationBranchesTab'))
@@ -71,15 +72,16 @@ export default function SettingsPage() {
   const settingsRole = String(activeWorkspace?.roleKey || activeWorkspace?.role || iam.role || user?.role || '').toLowerCase()
   const canManageOrganization = /(^|[._-])(owner|admin|director|superadmin)($|[._-])/.test(settingsRole)
   const canSeeClinicSettings = isClinicWorkspace && showClinicSettings
+  const canSeeOrganizationTab = canManageOrganization && (isClinicWorkspace || Boolean(activeWorkspace?.organizationId))
   const canSeeServiceOverview = canSeeClinicSettings && canManageOrganization
   const clinicName = clinic?.name || 'вашей клиники'
   const canSeeDeveloperSettings = ['developer', 'superadmin'].includes(String(iam.role || user?.role || '').toLowerCase())
   const visibleTabs = useMemo(() => TABS.filter((item) => {
     if (item.id === 'clinic') return canSeeClinicSettings
-    if (item.id === 'organization') return isClinicWorkspace && canManageOrganization
+    if (item.id === 'organization') return canSeeOrganizationTab
     if (item.id === 'developer') return canSeeDeveloperSettings
     return true
-  }), [canSeeClinicSettings, isClinicWorkspace, canManageOrganization, canSeeDeveloperSettings])
+  }), [canSeeClinicSettings, canSeeOrganizationTab, canSeeDeveloperSettings])
 
   useEffect(() => {
     if (authLoading || visibleTabs.some((item) => item.id === tab)) return
@@ -237,7 +239,8 @@ export default function SettingsPage() {
 
       {/* ═══ ОРГАНИЗАЦИЯ / ФИЛИАЛЫ ═══ */}
       {tab === 'organization' && (
-        <motion.div variants={container} initial="hidden" animate="show">
+        <motion.div variants={container} initial="hidden" animate="show" className="space-y-4">
+          <OrganizationLegalPanel />
           <Suspense fallback={<div className="space-y-2"><Skeleton className="h-24" /><Skeleton className="h-24" /></div>}>
             <OrganizationBranchesTab />
           </Suspense>
