@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Download, Eye, FileCheck2, FileText, RefreshCw, ShieldCheck } from 'lucide-react'
 
@@ -59,6 +59,7 @@ export default function OrganizationLegalPanel() {
   const [form, setForm] = useState<LegalForm>(EMPTY_FORM)
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null)
   const [hydratedLegalProfileKey, setHydratedLegalProfileKey] = useState('')
+  const [templateWarning, setTemplateWarning] = useState<string[]>([])
   // Query caches survive logout and workspace changes. Include the authenticated
   // identity as well as the organization so one owner's legal profile or contract
   // cannot be rendered in another user's session.
@@ -159,8 +160,16 @@ export default function OrganizationLegalPanel() {
       if (legalPartner.data?.id) return api.updateMyPartnerLegalProfile(payload)
       return api.createMyOrganizationLegalPackage(payload)
     },
-    onSuccess: async () => {
-      toast.success(legalPartner.data?.id ? 'Юридические реквизиты сохранены' : 'Юридический пакет сформирован')
+    onSuccess: async (result: any) => {
+      const missing = Array.isArray(result?.missingTypes) ? result.missingTypes : []
+      setTemplateWarning(missing)
+      if (missing.length) {
+        toast.error('Реквизиты сохранены, но часть утверждённых шаблонов отсутствует. Проверьте список документов.')
+      } else if (Array.isArray(result?.documents) && result.documents.length) {
+        toast.success(`Реквизиты сохранены. Создано новых черновиков: ${result.documents.length}; прежние версии сохранены.`)
+      } else {
+        toast.success(legalPartner.data?.id ? 'Юридические реквизиты сохранены' : 'Юридический пакет сформирован')
+      }
       await refreshLegalQueries()
     },
     onError: (error: any) => toast.error(error?.message || 'Не удалось сохранить юридические реквизиты'),
@@ -168,18 +177,19 @@ export default function OrganizationLegalPanel() {
 
   const regenerateMutation = useMutation({
     mutationFn: api.regenerateMyPartnerLegalDocuments,
-    onSuccess: async () => {
-      toast.success('Черновики документов обновлены')
+    onSuccess: async (result: any) => {
       setSelectedDocumentId(null)
+      const missing = Array.isArray(result?.missingTypes) ? result.missingTypes : []
+      setTemplateWarning(missing)
+      if (missing.length) {
+        toast.error('Не созданы новые черновики: отсутствуют опубликованные утверждённые шаблоны.')
+      } else {
+        toast.success(`Создано новых черновиков: ${Number(result?.createdCount || result?.documents?.length || 0)}. Существующие и подписанные редакции не изменены.`)
+      }
       await refreshLegalQueries()
     },
-    onError: (error: any) => toast.error(error?.message || 'Не удалось обновить черновики'),
+    onError: (error: any) => toast.error(error?.message || 'Не удалось создать новые черновики'),
   })
-
-  const editableDraftsOnly = useMemo(() => {
-    const rows = documents.data || []
-    return rows.length > 0 && rows.every((doc: any) => ['DRAFT', 'REVIEW'].includes(String(doc.status || '').toUpperCase()))
-  }, [documents.data])
 
   const update = (key: keyof LegalForm, value: string) => setForm((current) => ({ ...current, [key]: value }))
 
@@ -294,13 +304,32 @@ export default function OrganizationLegalPanel() {
               <Button type="submit" className="min-h-11" loading={saveMutation.isPending}>
                 {partner ? 'Сохранить реквизиты' : 'Сформировать юридический пакет'}
               </Button>
-              {partner && editableDraftsOnly && (
-                <Button type="button" variant="secondary" className="min-h-11" loading={regenerateMutation.isPending} onClick={() => regenerateMutation.mutate()}>
-                  <RefreshCw size={14} /> Пересобрать черновики
+              {partner && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-11"
+                  loading={regenerateMutation.isPending}
+                  onClick={() => {
+                    if (window.confirm('Создать новые черновики для всех обязательных договоров? Существующие подписанные и опубликованные версии останутся неизменными.')) {
+                      regenerateMutation.mutate()
+                    }
+                  }}
+                >
+                  <RefreshCw size={14} /> Создать новые черновики
                 </Button>
               )}
             </div>
           </form>
+          {templateWarning.length > 0 && (
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-sm" role="alert">
+              <p className="font-semibold text-txt-primary">Не хватает утверждённых шаблонов</p>
+              <p className="mt-1 text-xs leading-5 text-txt-muted">Реквизиты сохранены, но новые договоры не создавались. Заполните и опубликуйте в правовом модуле шаблоны:</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-txt-secondary">
+                {templateWarning.map((type) => <li key={type}>{type}</li>)}
+              </ul>
+            </div>
+          )}
           {partner && (
             <div className="grid gap-2 rounded-xl border border-bdr-subtle bg-surface-1 p-3 text-xs sm:grid-cols-2">
               <p><span className="text-txt-muted">Профиль:</span> {partner.type}</p>
