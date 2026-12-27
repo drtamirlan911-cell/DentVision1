@@ -4,6 +4,7 @@ import LegalDocLayout from './LegalDocLayout';
 export default function AiImageConsent() {
   return (
     <LegalDocLayout
+      consentType="ai_image_analysis"
       title="Согласие на анализ медицинских изображений с помощью ИИ"
       updatedAt="27 декабря 2026 г. · проект, не опубликован для принятия"
       sections={[
