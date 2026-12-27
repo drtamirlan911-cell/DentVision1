@@ -99,11 +99,20 @@ complianceRouter.get('/consents/required', async (req: AuthRequest, res) => {
   try {
     // The audience is derived from the authenticated role/context only.
     // A query parameter must never let a caller select another party's consent set.
-    const audience = audienceForRole({
+    let audience = audienceForRole({
       role: req.user!.role,
       organizationType: (req.user as any)?.organizationType,
       personType: (req.user as any)?.personType,
     });
+    // Legacy patient portal accounts may retain the safe public STUDENT role.
+    // Derive patient audience from an actual linked patient card, never a query flag.
+    if (audience !== 'patient' && String(req.user!.role).toUpperCase() === 'STUDENT') {
+      const linkedPatient = await prisma.patient.findFirst({
+        where: { userId: req.user!.id, deletedAt: null },
+        select: { id: true },
+      });
+      if (linkedPatient) audience = 'patient';
+    }
     const status = await getRequiredConsents(req.user!.id, audience);
     return res.json({ ok: true, data: { audience, ...status } } satisfies ApiResponse);
   } catch (error) {
@@ -123,11 +132,23 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
       return res.status(400).json({ ok: false, error: 'Неизвестный тип согласия', code: 'UNKNOWN_CONSENT' } satisfies ApiResponse);
     }
 
-    const callerAudience = audienceForRole({
+    let callerAudience = audienceForRole({
       role: req.user!.role,
       organizationType: (req.user as any)?.organizationType,
       personType: (req.user as any)?.personType,
     });
+    let linkedPatientContext: Awaited<ReturnType<typeof resolvePatientForUser>> | null = null;
+    if (['data_processing', 'ai_image_analysis'].includes(type) && callerAudience !== 'patient') {
+      linkedPatientContext = await resolvePatientForUser(req.user!);
+      if (linkedPatientContext) callerAudience = 'patient';
+    }
+    if (!accepted && !audienceMatches(catalogItem, callerAudience) && ['data_processing', 'ai_image_analysis', 'ai_assistant'].includes(type)) {
+      const prior = await prisma.consent.findUnique({
+        where: { userId_type: { userId: req.user!.id, type } },
+        select: { id: true },
+      });
+      if (prior) callerAudience = 'patient';
+    }
     // Purpose-specific patient permissions must not be accepted through the
     // generic click-wrap endpoint. AI assistant consent has its own route so the
     // patient link and age checks cannot be bypassed.
@@ -143,7 +164,7 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
     // link and confirmed adulthood. No guardian workflow exists yet, so minors
     // and unknown ages are denied rather than silently treated as adults.
     if (accepted && ['data_processing', 'ai_image_analysis'].includes(type)) {
-      const patient = await resolvePatientForUser(req.user!);
+      const patient = linkedPatientContext || await resolvePatientForUser(req.user!);
       if (!patient) {
         return res.status(403).json({
           ok: false,
