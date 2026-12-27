@@ -346,6 +346,7 @@ export default function OrganizationLegalPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><FileCheck2 size={17} className="text-dv-gold" /> Юридический пакет организации</CardTitle>
           <p className="text-xs leading-5 text-txt-muted">{org.name} · {org.type}</p>
+          <p className="text-xs leading-5 text-txt-muted">Этот раздел предназначен для юридических реквизитов и договоров. Аккаунт и рабочий кабинет создаются отдельно — юридическую форму не нужно проходить, чтобы начать настройку профиля организации.</p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
@@ -498,7 +499,7 @@ export default function OrganizationLegalPanel() {
             <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-sm leading-6 text-txt-secondary">
               <strong className="text-txt-primary">ЭЦП НУЦ РК / eGov пока не подключена.</strong> Подтверждение ознакомления внутри DentVision не является ЭЦП и не переводит документ в статус подписанного. Верификация организации останется закрытой, пока сервер не проверит сертификат, подпись и точный подписанный текст.
             </div>
-            <p className="text-xs text-txt-muted">Текущие статусы документов видны выше. Не отправляйте медицинские данные и не включайте коммерческую обработку до завершения юридической верификации и проверки мест хранения данных.</p>
+            <p className="text-xs text-txt-muted">Сейчас можно сверить реквизиты, просмотреть и подготовить черновики. До завершения юридической верификации и подтверждения мест хранения данных не загружайте в DentVision данные пациентов и клинические документы и не открывайте партнёрам доступ к ним.</p>
           </CardContent>
         </Card>
       )}
