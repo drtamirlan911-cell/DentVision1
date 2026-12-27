@@ -1,0 +1,597 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, Compass, X } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { Button } from "@/components/ui/ds/Button";
+import { useAuth } from "@/store/auth.store";
+import { useIam } from "@/iam";
+import {
+  resolveRoleOnboardingScenario,
+  resolveTourSteps,
+  type RoleOnboardingTask,
+  type RoleOnboardingTourStep,
+} from "@/lib/roleOnboarding";
+import * as api from "@/utils/api";
+
+type PanelMode = "closed" | "welcome" | "setup" | "tour";
+
+const DEFAULT_PROGRESS: api.RoleOnboardingProgress = {
+  id: null,
+  contextKey: "",
+  roleKey: "",
+  currentStep: "welcome",
+  wizardStep: 0,
+  tourStep: 0,
+  completedSteps: [],
+  welcomeDismissed: false,
+  tourCompleted: false,
+  updatedAt: null,
+};
+
+const WIZARD_TITLES = [
+  "Рабочий контекст",
+  "Подготовка кабинета",
+  "Первое полезное действие",
+] as const;
+
+function taskAt(tasks: readonly RoleOnboardingTask[], index: number): RoleOnboardingTask | null {
+  if (!tasks.length) return null;
+  if (index === 0) return tasks[0];
+  if (index === 1) return tasks[1] || tasks[0];
+  return tasks[tasks.length - 1];
+}
+
+function findVisibleTourTarget(selector: string): HTMLElement | null {
+  if (typeof document === "undefined" || typeof window === "undefined") return null;
+  const element = document.querySelector<HTMLElement>(selector);
+  if (!element) return null;
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  if (rect.right <= 0 || rect.left >= window.innerWidth || rect.bottom <= 0 || rect.top >= window.innerHeight) return null;
+  return element;
+}
+
+export function RoleOnboarding() {
+  const {
+    user,
+    isAuthenticated,
+    activeWorkspace,
+    effectiveRole,
+    role,
+    roleInfo,
+    permissions,
+  } = useAuth();
+  const iam = useIam();
+  const prefersReducedMotion = useReducedMotion();
+  const location = useLocation();
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const contextIdentity = [
+    user?.id || "anonymous",
+    activeWorkspace?.scopeType || "PERSONAL",
+    activeWorkspace?.organizationId || activeWorkspace?.scopeId || "PERSONAL",
+    activeWorkspace?.roleKey || effectiveRole || role || "UNKNOWN",
+  ].join(":");
+  const queryKey = useMemo(() => ["role-onboarding-progress", contextIdentity], [contextIdentity]);
+  const { data, isFetched } = useQuery({
+    queryKey,
+    queryFn: () => api.getRoleOnboardingProgress(),
+    enabled: Boolean(isAuthenticated && user?.id),
+    staleTime: 30_000,
+    retry: 2,
+  });
+  const progress = data || DEFAULT_PROGRESS;
+  const scenario = useMemo(() => resolveRoleOnboardingScenario({
+    workspace: activeWorkspace,
+    effectiveRole,
+    role: String(role || ""),
+    roleLabel: roleInfo?.label,
+    permissions: Array.isArray(permissions) ? permissions : [],
+    pages: iam.pages,
+  }), [activeWorkspace, effectiveRole, role, roleInfo?.label, permissions, iam.pages]);
+
+  const [mode, setMode] = useState<PanelMode>("closed");
+  const [expanded, setExpanded] = useState(true);
+  const [tourSteps, setTourSteps] = useState<RoleOnboardingTourStep[]>([]);
+  const [tourIndex, setTourIndex] = useState(0);
+  const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+  const [saveError, setSaveError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const pendingPatchRef = useRef<api.RoleOnboardingProgressPatch | null>(null);
+  const savingRef = useRef(false);
+  const initializedContext = useRef<string | null>(null);
+  const lastContextIdentity = useRef(contextIdentity);
+  const panelOriginPathRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (lastContextIdentity.current === contextIdentity) return;
+    lastContextIdentity.current = contextIdentity;
+    pendingPatchRef.current = null;
+    setSaveError(false);
+    setRetrying(false);
+  }, [contextIdentity]);
+
+  useEffect(() => {
+    if (!isFetched || !isAuthenticated || initializedContext.current === contextIdentity) return;
+    initializedContext.current = contextIdentity;
+    panelOriginPathRef.current = location.pathname === "/" ? "/ai" : location.pathname;
+    if (progress.currentStep === "setup") {
+      setMode("setup");
+    } else if (progress.currentStep === "tour") {
+      const available = resolveTourSteps(scenario, (selector) => Boolean(findVisibleTourTarget(selector)));
+      if (available.length) {
+        setTourSteps(available);
+        setTourIndex(Math.min(progress.tourStep || 0, available.length - 1));
+        setMode("tour");
+      } else {
+        setMode("closed");
+      }
+    } else if (!progress.welcomeDismissed && progress.currentStep === "welcome") {
+      setMode("welcome");
+    } else {
+      setMode("closed");
+    }
+  }, [contextIdentity, isFetched, isAuthenticated, progress.currentStep, progress.welcomeDismissed, progress.tourStep, scenario]);
+
+  const flushPending = useCallback(async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    let hadFailure = false;
+    try {
+      while (pendingPatchRef.current) {
+        const patchToSave = pendingPatchRef.current;
+        pendingPatchRef.current = null;
+        try {
+          await api.updateRoleOnboardingProgress(patchToSave);
+        } catch {
+          const newer = pendingPatchRef.current || {};
+          const completedSteps = Array.from(new Set([
+            ...(patchToSave.completedSteps || []),
+            ...(newer.completedSteps || []),
+          ]));
+          pendingPatchRef.current = {
+            ...patchToSave,
+            ...newer,
+            ...(completedSteps.length ? { completedSteps } : {}),
+          };
+          hadFailure = true;
+          break;
+        }
+      }
+      setSaveError(hadFailure);
+      if (!hadFailure) void queryClient.invalidateQueries({ queryKey });
+    } finally {
+      savingRef.current = false;
+    }
+  }, [queryClient, queryKey]);
+
+  const persist = useCallback((patch: api.RoleOnboardingProgressPatch) => {
+    queryClient.setQueryData<api.RoleOnboardingProgress>(queryKey, (current) => {
+      const previous = current || DEFAULT_PROGRESS;
+      const completedSteps = Array.from(new Set([
+        ...(previous.completedSteps || []),
+        ...(patch.completedSteps || []),
+        ...(patch.completedStep ? [patch.completedStep] : []),
+      ]));
+      return {
+        ...previous,
+        ...patch,
+        completedSteps,
+        welcomeDismissed: previous.welcomeDismissed || patch.welcomeDismissed === true,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+
+    const pending = pendingPatchRef.current || {};
+    const completedSteps = Array.from(new Set([
+      ...(pending.completedSteps || []),
+      ...(pending.completedStep ? [pending.completedStep] : []),
+      ...(patch.completedSteps || []),
+      ...(patch.completedStep ? [patch.completedStep] : []),
+    ]));
+    const nextPatch: api.RoleOnboardingProgressPatch = {
+      ...pending,
+      ...patch,
+      ...(completedSteps.length ? { completedSteps } : {}),
+    };
+    delete nextPatch.completedStep;
+    pendingPatchRef.current = nextPatch;
+    void flushPending();
+  }, [flushPending, queryClient, queryKey]);
+
+  const retrySave = useCallback(() => {
+    if (!pendingPatchRef.current || retrying) return;
+    setRetrying(true);
+    void flushPending().finally(() => setRetrying(false));
+  }, [flushPending, retrying]);
+
+  useEffect(() => {
+    // A direct deep link is an intentional request to work. Do not keep an
+    // introduction overlay over a destination the user navigated to.
+    if (mode === "welcome" && panelOriginPathRef.current && location.pathname !== panelOriginPathRef.current) {
+      persist({ welcomeDismissed: true, currentStep: "checklist" });
+      setMode("closed");
+    } else if (mode === "setup" && panelOriginPathRef.current && location.pathname !== panelOriginPathRef.current) {
+      persist({ currentStep: "setup" });
+      setMode("closed");
+    }
+  }, [location.pathname, mode, persist]);
+
+  useEffect(() => {
+    if (mode !== "welcome" && mode !== "setup") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (mode === "welcome") {
+        persist({ welcomeDismissed: true, currentStep: "checklist" });
+      } else {
+        persist({ currentStep: "setup" });
+      }
+      setMode("closed");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mode, persist]);
+
+  const startSetup = () => {
+    persist({ welcomeDismissed: true, currentStep: "setup", wizardStep: 0 });
+    setMode("setup");
+  };
+
+  const skipWelcome = () => {
+    persist({ welcomeDismissed: true, currentStep: "checklist", wizardStep: 0 });
+    setMode("closed");
+  };
+
+  const closeForLater = () => {
+    if (mode === "setup") persist({ currentStep: "setup", wizardStep: currentWizardStep });
+    else if (mode === "welcome") persist({ currentStep: "welcome" });
+    setMode("closed");
+  };
+
+  const currentWizardStep = Math.max(0, Math.min(2, progress.wizardStep || 0));
+  const wizardTask = taskAt(scenario.tasks, currentWizardStep);
+  const wizardDescription = currentWizardStep === 0
+    ? scenario.setupIntro
+    : currentWizardStep === 1
+      ? "Откройте нужный раздел и выполните только те настройки, которые относятся к вашей роли. Существующие рабочие формы сохраняют и проверяют данные."
+      : "Выберите первое действие из своей ежедневной работы. Чек-лист останется доступен, пока вы не отметите нужные пункты.";
+
+  const startTour = useCallback(() => {
+    const available = resolveTourSteps(scenario, (selector) => Boolean(findVisibleTourTarget(selector)));
+    if (!available.length) {
+      persist({ currentStep: "checklist" });
+      setMode("closed");
+      return;
+    }
+    const nextIndex = Math.min(progress.tourStep || 0, available.length - 1);
+    setTourSteps(available);
+    setTourIndex(nextIndex);
+    persist({ currentStep: "tour", tourStep: nextIndex });
+    setMode("tour");
+  }, [scenario, progress.tourStep, persist]);
+
+  const finishTour = () => {
+    persist({ currentStep: "checklist", tourCompleted: true, tourStep: 0 });
+    setMode("closed");
+    setTargetRect(null);
+  };
+
+  useEffect(() => {
+    const replayTour = () => startTour();
+    window.addEventListener("dentvision:onboarding:replay", replayTour);
+    return () => window.removeEventListener("dentvision:onboarding:replay", replayTour);
+  }, [startTour]);
+
+  useEffect(() => {
+    if (mode !== "tour") {
+      setTargetRect(null);
+      return;
+    }
+    const update = () => {
+      const step = tourSteps[tourIndex];
+      const element = step ? findVisibleTourTarget(step.target) : null;
+      setTargetRect(element ? element.getBoundingClientRect() : null);
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [mode, tourSteps, tourIndex]);
+
+  const advanceTour = () => {
+    const next = tourIndex + 1;
+    if (next >= tourSteps.length) {
+      finishTour();
+      return;
+    }
+    setTourIndex(next);
+    persist({ currentStep: "tour", tourStep: next });
+  };
+
+  const completed = progress.completedSteps || [];
+  const completedCount = scenario.tasks.filter((item) => completed.includes(item.id)).length;
+  const taskCount = scenario.tasks.length;
+  const percentage = taskCount ? Math.round((completedCount / taskCount) * 100) : 100;
+  const nextTask = scenario.tasks.find((item) => !completed.includes(item.id));
+
+  const markTaskComplete = (item: RoleOnboardingTask) => {
+    if (!completed.includes(item.id)) persist({ completedStep: item.id, currentStep: "checklist" });
+  };
+
+  const isAuthEntryRoute = /^\/(?:login|register|forgot-password|reset-password|onboarding)(?:\/|$)/i.test(location.pathname);
+  const isPublicDiscoveryRoute = ["/book/discover", "/diagnostics/discover", "/medical-labs/discover", "/dental-labs/discover"].includes(location.pathname);
+  if (!isAuthenticated || !user?.id || !isFetched || isAuthEntryRoute || isPublicDiscoveryRoute) return null;
+
+  const enterLink = (item: RoleOnboardingTask) => (
+    <Link
+      to={item.href}
+      onClick={() => setMode("closed")}
+      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-dv-gold transition-colors hover:bg-dv-gold/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
+    >
+      {t("onboarding.openSection")}
+      <ArrowRight size={13} aria-hidden="true" />
+    </Link>
+  );
+
+  const motionTransition = prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.16, 1, 0.3, 1] as const };
+
+  return (
+    <>
+      <AnimatePresence>
+        {mode === "welcome" && (
+          <motion.div
+            key="role-onboarding-welcome"
+            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/35 p-3 backdrop-blur-[2px] sm:p-6"
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={motionTransition}
+          >
+            <motion.section
+              role="dialog"
+              aria-modal="false"
+              aria-labelledby="dv-onboarding-welcome-title"
+              className="pointer-events-auto my-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-bdr bg-surface-1 text-txt-primary shadow-2xl"
+              initial={prefersReducedMotion ? false : { y: 16, opacity: 0, scale: 0.99 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { y: 8, opacity: 0 }}
+              transition={motionTransition}
+            >
+              <div className="border-b border-bdr-subtle px-5 py-5 sm:px-8 sm:py-7">
+                <div className="mb-5 flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-dv-gold">
+                    <Compass size={15} aria-hidden="true" />
+                    {t("onboarding.brand")}
+                  </span>
+                  <button type="button" onClick={skipWelcome} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2 hover:text-txt-primary" aria-label={t("onboarding.welcome.close")}>
+                    <X size={18} />
+                  </button>
+                </div>
+                <p className="text-xs font-medium text-txt-muted">{scenario.roleLabel}{activeWorkspace?.name ? " · " + activeWorkspace.name : ""}</p>
+                <h1 id="dv-onboarding-welcome-title" className="mt-2 max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
+                  {scenario.title}
+                </h1>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-txt-secondary">{scenario.description}</p>
+              </div>
+              <div className="grid gap-3 px-5 py-5 sm:grid-cols-3 sm:px-8">
+                {scenario.benefits.map((benefit) => (
+                  <div key={benefit} className="flex items-start gap-2 rounded-xl border border-bdr-subtle bg-surface-2/60 p-3">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-dv-gold/10 text-dv-gold"><Check size={12} /></span>
+                    <p className="text-xs leading-5 text-txt-secondary">{benefit}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-col-reverse gap-2 border-t border-bdr-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+                <Button type="button" variant="ghost" className="min-h-11" onClick={skipWelcome}>{t("onboarding.welcome.skip")}</Button>
+                <Button type="button" className="min-h-11" onClick={startSetup}>{t("onboarding.welcome.start")} <ArrowRight size={15} /></Button>
+              </div>
+            </motion.section>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {mode === "setup" && (
+          <motion.div
+            key="role-onboarding-setup"
+            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/30 p-3 backdrop-blur-[2px] sm:p-6"
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={motionTransition}
+          >
+            <motion.section
+              role="dialog"
+              aria-modal="false"
+              aria-labelledby="dv-onboarding-setup-title"
+              className="pointer-events-auto my-auto w-full max-w-xl overflow-hidden rounded-3xl border border-bdr bg-surface-1 text-txt-primary shadow-2xl"
+              initial={prefersReducedMotion ? false : { y: 14, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={motionTransition}
+            >
+              <div className="px-5 pt-5 sm:px-7 sm:pt-7">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-dv-gold">{t("onboarding.setup.label")}</p>
+                  <button type="button" onClick={closeForLater} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" aria-label={t("onboarding.setup.later")}><X size={18} /></button>
+                </div>
+                <div className="mt-4 flex items-center gap-2" aria-label={t("onboarding.setup.step", { current: currentWizardStep + 1, total: 3 })}>
+                  {[0, 1, 2].map((stepIndex) => (
+                    <span key={stepIndex} className={"h-1.5 flex-1 rounded-full transition-colors duration-200 " + (stepIndex <= currentWizardStep ? "bg-dv-gold" : "bg-surface-3")} />
+                  ))}
+                </div>
+                <p className="mt-4 text-xs text-txt-muted">{t("onboarding.setup.step", { current: currentWizardStep + 1, total: 3 })}</p>
+                <h2 id="dv-onboarding-setup-title" className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{WIZARD_TITLES[currentWizardStep]}</h2>
+                <p className="mt-2 text-sm leading-6 text-txt-secondary">{wizardDescription}</p>
+              </div>
+              {wizardTask && (
+                <div className="mx-5 mt-5 flex items-center justify-between gap-3 rounded-2xl border border-bdr-subtle bg-surface-2/70 p-4 sm:mx-7">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-txt-primary">{wizardTask.title}</p>
+                    <p className="mt-1 text-xs leading-5 text-txt-secondary">{wizardTask.description}</p>
+                  </div>
+                  {enterLink(wizardTask)}
+                </div>
+              )}
+              {saveError && (
+                <div role="status" className="mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-600 sm:mx-7">
+                  <span>{t("onboarding.saveError")}</span>
+                  <Button type="button" size="sm" variant="secondary" loading={retrying} onClick={retrySave}>{t("onboarding.retrySave")}</Button>
+                </div>
+              )}
+              <div className="mt-6 flex flex-col-reverse gap-2 border-t border-bdr-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="ghost" className="min-h-11" onClick={closeForLater}>{t("onboarding.setup.later")}</Button>
+                  {currentWizardStep > 0 && <Button type="button" variant="secondary" className="min-h-11" onClick={() => persist({ currentStep: "setup", wizardStep: currentWizardStep - 1 })}><ChevronLeft size={15} /> {t("onboarding.back")}</Button>}
+                </div>
+                <Button
+                  type="button"
+                  className="min-h-11"
+                  onClick={() => {
+                    if (currentWizardStep >= 2) {
+                      persist({ currentStep: "checklist", wizardStep: 0 });
+                      setMode("closed");
+                    } else {
+                      persist({ currentStep: "setup", wizardStep: currentWizardStep + 1 });
+                    }
+                  }}
+                >
+                  {currentWizardStep >= 2 ? t("onboarding.setup.finish") : t("onboarding.next")}
+                  <ChevronRight size={15} />
+                </Button>
+              </div>
+            </motion.section>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {mode === "tour" && (
+          <motion.div
+            key="role-onboarding-tour"
+            className="pointer-events-none fixed inset-0 z-[85]"
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={motionTransition}
+          >
+            {targetRect && (
+              <div
+                aria-hidden="true"
+                className="fixed rounded-xl border-2 border-dv-gold shadow-[0_0_0_9999px_rgba(2,6,23,0.48)]"
+                style={{
+                  left: Math.max(3, targetRect.left - 4),
+                  top: Math.max(3, targetRect.top - 4),
+                  width: Math.min(window.innerWidth - 6, targetRect.width + 8),
+                  height: Math.min(window.innerHeight - 6, targetRect.height + 8),
+                }}
+              />
+            )}
+            <motion.section
+              role="dialog"
+              aria-modal="false"
+              aria-labelledby="dv-onboarding-tour-title"
+              className="pointer-events-auto fixed bottom-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+12px)] left-3 right-3 w-auto rounded-2xl border border-bdr bg-surface-1 p-4 text-txt-primary shadow-2xl sm:bottom-auto sm:left-auto sm:right-5 sm:top-24 sm:w-[min(360px,calc(100vw-2rem))]"
+              initial={prefersReducedMotion ? false : { y: 8, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={motionTransition}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-dv-gold">{t("onboarding.tour.counter", { current: tourIndex + 1, total: tourSteps.length })}</p>
+                <button type="button" className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-txt-muted hover:bg-surface-2" onClick={finishTour} aria-label={t("onboarding.tour.skip")}><X size={16} /></button>
+              </div>
+              <h2 id="dv-onboarding-tour-title" className="mt-2 text-base font-semibold">{tourSteps[tourIndex]?.title}</h2>
+              <p className="mt-1 text-sm leading-6 text-txt-secondary">{tourSteps[tourIndex]?.description}</p>
+              <div className="mt-4 flex items-center justify-between gap-2">
+                <Button type="button" size="sm" variant="ghost" onClick={finishTour}>{t("onboarding.tour.skip")}</Button>
+                <div className="flex items-center gap-2">
+                  {tourIndex > 0 && <Button type="button" size="sm" variant="secondary" onClick={() => {
+                    const next = tourIndex - 1;
+                    setTourIndex(next);
+                    persist({ currentStep: "tour", tourStep: next });
+                  }}><ChevronLeft size={14} /> {t("onboarding.back")}</Button>}
+                  <Button type="button" size="sm" onClick={advanceTour}>{tourIndex === tourSteps.length - 1 ? t("onboarding.tour.finish") : t("onboarding.next")} <ChevronRight size={14} /></Button>
+                </div>
+              </div>
+              {!targetRect && <p className="mt-2 text-[11px] text-txt-muted">Элемент временно вне экрана. Перейдите к следующей подсказке.</p>}
+            </motion.section>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {mode === "closed" && taskCount > 0 && (
+        <motion.aside
+          aria-label={t("onboarding.checklist.ariaLabel")}
+          className="fixed bottom-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+12px)] right-3 z-[70] w-[min(360px,calc(100vw-1.5rem))] sm:bottom-5 sm:right-5"
+          initial={prefersReducedMotion ? false : { y: 10, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={motionTransition}
+        >
+          <div className="overflow-hidden rounded-2xl border border-bdr bg-surface-1 text-txt-primary shadow-xl">
+            <div className="flex items-center gap-3 px-3.5 py-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-dv-gold/10 text-dv-gold"><CircleHelp size={17} /></span>
+              <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+                <span className="block text-sm font-semibold">{t("onboarding.checklist.title")}</span>
+                <span className="mt-0.5 block text-xs text-txt-muted">{t("onboarding.checklist.progress", { completed: completedCount, total: taskCount, percent: percentage })}</span>
+              </button>
+              <button type="button" onClick={() => setExpanded((value) => !value)} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" aria-label={expanded ? t("onboarding.checklist.collapse") : t("onboarding.checklist.expand")}>
+                {expanded ? <X size={16} /> : <ChevronLeft size={16} className="rotate-90" />}
+              </button>
+            </div>
+            <div className="h-1 bg-surface-3"><motion.div className="h-full bg-dv-gold" initial={false} animate={{ width: percentage + "%" }} transition={motionTransition} /></div>
+            {expanded && (
+              <div className="max-h-[min(52vh,430px)] overflow-y-auto overscroll-contain p-3.5">
+                <p className="mb-3 text-xs leading-5 text-txt-secondary">{scenario.setupIntro}</p>
+                {scenario.tasks.map((item) => {
+                  const done = completed.includes(item.id);
+                  return (
+                    <div key={item.id} className="flex items-start gap-2.5 border-t border-bdr-subtle py-3 first:border-t-0 first:pt-0">
+                      <button
+                        type="button"
+                        onClick={() => markTaskComplete(item)}
+                        aria-label={done ? "Выполнено: " + item.title : "Отметить выполненным: " + item.title}
+                        aria-pressed={done}
+                        className={"mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors " + (done ? "border-dv-gold bg-dv-gold text-dv-gold-on" : "border-bdr-strong text-transparent hover:border-dv-gold")}
+                      >
+                        <Check size={12} />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className={"text-xs font-semibold leading-5 " + (done ? "text-txt-muted line-through" : "text-txt-primary")}>{item.title}</p>
+                        <p className="mt-0.5 text-[11px] leading-4 text-txt-muted">{item.description}</p>
+                        <div className="mt-1.5">{enterLink(item)}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {saveError && <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-500"><span>{t("onboarding.saveError")}</span><Button type="button" size="sm" variant="secondary" loading={retrying} onClick={retrySave}>{t("onboarding.retrySave")}</Button></div>}
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-bdr-subtle pt-3">
+                  {progress.currentStep === "setup" && (
+                    <Button type="button" size="sm" variant="secondary" onClick={() => setMode("setup")}>{t("onboarding.checklist.resume")}</Button>
+                  )}
+                  <Button type="button" size="sm" variant="secondary" onClick={startTour}><Compass size={14} /> {progress.tourCompleted ? t("onboarding.checklist.repeatTour") : t("onboarding.checklist.showTour")}</Button>
+                  {nextTask && <Link to={nextTask.href} onClick={() => setMode("closed")} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-dv-gold hover:bg-dv-gold/10">{t("onboarding.checklist.nextStep")} <ArrowRight size={13} /></Link>}
+                  {!nextTask && <p className="text-xs font-semibold text-dv-gold">{t("onboarding.checklist.finished")}</p>}
+                </div>
+              </div>
+            )}
+          </div>
+        </motion.aside>
+      )}
+
+      {mode === "closed" && taskCount === 0 && saveError && (
+        <div role="status" className="fixed bottom-5 right-5 z-[70] rounded-xl border border-bdr bg-surface-1 px-3 py-2 text-xs text-txt-secondary shadow-lg">
+          {t("onboarding.saveError")}
+        </div>
+      )}
+    </>
+  );
+}
+
+export default RoleOnboarding;

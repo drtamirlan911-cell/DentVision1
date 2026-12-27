@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery,useMutation,useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowRight,BookOpen,CheckCircle2,Clock3,LifeBuoy,MessageSquare,Plus,RefreshCw,Search,Send,ShieldAlert,Ticket,X } from 'lucide-react';
+import { ArrowRight,BookOpen,CheckCircle2,Clock3,Compass,LifeBuoy,MessageSquare,Plus,RefreshCw,Search,Send,ShieldAlert,Ticket,X } from 'lucide-react';
 import * as api from '@/utils/api';
 import { useAuth } from '@/store/auth.store';
 import type { SupportTicket,SupportTicketCategory,SupportTicketStatus,SupportTicketPriority,SupportTicketUpdateInput } from '@/utils/api';
@@ -72,7 +72,10 @@ export default function HelpPage(){
  return <main className="dv-page mx-auto w-full max-w-6xl space-y-5 p-4 md:p-6">
   <section className="dv-panel p-5 md:p-7"><div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
    <div className="flex min-w-0 items-start gap-3"><div className="rounded-2xl bg-dv-gold/10 p-3 text-dv-gold"><LifeBuoy size={23}/></div><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-dv-muted">DentVision · Support Center</p><h1 className="mt-1 text-2xl font-semibold text-dv-text md:text-3xl">Помощь и поддержка</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-dv-muted">Обращения по аккаунту, рабочим процессам, оплате и ошибкам. История сообщений и статус сохраняются в одном месте.</p></div></div>
-   {user&&<button type="button" onClick={()=>setShowCreate(v=>!v)} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-dv-gold px-4 py-2 text-sm font-semibold text-white">{showCreate?<X size={16}/>:<Plus size={16}/>} {showCreate?'Отмена':'Новое обращение'}</button>}
+   <div className="flex flex-wrap items-center gap-2">
+     {user&&<button type="button" onClick={()=>window.dispatchEvent(new Event('dentvision:onboarding:replay'))} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-dv-border px-4 py-2 text-sm font-semibold text-dv-gold hover:bg-dv-panel"><Compass size={16}/>Посмотреть тур по кабинету</button>}
+     {user&&<button type="button" onClick={()=>setShowCreate(v=>!v)} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-dv-gold px-4 py-2 text-sm font-semibold text-white">{showCreate?<X size={16}/>:<Plus size={16}/>} {showCreate?'Отмена':'Новое обращение'}</button>}
+    </div>
   </div>{staff&&<div className="mt-5 flex flex-wrap gap-2 border-t border-dv-border pt-4"><button type="button" onClick={()=>changeView('mine')} className={`min-h-11 rounded-lg px-4 text-sm font-medium ${view==='mine'?'bg-dv-gold/10 text-dv-gold':'text-dv-muted hover:bg-dv-panel'}`}>Мои обращения</button><button type="button" onClick={()=>changeView('queue')} className={`min-h-11 rounded-lg px-4 text-sm font-medium ${view==='queue'?'bg-dv-gold/10 text-dv-gold':'text-dv-muted hover:bg-dv-panel'}`}>Очередь поддержки</button></div>}</section>
   {!user&&<section className="dv-panel p-5"><h2 className="font-semibold text-dv-text">Войдите в DentVision, чтобы отправить обращение</h2><p className="mt-1 text-sm text-dv-muted">После входа здесь появится ваша история обращений.</p><a href="/login" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-dv-gold/30 px-4 text-sm font-semibold text-dv-gold">Перейти ко входу <ArrowRight size={16}/></a></section>}
   {user&&showCreate&&<section className="dv-panel space-y-4 p-5 md:p-6"><div><h2 className="text-lg font-semibold text-dv-text">{isDataDeletionRequest?'Запрос на удаление данных':'Новое обращение'}</h2><p className="mt-1 text-sm text-dv-muted">Опишите запрос без идентификаторов, медицинских сведений и документов.</p></div>

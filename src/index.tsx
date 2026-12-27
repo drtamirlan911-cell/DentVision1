@@ -21,6 +21,7 @@ import { reportWebVitals } from './utils/vitals';
 initSentry();
 
 const AIWorkspaceIndex = lazyWithRetry(() => import('./components/intelligence/AIWorkspaceRoute'));
+const RoleOnboarding = lazyWithRetry(() => import('./components/onboarding/RoleOnboarding'));
 const Welcome = lazyWithRetry(() => import('./pages/Welcome'));
 const Login = lazyWithRetry(() => import('./pages/auth/Login'));
 const ForgotPassword = lazyWithRetry(() => import('./pages/auth/ForgotPassword'));
@@ -427,6 +428,7 @@ if (container) {
                 <Route path="*" element={<Suspense fallback={<PageLoader />}><NotFound /></Suspense>} />
               </Route>
             </Routes>
+            <Suspense fallback={null}><RoleOnboarding /></Suspense>
           </Providers>
         </ToastProvider>
       </ErrorBoundary>

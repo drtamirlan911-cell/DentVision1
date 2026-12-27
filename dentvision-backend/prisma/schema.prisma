@@ -260,6 +260,7 @@ model User {
   supportTicketsCreated         SupportTicket[]        @relation("SupportTicketRequester")
   supportTicketsAssigned        SupportTicket[]        @relation("SupportTicketAssignee")
   supportTicketMessages         SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
+  onboardingProgress             OnboardingProgress[]
 
   @@map("users")
 }
@@ -5308,4 +5309,28 @@ model LegalPartnerContext {
 
   @@index([partnerId])
   @@map("legal_partner_contexts")
+}
+
+/// User onboarding state isolated by verified active organization and role.
+model OnboardingProgress {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  contextKey        String   @map("context_key") @db.VarChar(240)
+  organizationId    String?  @map("organization_id")
+  branchId          String?  @map("branch_id")
+  roleKey           String   @map("role_key") @db.VarChar(120)
+  currentStep       String   @default("welcome") @map("current_step") @db.VarChar(32)
+  wizardStep        Int      @default(0) @map("wizard_step")
+  tourStep          Int      @default(0) @map("tour_step")
+  completedSteps    Json     @default("[]") @map("completed_steps")
+  welcomeDismissed  Boolean  @default(false) @map("welcome_dismissed")
+  tourCompleted     Boolean  @default(false) @map("tour_completed")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contextKey])
+  @@index([organizationId, branchId])
+  @@map("onboarding_progress")
 }

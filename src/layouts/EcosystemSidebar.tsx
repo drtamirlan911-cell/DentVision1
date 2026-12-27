@@ -204,7 +204,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
           <EcosystemContextCard user={user} collapsed={collapsed && !isMobile} isGuest={isGuest} onActionComplete={isMobile ? toggleSidebar : undefined} />
         </div>
       )}
-      <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 [scrollbar-width:none]">
+      <nav data-onboarding="workspace-navigation" className="min-h-0 flex-1 overflow-y-auto px-3 py-4 [scrollbar-width:none]">
         {visibleGroups.map((group) => {
           const expanded = Boolean(openGroups[group.id])
             || group.items.some((item) => activePath(location.pathname, location.search, item.path))

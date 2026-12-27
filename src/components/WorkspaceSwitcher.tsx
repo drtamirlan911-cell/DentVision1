@@ -444,7 +444,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   ) : null
 
   return (
-    <div ref={rootRef} className={cn('relative z-[60]', className)}>
+    <div ref={rootRef} data-onboarding="workspace-switcher" className={cn('relative z-[60]', className)}>
       <button
         ref={buttonRef}
         type="button"

@@ -1,0 +1,73 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { useAuthMock, getProgressMock, updateProgressMock } = vi.hoisted(() => ({
+  useAuthMock: vi.fn(),
+  getProgressMock: vi.fn(),
+  updateProgressMock: vi.fn(),
+}));
+
+vi.mock("@/store/auth.store", () => ({ useAuth: useAuthMock }));
+vi.mock("@/iam", () => ({ useIam: () => ({ pages: ["schedule", "patients", "staff", "clinic-settings", "pricelist", "partners", "finance", "cashier", "diagnostics", "supplier", "shop", "school", "profile", "help", "employer", "admin", "security", "audit", "bi"] }) }));
+vi.mock("@/utils/api", () => ({
+  getRoleOnboardingProgress: getProgressMock,
+  updateRoleOnboardingProgress: updateProgressMock,
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQuery: ({ queryFn }: { queryFn: () => Promise<unknown> }) => ({
+    data: undefined,
+    isFetched: true,
+    isError: false,
+  }),
+  useQueryClient: () => ({
+    setQueryData: vi.fn(),
+    invalidateQueries: vi.fn(),
+    getQueryData: vi.fn(),
+  }),
+}));
+vi.mock("framer-motion", () => ({
+  motion: { div: "div", section: "section", aside: "aside" },
+  AnimatePresence: ({ children }: { children: ReactNode }) => children,
+  useReducedMotion: () => true,
+}));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => ({ "onboarding.welcome.start": "Начать настройку", "onboarding.welcome.skip": "Пропустить знакомство", "onboarding.welcome.close": "Закрыть знакомство" }[key] || key) }) }));
+vi.mock("react-router-dom", () => ({
+  useLocation: () => ({ pathname: "/ai" }),
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+}));
+
+import { RoleOnboarding } from "./RoleOnboarding";
+
+beforeEach(() => {
+  useAuthMock.mockReturnValue({
+    user: { id: "user-1", firstName: "Test" },
+    isAuthenticated: true,
+    activeWorkspace: { id: "CLINIC:clinic-1", scopeType: "CLINIC", scopeId: "clinic-1", organizationId: "org-1", name: "Клиника", roleKey: "clinic.owner", roleLabel: "Владелец" },
+    effectiveRole: "OWNER",
+    role: "owner",
+    roleInfo: { label: "Владелец" },
+    permissions: ["settings.manage", "staff.read", "billing.read", "appointments.read", "patients.read", "diagnostics.read", "lab.read"],
+  });
+  getProgressMock.mockResolvedValue({
+    id: null, contextKey: "CLINIC:org-1:OWNER", roleKey: "OWNER", currentStep: "welcome",
+    wizardStep: 0, tourStep: 0, completedSteps: [], welcomeDismissed: false, tourCompleted: false, updatedAt: null,
+  });
+  updateProgressMock.mockResolvedValue({});
+});
+
+describe("RoleOnboarding", () => {
+  it("shows the welcome screen for a new active organization context", async () => {
+    render(<RoleOnboarding />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: /управляйте клиникой/i })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /начать настройку/i })).toBeInTheDocument();
+    expect(screen.getByText(/показатели и финансы/i)).toBeInTheDocument();
+  });
+
+  it("allows a user to skip the introduction without losing access to the workspace", async () => {
+    render(<RoleOnboarding />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /пропустить знакомство/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /пропустить знакомство/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});

@@ -231,6 +231,41 @@ export async function getClinic(clinicId: string): Promise<Clinic> { return apiR
 export async function updateClinic(clinicId: string, data: Partial<Clinic> & { settings?: import('../types').ClinicSettings }): Promise<Clinic> { return apiRequest(`/api/clinics/${clinicId}`, { method: 'PATCH', body: JSON.stringify(data) }); }
 export async function getClinicSettings(clinicId: string): Promise<{ clinic: Clinic; settings: import('../types').ClinicSettings }> { return apiRequest(`/api/clinics/${clinicId}/settings`); }
 export async function getMyContexts(): Promise<{ contexts: any[] }> { return apiRequest('/api/iam/me/contexts'); }
+
+export type RoleOnboardingStep = "welcome" | "setup" | "tour" | "checklist";
+export interface RoleOnboardingProgress {
+  id: string | null;
+  contextKey: string;
+  roleKey: string;
+  currentStep: RoleOnboardingStep;
+  wizardStep: number;
+  tourStep: number;
+  completedSteps: string[];
+  welcomeDismissed: boolean;
+  tourCompleted: boolean;
+  updatedAt: string | null;
+}
+export interface RoleOnboardingProgressPatch {
+  completedStep?: string;
+  completedSteps?: string[];
+  currentStep?: RoleOnboardingStep;
+  wizardStep?: number;
+  tourStep?: number;
+  welcomeDismissed?: boolean;
+  tourCompleted?: boolean;
+}
+export async function getRoleOnboardingProgress(): Promise<RoleOnboardingProgress> {
+  const result = await apiRequest("/api/onboarding/progress");
+  return result?.progress || result?.data?.progress || result?.data || result;
+}
+export async function updateRoleOnboardingProgress(patch: RoleOnboardingProgressPatch): Promise<RoleOnboardingProgress> {
+  const result = await apiRequest("/api/onboarding/progress", {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  return result?.progress || result?.data?.progress || result?.data || result;
+}
+
 export async function switchWorkspace(scopeType: string, scopeId: string, branchId?: string): Promise<any> {
   return switchContext(scopeType, scopeId, branchId);
 }

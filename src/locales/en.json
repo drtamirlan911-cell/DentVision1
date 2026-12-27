@@ -1663,5 +1663,41 @@
     "request_failed": "The request could not be sent. Try again later or call the clinic.",
     "request_note": "Request from the treatment plan presentation",
     "print": "Save or print"
+  },
+  "onboarding": {
+    "brand": "DentVision · Your workspace tour",
+    "openSection": "Open section",
+    "back": "Back",
+    "next": "Next",
+    "welcome": {
+      "close": "Close introduction",
+      "skip": "Skip introduction",
+      "start": "Start setup"
+    },
+    "setup": {
+      "label": "Initial setup",
+      "step": "Step {{current}} of {{total}}",
+      "later": "Continue later",
+      "finish": "Finish setup"
+    },
+    "tour": {
+      "counter": "Quick tour · {{current}}/{{total}}",
+      "skip": "Skip tour",
+      "finish": "Finish"
+    },
+    "checklist": {
+      "title": "Workspace launch",
+      "progress": "{{completed}} of {{total}} steps · {{percent}}%",
+      "collapse": "Collapse checklist",
+      "expand": "Expand checklist",
+      "ariaLabel": "DentVision personal launch checklist",
+      "resume": "Continue setup",
+      "repeatTour": "Replay tour",
+      "showTour": "Show tour",
+      "nextStep": "Next step",
+      "finished": "Core steps are marked"
+    },
+    "saveError": "Progress could not be saved. Try again when the connection is available.",
+    "retrySave": "Retry save"
   }
 }
