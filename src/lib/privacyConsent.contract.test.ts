@@ -14,8 +14,8 @@ describe('privacy and patient-consent release contracts', () => {
     const assistant = read('src/pages/patient-portal/Assistant.tsx')
     const routes = read('src/index.tsx')
 
-    expect(catalog).toContain("documentStatus: 'DRAFT', mandatory: false, link: '/patient-ai-consent'")
-    expect(catalog).toContain("documentStatus: 'DRAFT', mandatory: false, link: '/ai-image-consent'")
+    expect(catalog).toContain("documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT'")
+    expect(catalog).toContain("documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS'")
     expect(service).toContain('accepted && !isConsentDocumentPublishable(catalogItem)')
     expect(service).toContain("code: 'CONSENT_DOCUMENT_NOT_PUBLISHED'")
     expect(patientAi).toContain('await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted')
