@@ -95,7 +95,7 @@ export function computeConsentStatus(
     let status: ConsentState;
     // Preserve a previously accepted current-version record while replacement text
     // is reviewed; new users cannot accept an unpublished draft.
-    if (!cur || !cur.accepted) status = r.documentStatus === 'DRAFT' ? 'unpublished' : 'missing';
+    if (!cur || !cur.accepted) status = isConsentDocumentPublishable(r) ? 'missing' : 'unpublished';
     else if (cur.version !== r.version) status = 'stale';
     else status = 'accepted';
     items.push({
