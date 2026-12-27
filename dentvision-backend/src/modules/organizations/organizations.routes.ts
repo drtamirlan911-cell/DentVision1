@@ -458,7 +458,24 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
     if (!legalName || !bin || !director || !address || !iban) return res.status(400).json({ ok: false, error: 'Заполните юридическое наименование, БИН/ИИН, руководителя, юридический адрес и IBAN.' });
     const orgSettings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
     const laboratoryType = String(orgSettings.laboratoryType || '').toUpperCase();
-    const type = org.type === 'DIAGNOSTIC_CENTER' ? 'DIAGNOSTIC_CENTER' : org.type === 'LABORATORY' ? (laboratoryType === 'DENTAL_LAB' ? 'DENTAL_LAB' : 'LABORATORY') : org.type === 'CLINIC' ? 'CLINIC' : org.type === 'ACADEMY' ? 'EDUCATION_CENTER' : org.type === 'SUPPLIER_COMPANY' ? 'SUPPLIER' : 'CORPORATE';
+    const legalTypeByOrganization: Record<string, string> = {
+      CLINIC: 'CLINIC',
+      CORPORATE: 'CORPORATE',
+      DIAGNOSTIC_CENTER: 'DIAGNOSTIC_CENTER',
+      ACADEMY: 'EDUCATION_CENTER',
+      SUPPLIER_COMPANY: 'SUPPLIER',
+      SUPPLIER: 'SUPPLIER',
+    };
+    const type = org.type === 'LABORATORY'
+      ? (laboratoryType === 'DENTAL_LAB' ? 'DENTAL_LAB' : 'LABORATORY')
+      : legalTypeByOrganization[String(org.type || '').toUpperCase()];
+    if (!type) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для этого типа организации юридический шаблон ещё не утверждён. Нельзя подменять его договором другого типа.',
+        code: 'LEGAL_ORGANIZATION_TYPE_UNSUPPORTED',
+      });
+    }
     const pkg = await ensureLegalTrustPackage({ userId: req.user!.id, organizationId: org.id, type, legalName, bin, director, address, iban, phone: org.phone, email: org.email || req.user!.email });
     const settings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
     const updated = await prisma.organization.update({ where: { id: org.id }, data: { taxId: bin, address, settings: { ...settings, lifecycle: 'SIGNATURE_PENDING', verification: 'SUBMITTED', ecosystemVisible: false, legal: { status: 'DOCUMENTS_READY', partnerId: pkg.partner.id, ownerSigned: false, platformSigned: false } } } });
@@ -483,8 +500,30 @@ organizationsRouter.post('/me/verification', requireOrganizationClinicWritable, 
     }
     const partner = await getLegalPartnerForContext(req.user!.id, org.id);
     if (!partner) return res.status(400).json({ ok: false, error: 'Сначала заполните юридические реквизиты и сформируйте документы.' });
-    const docs = await prisma.legalDocument.findMany({ where: { partnerId: partner.id } });
-    const unsigned = docs.filter((document) => !hasVerifiedKazakhstanEds(document));
+    const docs = await prisma.legalDocument.findMany({
+      where: { partnerId: partner.id },
+      include: { template: { select: { type: true } } },
+    });
+    const expectedTypes = requiredLegalDocumentTypes(partner.type);
+    if (expectedTypes.length === 0) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для этого типа юридического профиля не настроен утверждённый перечень документов.',
+        code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+      });
+    }
+    const documentsByType = new Map(docs.map((document) => [String(document.template.type).toUpperCase(), document]));
+    const missingTypes = expectedTypes.filter((type) => !documentsByType.has(type));
+    if (missingTypes.length) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Юридический пакет неполный. Не сформированы все обязательные документы.',
+        code: 'LEGAL_DOCUMENTS_MISSING',
+        missingTypes,
+      });
+    }
+    const requiredDocs = expectedTypes.map((type) => documentsByType.get(type)!);
+    const unsigned = requiredDocs.filter((document) => !hasVerifiedKazakhstanEds(document));
     if (unsigned.length) return res.status(409).json({
       ok: false,
       error: 'Для юридической верификации требуется действительная подпись ЭЦП НУЦ РК через подключённого провайдера. Внутреннее подтверждение DentVision не заменяет ЭЦП.',
