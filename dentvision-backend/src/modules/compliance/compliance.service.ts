@@ -21,6 +21,27 @@ export async function getConsents(userId: string) {
  * Click-wrap status for a user: which required agreements are accepted / stale /
  * missing for their audience, and whether all mandatory ones are satisfied.
  */
+/** Read-only, current-user consent evidence; sensitive IP values are never returned. */
+export async function getConsentHistory(userId: string) {
+  return prisma.consentEvent.findMany({
+    where: { userId },
+    select: {
+      id: true,
+      type: true,
+      version: true,
+      accepted: true,
+      documentHash: true,
+      documentLocale: true,
+      documentStatus: true,
+      purposeCode: true,
+      documentLink: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+}
+
 export async function getRequiredConsents(userId: string, audience: ConsentAudience = 'all') {
   const existing = await prisma.consent.findMany({
     where: { userId },
