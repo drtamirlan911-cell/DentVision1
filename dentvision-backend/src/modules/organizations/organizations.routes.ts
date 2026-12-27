@@ -506,7 +506,7 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
         code: 'LEGAL_ORGANIZATION_TYPE_UNSUPPORTED',
       });
     }
-    const pkg = await ensureLegalTrustPackage({ userId: req.user!.id, organizationId: org.id, type, legalName, bin, director, address, iban, phone, email });
+    const pkg = await ensureLegalTrustPackage({ userId: req.user!.id, organizationId: org.id, type, legalName, bin, director, address, iban, phone, email, legalDetails: body.legalDetails });
     if (pkg.unsupportedType) {
       return res.status(422).json({
         ok: false,
