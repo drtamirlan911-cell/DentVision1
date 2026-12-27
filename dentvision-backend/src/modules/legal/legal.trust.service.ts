@@ -154,7 +154,7 @@ export async function hasExecutedLegalPrerequisites(
 
   const fullPartner = await prisma.legalPartner.findUnique({
     where: { id: partner.id },
-    include: { documents: { include: { template: true } } },
+    include: { documents: { include: { template: true }, orderBy: { createdAt: 'desc' } } },
   });
   if (!fullPartner) return { ok: false, reason: 'LEGAL_PARTNER_MISSING' as const };
 
@@ -165,9 +165,13 @@ export async function hasExecutedLegalPrerequisites(
     return { ok: false, reason: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED' as const };
   }
 
-  const documentsByType = new Map(
-    fullPartner.documents.map((doc) => [String(doc.template.type).toUpperCase(), doc]),
-  );
+  const documentsByType = new Map<string, (typeof fullPartner.documents)[number]>();
+  // The newest legal document snapshot for each required template type is the
+  // one whose own publication and EDS evidence must be valid.
+  for (const document of fullPartner.documents) {
+    const type = String(document.template.type).toUpperCase();
+    if (!documentsByType.has(type)) documentsByType.set(type, document);
+  }
   const missingTypes = expectedTypes.filter((type) => !documentsByType.has(type));
   if (missingTypes.length) {
     return {
