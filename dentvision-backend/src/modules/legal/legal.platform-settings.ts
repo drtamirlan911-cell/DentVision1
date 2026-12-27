@@ -53,6 +53,10 @@ function derivePlatformContractAliases(settings: Record<string, string>): Record
   };
 }
 
+export function sanitizePlatformSettings(settings: Record<string, string>): Record<string, string> {
+  return derivePlatformContractAliases(stripLegacyDemoValues(settings));
+}
+
 export function stripLegacyDemoValues(settings: Record<string, string>): Record<string, string> {
   const sanitized = { ...settings };
   for (const [key, expected] of Object.entries(LEGACY_DEMO_IDENTITY)) {
@@ -85,18 +89,18 @@ export async function getPlatformSettings(): Promise<Record<string, string>> {
       SETTINGS_ID,
     );
     if (rows?.length > 0) {
-      return derivePlatformContractAliases(stripLegacyDemoValues({ ...PLATFORM_INFO, ...(rows[0].settings as Record<string, string>) }));
+      return sanitizePlatformSettings({ ...PLATFORM_INFO, ...(rows[0].settings as Record<string, string>) });
     }
   } catch {
     // Table not ready yet or query failed — fall back to defaults below.
   }
-  return derivePlatformContractAliases({ ...PLATFORM_INFO });
+  return sanitizePlatformSettings({ ...PLATFORM_INFO });
 }
 
 export async function updatePlatformSettings(updates: Record<string, string>): Promise<Record<string, string>> {
   await ensureTable();
   const current = await getPlatformSettings();
-  const merged = derivePlatformContractAliases({ ...current, ...updates });
+  const merged = sanitizePlatformSettings({ ...current, ...updates });
   await prisma.$executeRawUnsafe(
     `INSERT INTO "${TABLE}" (id, settings, updated_at) VALUES ($1, $2::jsonb, NOW())
      ON CONFLICT (id) DO UPDATE SET settings = $2::jsonb, updated_at = NOW()`,
