@@ -212,6 +212,7 @@ export interface CommercialTerm {
 export interface CommercialTermsResponse { version:string; effectiveDate:string; currency:'KZT'; disclosure:string; terms:CommercialTerm[]; }
 export async function getPublicCommercialTerms():Promise<CommercialTermsResponse>{ const res=await apiRequest('/api/public/commercial-terms'); return res.data??res; }
 export async function getPublicCommercialDocuments(type?:string):Promise<any[]>{ const res=await apiRequest(`/api/public/commercial-documents${type?`?type=${encodeURIComponent(type)}`:''}`); return res.data??res??[]; }
+export async function getPublishedLegalConsentDocument(type: string): Promise<{ type: string; templateType: string; title: string; version: string; locale: 'ru' | 'kk'; content: string; sha256: string; publishedAt: string | null }> { return apiRequest(`/api/public/legal-documents/${encodeURIComponent(type)}`); }
 
 export type SelfServiceOrganizationType = 'clinic' | 'dental_lab' | 'medical_lab' | 'diagnostic_center' | 'supplier' | 'academy' | 'employer';
 export async function createSelfServiceOrganization(data: { type: SelfServiceOrganizationType; name: string; city?: string; address?: string; phone?: string; email?: string; taxId?: string }): Promise<any> { return apiRequest('/api/organizations/self-service', { method: 'POST', body: JSON.stringify(data) }); }
