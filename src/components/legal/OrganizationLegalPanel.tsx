@@ -56,8 +56,10 @@ export default function OrganizationLegalPanel() {
   const queryClient = useQueryClient()
   const { user, activeWorkspace } = useAuth()
   const roleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.role || '').trim().toLowerCase()
+  const globalRole = String(user?.role || '').trim().toLowerCase()
   const legalOwnerRole = /(^|[._-])(owner|director)([._-]|$)/.test(roleKey)
     && !['platform_owner', 'superadmin', 'support'].includes(roleKey)
+    && !['platform_owner', 'superadmin', 'support'].includes(globalRole)
   const [form, setForm] = useState<LegalForm>(EMPTY_FORM)
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null)
 
@@ -95,13 +97,13 @@ export default function OrganizationLegalPanel() {
     const partner = legalPartner.data
     if (!org && !partner) return
     setForm((current) => ({
-      legalName: partner?.legalName ?? current.legalName ?? org?.name ?? '',
-      bin: partner?.bin ?? current.bin ?? org?.taxId ?? '',
-      director: partner?.director ?? current.director,
-      address: partner?.address ?? current.address ?? org?.address ?? '',
-      iban: partner?.iban ?? current.iban,
-      phone: partner?.phone ?? current.phone ?? org?.phone ?? '',
-      email: partner?.email ?? current.email ?? org?.email ?? user?.email ?? '',
+      legalName: partner?.legalName || current.legalName || org?.name || '',
+      bin: partner?.bin || current.bin || org?.taxId || '',
+      director: partner?.director || current.director || '',
+      address: partner?.address || current.address || org?.address || '',
+      iban: partner?.iban || current.iban || '',
+      phone: partner?.phone || current.phone || org?.phone || '',
+      email: partner?.email || current.email || org?.email || user?.email || '',
     }))
   }, [organization.data?.organization, legalPartner.data, user?.email])
 
@@ -129,7 +131,7 @@ export default function OrganizationLegalPanel() {
       const missing = REQUIRED_FIELDS.filter((field) => !payload[field.key])
       if (missing.length) throw new Error('Заполните обязательные реквизиты: ' + missing.map((field) => field.label).join(', '))
       if (!/^\d{12}$/.test(payload.bin)) throw new Error('БИН/ИИН должен содержать ровно 12 цифр.')
-      if (!/^KZ[0-9A-Z]{18,20}$/i.test(payload.iban.replace(/\s+/g, ''))) {
+      if (!/^KZ[0-9A-Z]{18}$/i.test(payload.iban.replace(/\s+/g, ''))) {
         throw new Error('Проверьте формат IBAN. Ожидается счёт Казахстана, начинающийся с KZ.')
       }
       if (legalPartner.data?.id) return api.updateMyPartnerLegalProfile(payload)
