@@ -92,7 +92,7 @@ export async function changeDocumentStatus(documentId: string, newStatus: string
   return updated;
 }
 
-const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
+export const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
   CLINIC: ['CLINIC_AGREEMENT', 'NDA', 'DPA'],
   DIAGNOSTIC_CENTER: ['DIAGNOSTICS_AGREEMENT', 'NDA'],
   LABORATORY: ['LABORATORY_AGREEMENT', 'NDA'],
@@ -103,6 +103,11 @@ const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
   RESELLER: ['SUPPLIER_AGREEMENT', 'NDA'],
   CORPORATE: ['CLINIC_AGREEMENT', 'NDA'],
 };
+
+/** Required published template types for a given legal partner package. */
+export function requiredLegalDocumentTypes(partnerType: string): string[] {
+  return [...(DOCUMENTS_PER_TYPE[String(partnerType || '').trim().toUpperCase()] || [])];
+}
 
 export async function onboardPartner(data: any, createdBy: string) {
   const partner = await prisma.legalPartner.create({
