@@ -227,14 +227,30 @@ export function Assistant() {
   // that is more useful than an empty chat that answers "не знаю" to everything.
   if (statusQuery.data && !statusQuery.data.linked) {
     return (
-      <Card padding="xl" className="text-center">
-        <Sparkles size={22} className="mx-auto text-dv-gold" />
-        <h2 className="mt-3 font-serif text-xl text-txt-primary">Ассистент появится, когда клиника свяжет вашу карту</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-txt-muted">
-          Он отвечает только по вашей медицинской карте, поэтому без неё ему нечего показать.
-          Попросите клинику привязать ваш аккаунт — или запишитесь онлайн, тогда связь создастся сама.
-        </p>
-      </Card>
+      <>
+        <Card padding="xl" className="text-center">
+          <Sparkles size={22} className="mx-auto text-dv-gold" />
+          <h2 className="mt-3 font-serif text-xl text-txt-primary">Ассистент появится, когда клиника свяжет вашу карту</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-txt-muted">
+            Он отвечает только по вашей медицинской карте, поэтому без неё ему нечего показать.
+            Попросите клинику привязать ваш аккаунт — или запишитесь онлайн, тогда связь создастся сама.
+          </p>
+        </Card>
+        {statusQuery.data.aiConsentRevocationAvailable && (
+          <Card padding="lg">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-semibold text-txt-primary">Ранее вы разрешали работу ИИ-ассистента</h3>
+                <p className="mt-1 text-sm text-txt-muted">Можно отозвать сохранённое разрешение, даже если медицинская карта больше не привязана.</p>
+              </div>
+              <Button variant="secondary" className="min-h-11" loading={consent.isPending} disabled={consent.isPending} onClick={() => consent.mutate(false)}>
+                Отозвать разрешение
+              </Button>
+            </div>
+          </Card>
+        )}
+        {statusQuery.data.imageConsentRevocationAvailable && imageConsentCard}
+      </>
     );
   }
 
