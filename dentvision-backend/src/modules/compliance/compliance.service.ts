@@ -1,11 +1,10 @@
 import prisma from '../../lib/prisma.js';
 import { assertCurrentConsentVersion } from './consentVersion.js';
-import { getEffectiveConsentCatalog, getConsentCatalogItem } from './consentDocuments.service.js';
+import { CONSENT_LEGAL_TEMPLATE_TYPES, getEffectiveConsentCatalog, getConsentCatalogItem, inspectLegalConsentDocument } from './consentDocuments.service.js';
 export { getConsentCatalogItem } from './consentDocuments.service.js';
 import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 import {
   computeConsentStatus,
-  isConsentDocumentPublishable,
   type ConsentAudience,
 } from './consent.catalog.js';
 
@@ -150,31 +149,87 @@ export async function upsertConsent(
   version?: string,
   evidence: { audience?: string; role?: string; organizationId?: string; sessionId?: string } = {},
 ) {
-  const catalogItem = await getConsentCatalogItem(type);
-  if (!catalogItem) {
+  // Audience and purpose policy are static; the accepted text version is
+  // re-resolved inside the transaction while holding a shared template lock.
+  const policyItem = await getConsentCatalogItem(type);
+  if (!policyItem) {
     throw Object.assign(new Error('Unknown consent type'), { code: 'UNKNOWN_CONSENT' });
   }
 
-  if (accepted && !isConsentDocumentPublishable(catalogItem)) {
-    throw Object.assign(new Error('Consent document has not been legally approved, published and hash-verified'), {
-      code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
-    });
-  }
-  assertCurrentConsentVersion(accepted, version, catalogItem.version);
-
   return prisma.$transaction(async (tx) => {
-    // Serialize first-time and subsequent changes even when no Consent row
-    // exists yet. This keeps the prior-acceptance lookup and evidence event
-    // in the same order as the mutable Consent row update.
+    // Serialize same-user/same-purpose state transitions, including first
+    // acceptance before the Consent row exists.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}), hashtext(${type}))`;
 
     const existing = await tx.consent.findUnique({
       where: { userId_type: { userId, type } },
       select: { version: true },
     });
-    // A withdrawal belongs to the edition the user previously accepted,
-    // not whichever edition happens to be current when they revoke it.
-    const resolvedVersion = accepted ? catalogItem.version : (existing?.version || catalogItem.version);
+
+    let currentEdition: {
+      version: string;
+      documentHash: string;
+      documentLocale: string;
+      documentStatus: string;
+    } | null = null;
+
+    if (accepted) {
+      const templateType = CONSENT_LEGAL_TEMPLATE_TYPES[type];
+      if (!templateType) {
+        throw Object.assign(new Error('Consent type has no published legal template mapping'), {
+          code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
+        });
+      }
+
+      // The publisher takes FOR UPDATE on these same LegalTemplate rows.
+      // FOR SHARE makes acceptance linearize before or after publication,
+      // never against a version that changed concurrently.
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "legal_templates"
+        WHERE "type" = ${templateType}
+        ORDER BY "updatedAt" DESC
+        FOR SHARE
+      `;
+
+      const templates = await tx.legalTemplate.findMany({
+        where: { type: templateType as any },
+        include: {
+          versions: {
+            where: { status: 'PUBLISHED' },
+            orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+            take: 1,
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+      const selected = templates.find((template) => template.versions[0]);
+      const publishedVersion = selected?.versions[0];
+      const readiness = publishedVersion
+        ? inspectLegalConsentDocument(publishedVersion.content)
+        : null;
+
+      if (!publishedVersion || !readiness?.ready || !readiness.sha256 || !readiness.locale) {
+        throw Object.assign(new Error('Consent document has not been legally approved, published and hash-verified'), {
+          code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
+        });
+      }
+
+      currentEdition = {
+        version: `${publishedVersion.version}.0`,
+        documentHash: readiness.sha256,
+        documentLocale: readiness.locale,
+        documentStatus: 'PUBLISHED',
+      };
+      assertCurrentConsentVersion(true, version, currentEdition.version);
+    }
+
+    // A withdrawal belongs to the edition previously accepted, not to the
+    // current edition if the registry has since changed or been unpublished.
+    const resolvedVersion = accepted
+      ? currentEdition!.version
+      : (existing?.version || policyItem.version);
+
     const priorAcceptance = accepted ? null : await tx.consentEvent.findFirst({
       where: { userId, type, version: resolvedVersion, accepted: true },
       orderBy: { eventSequence: 'desc' },
@@ -188,6 +243,10 @@ export async function upsertConsent(
       },
     });
 
+    const versionedPolicyLink = policyItem.link
+      ? `${policyItem.link}${policyItem.link.includes('?') ? '&' : '?'}version=${encodeURIComponent(resolvedVersion)}`
+      : null;
+
     const consent = await tx.consent.upsert({
       where: { userId_type: { userId, type } },
       update: { accepted, version: resolvedVersion, ipAddress: ipAddress || null },
@@ -199,11 +258,21 @@ export async function upsertConsent(
         type,
         version: resolvedVersion,
         accepted,
-        documentHash: priorAcceptance ? priorAcceptance.documentHash : catalogItem.documentHash ?? null,
-        documentLocale: priorAcceptance ? priorAcceptance.documentLocale : catalogItem.documentLocale ?? null,
-        documentStatus: priorAcceptance ? priorAcceptance.documentStatus : catalogItem.documentStatus ?? 'LEGACY_UNVERIFIED',
-        purposeCode: priorAcceptance ? priorAcceptance.purposeCode : catalogItem.purposeCode ?? null,
-        documentLink: priorAcceptance ? priorAcceptance.documentLink : catalogItem.link ?? null,
+        documentHash: accepted
+          ? currentEdition!.documentHash
+          : priorAcceptance ? priorAcceptance.documentHash : policyItem.documentHash ?? null,
+        documentLocale: accepted
+          ? currentEdition!.documentLocale
+          : priorAcceptance ? priorAcceptance.documentLocale : policyItem.documentLocale ?? null,
+        documentStatus: accepted
+          ? 'PUBLISHED'
+          : priorAcceptance ? priorAcceptance.documentStatus : policyItem.documentStatus ?? 'LEGACY_UNVERIFIED',
+        purposeCode: priorAcceptance
+          ? priorAcceptance.purposeCode
+          : policyItem.purposeCode ?? null,
+        documentLink: priorAcceptance
+          ? priorAcceptance.documentLink
+          : versionedPolicyLink,
         audience: evidence.audience || null,
         role: evidence.role || null,
         organizationId: evidence.organizationId || null,
@@ -213,8 +282,7 @@ export async function upsertConsent(
     });
     return consent;
   });
-}
-/**
+}/**
  * Audit metadata derived from the immutable consent event just written.
  * This avoids attributing a withdrawal to the currently published edition
  * when the person actually withdrew an older accepted edition.
