@@ -1087,6 +1087,21 @@ export async function getSessions(): Promise<any> { return apiRequest('/api/comp
 export async function expireSession(id: string): Promise<any> { return apiRequest(`/api/compliance/sessions/${id}/expire`, { method: 'POST', body: '{}' }); }
 export async function expireAllSessions(): Promise<any> { return apiRequest('/api/compliance/sessions/expire-all', { method: 'POST', body: '{}' }); }
 export async function getConsents(): Promise<any> { return apiRequest('/api/compliance/consents'); }
+export interface ConsentEvidenceEvent {
+  id: string;
+  type: string;
+  version: string;
+  accepted: boolean;
+  documentHash: string | null;
+  documentLocale: string | null;
+  documentStatus: string;
+  purposeCode: string | null;
+  documentLink: string | null;
+  createdAt: string;
+}
+export async function getConsentHistory(): Promise<ConsentEvidenceEvent[]> {
+  return apiRequest('/api/compliance/consents/history');
+}
 export interface RequiredConsentItem {
   type: string;
   title: string;
