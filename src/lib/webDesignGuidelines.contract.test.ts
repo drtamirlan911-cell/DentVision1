@@ -676,8 +676,8 @@ describe('web design system contracts', () => {
     expect(register).toContain("required.documentStatus !== 'PUBLISHED'")
     expect(register).toContain('await recordMandatoryConsents()')
     expect(register).toContain('if (!agreed)')
-    expect(register).toContain("'/terms?version='")
-    expect(register).toContain("'/privacy?version='")
+    expect(register).toContain('/terms?version=${encodeURIComponent(signupLegalDocs.terms_of_service.version)}')
+    expect(register).toContain('/privacy?version=${encodeURIComponent(signupLegalDocs.privacy_policy.version)}')
   })
 
   it('does not fabricate a default five-star review and describes clinical case images', () => {
