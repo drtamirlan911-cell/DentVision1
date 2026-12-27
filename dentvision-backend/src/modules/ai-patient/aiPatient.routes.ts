@@ -17,7 +17,7 @@ import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
 import { upsertConsent } from '../compliance/compliance.service.js';
-import { REQUIRED_CONSENTS, audienceForRole, consentAuditDetails } from '../compliance/consent.catalog.js';
+import { REQUIRED_CONSENTS, audienceForRole, consentAuditDetails, isConsentDocumentPublishable } from '../compliance/consent.catalog.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import type { AuthRequest } from '../../types/index.js';
 
@@ -30,10 +30,9 @@ const AI_IMAGE_CONSENT_DOCUMENT = REQUIRED_CONSENTS.find((item) => item.type ===
 /** Turns replayed as context. Enough to follow a thread, short enough to stay cheap. */
 const HISTORY_TURNS = 12;
 
-async function hasCurrentConsent(userId: string, type: string, documentStatus?: string): Promise<boolean> {
-  if (documentStatus === 'DRAFT') return false;
+async function hasCurrentConsent(userId: string, type: string): Promise<boolean> {
   const document = REQUIRED_CONSENTS.find((item) => item.type === type);
-  if (!document) return false;
+  if (!document || !isConsentDocumentPublishable(document)) return false;
   const row = await prisma.consent.findUnique({
     where: { userId_type: { userId, type } },
     select: { accepted: true, version: true },
@@ -70,10 +69,10 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
       data: {
         linked: Boolean(match),
         ageEligible: Boolean(match && isAdultPatient(match.birthDate)),
-        consented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus),
+        consented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE),
         consentDocumentStatus: AI_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
         consentDocumentLink: AI_CONSENT_DOCUMENT?.link ?? null,
-        imageAnalysisConsented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, 'ai_image_analysis', AI_IMAGE_CONSENT_DOCUMENT?.documentStatus),
+        imageAnalysisConsented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, 'ai_image_analysis'),
         imageConsentDocumentStatus: AI_IMAGE_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
         imageConsentDocumentLink: AI_IMAGE_CONSENT_DOCUMENT?.link ?? null,
         remaining: await patientAiRemaining(req.user.id),
