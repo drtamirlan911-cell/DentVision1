@@ -63,17 +63,24 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
     // Use the effective catalogue backed by the latest published legal
     // template. REQUIRED_CONSENTS is static policy and intentionally remains
     // DRAFT until a reviewed DB edition is published.
-    const [assistantConsentDocument, imageConsentDocument, remaining] = await Promise.all([
+    const [assistantConsentDocument, imageConsentDocument, storedConsents, remaining] = await Promise.all([
       getConsentCatalogItem(AI_CONSENT_TYPE),
       getConsentCatalogItem('ai_image_analysis'),
+      prisma.consent.findMany({
+        where: { userId: req.user.id, type: { in: [AI_CONSENT_TYPE, 'ai_image_analysis'] } },
+        select: { type: true, accepted: true },
+      }),
       patientAiRemaining(req.user.id),
     ]);
-    const [consented, imageAnalysisConsented] = ageEligible
-      ? await Promise.all([
-          hasCurrentConsent(req.user.id, AI_CONSENT_TYPE),
-          hasCurrentConsent(req.user.id, 'ai_image_analysis'),
-        ])
-      : [false, false];
+    const currentStatus = ageEligible
+      ? await getRequiredConsents(req.user.id, 'patient')
+      : null;
+    const isCurrent = (type: string) => Boolean(
+      currentStatus?.items.some((item) => item.type === type && item.status === 'accepted'),
+    );
+    const hasStoredAcceptance = (type: string) => storedConsents.some((item) => item.type === type && item.accepted);
+    const consented = isCurrent(AI_CONSENT_TYPE);
+    const imageAnalysisConsented = isCurrent('ai_image_analysis');
 
     return res.json({
       ok: true,
@@ -81,9 +88,11 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
         linked: Boolean(match),
         ageEligible,
         consented,
+        aiConsentRevocationAvailable: hasStoredAcceptance(AI_CONSENT_TYPE),
         consentDocumentStatus: assistantConsentDocument?.documentStatus ?? 'DRAFT',
         consentDocumentLink: assistantConsentDocument?.link ?? null,
         imageAnalysisConsented,
+        imageConsentRevocationAvailable: hasStoredAcceptance('ai_image_analysis'),
         imageConsentDocumentStatus: imageConsentDocument?.documentStatus ?? 'DRAFT',
         imageConsentDocumentLink: imageConsentDocument?.link ?? null,
         remaining,
