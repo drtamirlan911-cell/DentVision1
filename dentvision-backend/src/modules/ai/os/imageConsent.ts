@@ -19,7 +19,7 @@
 
 import prisma from '../../../lib/prisma.js';
 import { mergeClinicSettings } from '../../clinics/clinicSettings.js';
-import { REQUIRED_CONSENTS } from '../../compliance/consent.catalog.js';
+import { REQUIRED_CONSENTS, isConsentDocumentPublishable } from '../../compliance/consent.catalog.js';
 import { isAdultPatient } from '../../patient-portal/patientAge.js';
 
 export const IMAGE_CONSENT_TYPE = 'ai_image_analysis';
@@ -95,7 +95,7 @@ export async function checkImageAnalysisConsent(
   if (!isAdultPatient(patient.birthDate)) return { allowed: false, reason: 'PATIENT_AGE_UNVERIFIED_OR_MINOR' };
 
   const consentDocument = REQUIRED_CONSENTS.find((item) => item.type === IMAGE_CONSENT_TYPE);
-  if (!consentDocument || consentDocument.documentStatus !== 'PUBLISHED' || !consentDocument.link) {
+  if (!consentDocument || !isConsentDocumentPublishable(consentDocument)) {
     return { allowed: false, reason: 'CONSENT_DOCUMENT_NOT_PUBLISHED' };
   }
 
