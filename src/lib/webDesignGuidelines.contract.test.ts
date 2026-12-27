@@ -740,6 +740,7 @@ describe('web design system contracts', () => {
 
   it('excludes diagnoses, free-form patient data and small cohorts from AI marketing context', () => {
     const context = read('dentvision-backend/src/modules/marketing/contentContext.ts')
+    const plan = read('dentvision-backend/src/modules/marketing/contentPlan.ts')
     const tests = read('dentvision-backend/src/modules/marketing/contentPlan.test.ts')
     const privacy = read('src/pages/legal-public/Privacy.tsx')
 
@@ -748,8 +749,14 @@ describe('web design system contracts', () => {
     expect(context).toContain('MIN_MARKETING_AGGREGATE_COUNT = 5')
     expect(context).toContain('approvedServiceNames.has(name.toLowerCase())')
     expect(context).toContain('service.count >= MIN_MARKETING_AGGREGATE_COUNT')
+    expect(context).toContain('averagePrice: priceByService.get(name.toLowerCase()) || 0')
+    expect(context).not.toContain('(line as { price?: number }).price')
+    expect(context).not.toContain('    doctorCount,\n    doctorCount:')
+    expect(plan).toContain('caption: p.title')
+    expect(plan).not.toContain('p.description')
     expect(tests).toContain('не включает диагнозы и МКБ-10')
     expect(tests).toContain('не раскрывает малые когорты')
+    expect(tests).toContain('uses the public price list, not individual appointment prices')
     expect(privacy).toContain('OpenAI API — обработка контекста и генерация текста/изображений')
   })
 

@@ -157,6 +157,8 @@ describe('generateContentPlan без ключа модели', () => {
     ]);
     const plan = await generateContentPlan({ clinicId: 'c1', count: 5 });
     expect(plan.ideas.some((i) => i.basedOn.includes('Чистка со скидкой'))).toBe(true);
+    expect(plan.ideas.some((i) => i.caption.includes('Содержит подробности'))).toBe(false);
+    expect(plan.ideas.find((i) => i.basedOn.includes('Чистка со скидкой'))?.caption).toBe('Чистка со скидкой');
     expect(plan.context.activePromotions[0]).not.toHaveProperty('description');
   });
 

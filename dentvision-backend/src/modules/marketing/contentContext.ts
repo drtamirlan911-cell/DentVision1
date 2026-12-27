@@ -169,7 +169,6 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     // Самый пустой месяц берём только когда данных хватает на сравнение:
     // на двух месяцах «просадка» — это не сезонность, а отсутствие истории.
     quietestMonth: season.length >= 3 ? season[season.length - 1] : null,
-    doctorCount,
     doctorCount: doctorCount >= MIN_MARKETING_AGGREGATE_COUNT ? doctorCount : 0,
     appointmentsAnalysed: closed.length >= MIN_MARKETING_AGGREGATE_COUNT ? closed.length : 0,
   };
