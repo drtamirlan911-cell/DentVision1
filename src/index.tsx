@@ -59,8 +59,6 @@ const Returns = lazyWithRetry(() => import('./pages/legal-public/Returns'));
 const DataProcessing = lazyWithRetry(() => import('./pages/legal-public/DataProcessing'));
 const PatientAiConsent = lazyWithRetry(() => import('./pages/legal-public/PatientAiConsent'));
 const AiImageConsent = lazyWithRetry(() => import('./pages/legal-public/AiImageConsent'));
-const PatientAiConsent = lazyWithRetry(() => import('./pages/legal-public/PatientAiConsent'));
-const AiImageConsent = lazyWithRetry(() => import('./pages/legal-public/AiImageConsent'));
 const Offer = lazyWithRetry(() => import('./pages/legal-public/Offer'));
 
 const DiagnosticsLayout = lazyWithRetry(() => import('./pages/diagnostics/DiagnosticsLayout'));
