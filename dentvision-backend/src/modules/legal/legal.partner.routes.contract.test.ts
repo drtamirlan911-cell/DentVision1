@@ -45,7 +45,7 @@ describe('legal partner workflow security contracts', () => {
   it.each([
     ["router.get('/documents/:id'", "router.post('/documents/:id/sign'"],
     ["router.get('/partner'", "router.put('/partner'"],
-    ["router.get('/invoices'", "router.post('/invoices'"],
+    ["router.get('/invoices'", "router.get('/documents/:id/export'"],
     ["router.get('/documents/:id/export'", "router.get('/history'"],
     ["router.get('/history'", 'export { router as legalPartnerRouter }'],
   ])('requires organisation legal-owner authority for protected reads', (start, end) => {
