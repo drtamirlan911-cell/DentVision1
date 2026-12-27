@@ -5,6 +5,7 @@ describe('partner referral organization verification boundary', () => {
   it('detects organizations that use the explicit verification lifecycle', () => {
     expect(hasOrganizationVerificationLifecycle({ lifecycle: 'PENDING_VERIFICATION' })).toBe(true);
     expect(hasOrganizationVerificationLifecycle({ verification: 'APPROVED' })).toBe(true);
+    expect(hasOrganizationVerificationLifecycle({ ecosystemVisible: true })).toBe(false);
     expect(hasOrganizationVerificationLifecycle({ legacySetting: true })).toBe(false);
     expect(hasOrganizationVerificationLifecycle(null)).toBe(false);
   });
