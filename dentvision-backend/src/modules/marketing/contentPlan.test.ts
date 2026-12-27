@@ -153,10 +153,11 @@ describe('generateContentPlan без ключа модели', () => {
 
   it('подхватывает действующую акцию', async () => {
     db.promoFindMany.mockResolvedValue([
-      { title: 'Чистка со скидкой', description: 'До конца месяца', discountPercent: 20, endDate: new Date('2026-09-30') },
+      { title: 'Чистка со скидкой', description: 'Содержит подробности акции, не передавать AI', discountPercent: 20, endDate: new Date('2026-09-30') },
     ]);
     const plan = await generateContentPlan({ clinicId: 'c1', count: 5 });
     expect(plan.ideas.some((i) => i.basedOn.includes('Чистка со скидкой'))).toBe(true);
+    expect(plan.context.activePromotions[0]).not.toHaveProperty('description');
   });
 
   it('держит количество идей в разумных границах', async () => {

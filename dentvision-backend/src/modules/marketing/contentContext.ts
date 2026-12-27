@@ -50,8 +50,8 @@ export interface ServiceFact {
 }
 
 export interface PromotionFact {
+  /** Public campaign title only; free-form description is not shared with AI. */
   title: string;
-  description: string | null;
   discountPercent: number;
   endsAt: string | null;
 }
@@ -162,7 +162,6 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     neglectedServices,
     activePromotions: promotions.map((p) => ({
       title: p.title,
-      description: p.description,
       discountPercent: Number(p.discountPercent) || 0,
       endsAt: p.endDate ? p.endDate.toISOString().slice(0, 10) : null,
     })),
@@ -171,6 +170,7 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     // на двух месяцах «просадка» — это не сезонность, а отсутствие истории.
     quietestMonth: season.length >= 3 ? season[season.length - 1] : null,
     doctorCount,
+    doctorCount: doctorCount >= MIN_MARKETING_AGGREGATE_COUNT ? doctorCount : 0,
     appointmentsAnalysed: closed.length >= MIN_MARKETING_AGGREGATE_COUNT ? closed.length : 0,
   };
 }
@@ -198,6 +198,7 @@ export function describeContext(ctx: MarketingContext): string {
   if (ctx.busiestMonth && ctx.quietestMonth) {
     lines.push(`Загрузка по месяцам: пик — ${ctx.busiestMonth.month} (${ctx.busiestMonth.appointments} приёмов), спад — ${ctx.quietestMonth.month} (${ctx.quietestMonth.appointments}).`);
   }
-  lines.push(`Врачей в клинике: ${ctx.doctorCount}. Проанализировано приёмов: ${ctx.appointmentsAnalysed}.`);
+  if (ctx.doctorCount >= MIN_MARKETING_AGGREGATE_COUNT) lines.push(`Врачей в клинике: ${ctx.doctorCount}.`);
+  if (ctx.appointmentsAnalysed >= MIN_MARKETING_AGGREGATE_COUNT) lines.push(`Проанализировано приёмов: ${ctx.appointmentsAnalysed}.`);
   return lines.join('\n');
 }
