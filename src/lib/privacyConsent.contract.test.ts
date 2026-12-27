@@ -98,6 +98,9 @@ describe('privacy and patient-consent release contracts', () => {
 
     expect(consentVersion).toContain('if (!suppliedVersion || suppliedVersion !== currentVersion)')
     expect(complianceService).toContain('assertCurrentConsentVersion(accepted, version, resolvedVersion)')
+    expect(complianceService).toContain("version=${encodeURIComponent(item.requiredVersion)}")
+    expect(patientAi).toContain("version=${encodeURIComponent(assistantConsentDocument.version)}")
+    expect(patientAi).toContain("version=${encodeURIComponent(imageConsentDocument.version)}")
     expect(complianceRoutes).toContain('const { type, accepted, version }')
     expect(complianceRoutes).toContain('upsertConsent(req.user!.id, type, accepted, req.ip, version')
     expect(patientAi).toContain('const displayedVersion = typeof req.body.version === \'string\' ? req.body.version : undefined')
