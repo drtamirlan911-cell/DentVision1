@@ -4632,11 +4632,16 @@ model LegalDocument {
   approver       User?          @relation("DocApprover", fields: [approvedBy], references: [id])
   linkedDocs     String[]
 
-  ecpStatus     String? // "pending" | "signed" | "rejected"
-  ecpSignedAt   DateTime?
-  ecpCertSerial String?
-  ecpProvider   String? // "NCALayer" | "EGov" | "Signature Gateway"
-  ecpSignature  String? // base64
+  ecpStatus                  String? // "pending" | "signed" | "rejected"
+  ecpSignedAt                DateTime?
+  ecpCertSerial              String?
+  ecpProvider                String? // "NCALayer" | "EGov"
+  ecpSignature               String? // base64 detached signature
+  /// Set only after backend cryptographic validation of the provider callback.
+  ecpVerificationStatus      String? // "PENDING" | "VERIFIED" | "REJECTED"
+  ecpVerifiedAt              DateTime?
+  ecpCertificateFingerprint  String? // SHA-256 certificate fingerprint
+  ecpSignedPayloadHash       String? // SHA-256 of exact signed payload
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
