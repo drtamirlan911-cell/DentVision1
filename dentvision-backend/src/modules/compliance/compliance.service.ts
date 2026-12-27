@@ -3,6 +3,7 @@ import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 import {
   REQUIRED_CONSENTS,
   computeConsentStatus,
+  isConsentDocumentPublishable,
   type ConsentAudience,
 } from './consent.catalog.js';
 
@@ -11,6 +12,7 @@ import {
 export async function getConsents(userId: string) {
   return prisma.consent.findMany({
     where: { userId },
+    select: { id: true, type: true, version: true, accepted: true, createdAt: true, updatedAt: true },
     orderBy: { createdAt: 'desc' },
   });
 }
@@ -61,6 +63,7 @@ export async function upsertConsent(
   accepted: boolean,
   ipAddress?: string,
   version?: string,
+  evidence: { audience?: string; role?: string; organizationId?: string; sessionId?: string } = {},
 ) {
   const catalogItem = REQUIRED_CONSENTS.find((item) => item.type === type);
   if (!catalogItem) {
@@ -70,8 +73,8 @@ export async function upsertConsent(
   // The client may not back-date an acceptance to an older document version.
   // The catalog is the source of truth for the version that is actually accepted.
   const resolvedVersion = catalogItem.version;
-  if (accepted && catalogItem.documentStatus === 'DRAFT') {
-    throw Object.assign(new Error('Consent document has not been legally approved and published'), {
+  if (accepted && !isConsentDocumentPublishable(catalogItem)) {
+    throw Object.assign(new Error('Consent document has not been legally approved, published and hash-verified'), {
       code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
     });
   }
@@ -79,10 +82,31 @@ export async function upsertConsent(
     throw Object.assign(new Error('Consent version is not current'), { code: 'STALE_CONSENT_VERSION' });
   }
 
-  return prisma.consent.upsert({
-    where: { userId_type: { userId, type } },
-    update: { accepted, version: resolvedVersion, ipAddress: ipAddress || null },
-    create: { userId, type, accepted, version: resolvedVersion, ipAddress: ipAddress || null },
+  return prisma.$transaction(async (tx) => {
+    const consent = await tx.consent.upsert({
+      where: { userId_type: { userId, type } },
+      update: { accepted, version: resolvedVersion, ipAddress: ipAddress || null },
+      create: { userId, type, accepted, version: resolvedVersion, ipAddress: ipAddress || null },
+    });
+    await tx.consentEvent.create({
+      data: {
+        userId,
+        type,
+        version: resolvedVersion,
+        accepted,
+        documentHash: catalogItem.documentHash || null,
+        documentLocale: catalogItem.documentLocale || null,
+        documentStatus: catalogItem.documentStatus || 'LEGACY_UNVERIFIED',
+        purposeCode: catalogItem.purposeCode || null,
+        documentLink: catalogItem.link || null,
+        audience: evidence.audience || null,
+        role: evidence.role || null,
+        organizationId: evidence.organizationId || null,
+        sessionId: evidence.sessionId || null,
+        ipAddress: ipAddress || null,
+      },
+    });
+    return consent;
   });
 }
 
