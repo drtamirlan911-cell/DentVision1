@@ -45,7 +45,7 @@ export interface ServiceFact {
   name: string;
   /** Сколько раз услугу делали за период. */
   count: number;
-  /** Средний чек по этой услуге, ₸. */
+  /** Текущая публичная цена по прайсу клиники, ₸. */
   averagePrice: number;
 }
 
@@ -99,7 +99,7 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
         active: true,
         OR: [{ endDate: null }, { endDate: { gte: new Date() } }],
       },
-      select: { title: true, description: true, discountPercent: true, endDate: true },
+      select: { title: true, discountPercent: true, endDate: true },
       take: 10,
     }),
     prisma.priceListItem.findMany({
@@ -181,7 +181,7 @@ export function describeContext(ctx: MarketingContext): string {
 
   if (ctx.topServices.length) {
     lines.push('Чаще всего делают: ' + ctx.topServices
-      .map((s) => `${s.name} (${s.count} ${plural(s.count, 'раз', 'раза', 'раз')}, средний чек ${s.averagePrice} ₸)`)
+      .map((s) => `${s.name} (${s.count} ${plural(s.count, 'раз', 'раза', 'раз')}, цена по прайсу ${s.averagePrice} ₸)`)
       .join('; ') + '.');
   } else {
     lines.push('Закрытых приёмов за полгода нет — статистики по услугам пока не набралось.');
