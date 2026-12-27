@@ -14,6 +14,8 @@ describe('consent gate policy', () => {
     expect(isConsentGateBypassPath('/api/compliance/consents/history')).toBe(true);
     expect(isConsentGateBypassPath('/api/organizations/self-service', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/organizations/me/legal', 'POST')).toBe(true);
+    expect(isConsentGateBypassPath('/api/organizations/me', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/organizations/me', 'PATCH')).toBe(false);
     expect(isConsentGateBypassPath('/api/organizations/me/verification', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/patient-portal/ai/consent', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/patients')).toBe(false);
