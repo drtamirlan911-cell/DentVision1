@@ -33,6 +33,8 @@ describe('clinic dental-lab partner-network assignment', () => {
     expect(route).toContain('partnerPriceMinorSnapshot: priceMinor');
     expect(route).toContain('PARTNER_CONNECTION_SCOPE_DENIED');
     expect(route).toContain('LAB_PARTNER_ASSIGNMENT_INCOMPLETE');
+    expect(route).toContain('canExchangeClinicalReferralData(clinicOrganization.settings)');
+    expect(route).toContain('CLINIC_VERIFICATION_REQUIRED');
   });
 
   it('shows only the selected branch scope and sends all assignment identifiers from the clinic UI', () => {
