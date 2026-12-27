@@ -250,7 +250,7 @@ export default function LegalTemplates() {
                             <div className="flex flex-wrap gap-2">
                               <Button
                                 size="sm"
-                                variant="secondary"
+                                variant="ghost"
                                 icon={<FileText size={14} />}
                                 className="min-h-11"
                                 onClick={() => {
