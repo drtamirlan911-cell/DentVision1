@@ -86,6 +86,33 @@ describe('privacy and patient-consent release contracts', () => {
     expect(consentTests).toContain('does not treat a legacy accepted row as proof of the exact published document')
   })
 
+  it('pins every affirmative consent to the exact edition displayed by the UI', () => {
+    const consentVersion = read('dentvision-backend/src/modules/compliance/consentVersion.ts')
+    const complianceService = read('dentvision-backend/src/modules/compliance/compliance.service.ts')
+    const complianceRoutes = read('dentvision-backend/src/modules/compliance/compliance.routes.ts')
+    const patientAi = read('dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts')
+    const patientAiUi = read('src/pages/patient-portal/Assistant.tsx')
+    const patientGate = read('src/pages/patient-portal/ConsentGate.tsx')
+    const workspaceGate = read('src/components/auth/RequiredLegalConsentsGate.tsx')
+    const api = read('src/utils/api.ts')
+
+    expect(consentVersion).toContain('if (!suppliedVersion || suppliedVersion !== currentVersion)')
+    expect(complianceService).toContain('assertCurrentConsentVersion(accepted, version, resolvedVersion)')
+    expect(complianceRoutes).toContain('const { type, accepted, version }')
+    expect(complianceRoutes).toContain('upsertConsent(req.user!.id, type, accepted, req.ip, version')
+    expect(patientAi).toContain('const displayedVersion = typeof req.body.version === \'string\' ? req.body.version : undefined')
+    expect(patientAi).toContain('accepted ? displayedVersion : undefined')
+    expect(patientAi).toContain('consentDocumentVersion: assistantConsentDocument?.version ?? null')
+    expect(patientAi).toContain('imageConsentDocumentVersion: imageConsentDocument?.version ?? null')
+    expect(patientAiUi).toContain('statusQuery.data?.consentDocumentVersion ?? undefined')
+    expect(patientAiUi).toContain('statusQuery.data?.imageConsentDocumentVersion ?? undefined')
+    expect(patientGate).toContain('api.updateConsent(type, true, version)')
+    expect(patientGate).toContain('version: item.requiredVersion')
+    expect(workspaceGate).toContain('api.updateConsent(type, true, version)')
+    expect(workspaceGate).toContain('version: item.requiredVersion')
+    expect(api).toContain('updateConsent(type: string, accepted: boolean, version?: string)')
+  })
+
   it('records purpose, locale, version and hash metadata in the existing audit log', () => {
     const catalog = read('dentvision-backend/src/modules/compliance/consent.catalog.ts')
     const routes = read('dentvision-backend/src/modules/compliance/compliance.routes.ts')
