@@ -126,7 +126,12 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
 
     // Consent is accepted only against the current catalog version. Clients
     // cannot back-date an acceptance to an older document revision.
-    const consent = await upsertConsent(req.user!.id, type, accepted, req.ip, version);
+    const consent = await upsertConsent(req.user!.id, type, accepted, req.ip, version, {
+      audience: callerAudience,
+      role: String(req.user!.role || ''),
+      organizationId: req.user!.organizationId,
+      sessionId: req.user!.sessionId,
+    });
     await auditFromReq(req, {
       action: `CONSENT_${accepted ? 'ACCEPTED' : 'REVOKED'}`,
       entity: 'consent',
