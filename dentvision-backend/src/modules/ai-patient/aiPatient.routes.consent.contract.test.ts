@@ -13,11 +13,14 @@ describe('patient AI consent catalogue contracts', () => {
     expect(source).toContain("getConsentCatalogItem('ai_image_analysis')");
     expect(source).toContain('consentDocumentStatus: assistantConsentDocument?.documentStatus ?? \'DRAFT\'');
     expect(source).toContain('imageConsentDocumentStatus: imageConsentDocument?.documentStatus ?? \'DRAFT\'');
+    expect(source).toContain('consentDocumentVersion: assistantConsentDocument?.version ?? null');
+    expect(source).toContain('imageConsentDocumentVersion: imageConsentDocument?.version ?? null');
     expect(source).not.toContain('REQUIRED_CONSENTS.find');
   });
 
   it('records audit metadata from the same effective document edition used for acceptance', () => {
-    expect(source).toContain('accepted ? consentDocument.version : undefined');
+    expect(source).toContain('const displayedVersion = typeof req.body.version === \'string\' ? req.body.version : undefined');
+    expect(source).toContain('accepted ? displayedVersion : undefined');
     expect(source).toContain('consentAuditDetails(consentDocument, accepted)');
     expect(source).not.toContain('consentAuditDetails(AI_CONSENT_DOCUMENT!');
   });
