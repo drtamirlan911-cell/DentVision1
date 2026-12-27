@@ -27,6 +27,15 @@ describe('public legal document delivery contract', () => {
     expect(complianceRoutes).toContain('consentAuditDetails(catalogItem, accepted)');
   });
 
+  it('serves the exact version requested by the patient link, including archived historical revisions', () => {
+    expect(publicRoutes).toContain("typeof req.query.version === 'string' ? req.query.version : undefined");
+    expect(consentService).toContain('getCurrentConsentDocument(type: string, requestedVersion?: string)');
+    expect(consentService).toContain("status: { in: ['PUBLISHED', 'ARCHIVED'] }");
+    expect(consentService).toContain('requestedVersion !== version');
+    expect(layout).toContain("new URLSearchParams(window.location.search).get('version')");
+    expect(layout).toContain('getPublishedLegalConsentDocument(consentType, requestedVersion)');
+  });
+
   it('renders the returned document as safe text rather than interpreting raw HTML', () => {
     expect(layout).toContain('getPublishedLegalConsentDocument(consentType)');
     expect(layout).toContain('renderLegalMarkdown(publishedDocument.content)');
