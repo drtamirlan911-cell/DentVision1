@@ -70,6 +70,7 @@ export default function OrganizationLegalPanel() {
     retry: false,
     staleTime: 30_000,
   })
+  const legalOwnerRole = organization.data?.canManageLegal === true
 
   const legalPartner = useQuery({
     queryKey: ['my-partner-legal-profile', activeOrganizationContextKey],
@@ -80,7 +81,7 @@ export default function OrganizationLegalPanel() {
   })
 
   const documents = useQuery({
-    queryKey: ['my-partner-legal-documents', legalPartner.data?.id || null],
+    queryKey: ['my-partner-legal-documents', activeOrganizationContextKey, legalPartner.data?.id || null],
     queryFn: api.getMyPartnerLegalDocuments,
     enabled: Boolean(legalPartner.data?.id),
     retry: false,
@@ -229,7 +230,6 @@ export default function OrganizationLegalPanel() {
   const org = organization.data.organization
   const partner = legalPartner.data
   const docs = documents.data || []
-  const legalOwnerRole = organization.data.canManageLegal === true
   const supportedLegalOrganizationTypes = new Set([
     'CLINIC', 'CORPORATE', 'DIAGNOSTIC_CENTER', 'LABORATORY',
     'SUPPLIER', 'SUPPLIER_COMPANY', 'ACADEMY',
