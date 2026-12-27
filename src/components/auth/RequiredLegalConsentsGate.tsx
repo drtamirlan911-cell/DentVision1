@@ -26,12 +26,15 @@ export function RequiredLegalConsentsGate({ children }: { children: React.ReactN
   })
 
   const accept = useMutation({
-    mutationFn: (type: string) => api.updateConsent(type, true),
+    mutationFn: ({ type, version }: { type: string; version: string }) => api.updateConsent(type, true, version),
     onSuccess: () => {
       toast.success('Согласие сохранено')
       void queryClient.invalidateQueries({ queryKey: ['required-consents'] })
     },
-    onError: (error: any) => toast.error(error?.message || 'Не удалось сохранить согласие'),
+    onError: (error: any) => {
+      if (error?.code === 'STALE_CONSENT_VERSION') void queryClient.invalidateQueries({ queryKey: ['required-consents'] })
+      toast.error(error?.message || 'Не удалось сохранить согласие')
+    },
   })
 
   if (isLoading) {
@@ -83,7 +86,7 @@ export function RequiredLegalConsentsGate({ children }: { children: React.ReactN
     )
   }
 
-  const cannotAccept = (item: RequiredConsentItem) => item.status === 'unpublished' || item.documentStatus === 'DRAFT'
+  const cannotAccept = (item: RequiredConsentItem) => item.status === 'unpublished' || item.documentStatus === 'DRAFT' || !item.requiredVersion
 
   return (
     <main className="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-3xl items-center justify-center p-4 sm:p-6">
@@ -129,7 +132,7 @@ export function RequiredLegalConsentsGate({ children }: { children: React.ReactN
                     className="min-h-11 shrink-0"
                     loading={accept.isPending && accept.variables === item.type}
                     disabled={accept.isPending}
-                    onClick={() => accept.mutate(item.type)}
+                    onClick={() => accept.mutate({ type: item.type, version: item.requiredVersion })}
                   >
                     {item.status === 'stale' ? 'Принимаю новую версию' : 'Прочитал и принимаю'}
                   </Button>
