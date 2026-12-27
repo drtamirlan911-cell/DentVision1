@@ -213,6 +213,7 @@ export function Assistant() {
   // stays reachable even if AI consent was never given or has lapsed.
   if (!isLive && statusQuery.data && !statusQuery.data.consented) {
     return (
+      <div className="space-y-4">
       <Card padding="xl">
         <div className="flex items-start gap-3">
           <ShieldCheck size={20} className="mt-0.5 shrink-0 text-dv-gold" />
@@ -252,6 +253,7 @@ export function Assistant() {
         </div>
       </Card>
       {imageConsentCard}
+      </div>
     );
   }
 
