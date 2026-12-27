@@ -678,6 +678,8 @@ describe('web design system contracts', () => {
     expect(register).toContain('await assertSignupLegalDocsAvailable()')
     expect(register).toContain('if (!terms?.version || !privacy?.version)')
     expect(register).toContain('Опубликованная редакция юридического документа изменилась или временно недоступна')
+    expect(register).toContain('disabled={!signupLegalDocsLoaded || !signupLegalDocs.terms_of_service')
+    expect(register).toContain('Проверяем актуальные редакции соглашения и политики конфиденциальности')
     expect(register).toContain('disabled={loading || !signupLegalDocsLoaded')
     expect(register).toContain('if (!agreed)')
     expect(register).toContain('/terms?version=${encodeURIComponent(signupLegalDocs.terms_of_service.version)}')
