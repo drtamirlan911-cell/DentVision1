@@ -114,4 +114,23 @@ describe('legal administration route contracts', () => {
     expect(archive).toContain("action: 'legal.template_archived'");
   });
 
+  it('audits reusable legal block creation, updates and archival with content hashes', () => {
+    const create = routeBlock("router.post('/blocks',", "router.put('/blocks/:id'");
+    const update = routeBlock("router.put('/blocks/:id',", "router.delete('/blocks/:id'");
+    const archive = routeBlock("router.delete('/blocks/:id'", "router.get('/partners'");
+
+    expect(create).toContain('prisma.$transaction');
+    expect(create).toContain("action: 'legal.block_created'");
+    expect(create).toContain('contentSha256: hashLegalContent(content)');
+    expect(update).toContain('prisma.$transaction');
+    expect(update).toContain('FOR UPDATE');
+    expect(update).toContain("action: 'legal.block_updated'");
+    expect(update).toContain('fromContentSha256: hashLegalContent(existing.content)');
+    expect(update).toContain('toContentSha256: hashLegalContent(block.content)');
+    expect(archive).toContain('prisma.$transaction');
+    expect(archive).toContain('FOR UPDATE');
+    expect(archive).toContain("action: 'legal.block_archived'");
+    expect(archive).toContain('contentSha256: hashLegalContent(existing.content)');
+  });
+
 });
