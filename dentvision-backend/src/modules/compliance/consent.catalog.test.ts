@@ -5,6 +5,7 @@ import {
   requiredVersionFor,
   audienceForRole,
   consentAuditDetails,
+  isConsentDocumentPublishable,
   type RequiredConsent,
 } from './consent.catalog.js'
 
@@ -133,6 +134,20 @@ describe('audienceForRole', () => {
       documentHash: null, documentLink: '/patient-ai-consent',
     });
     expect(consentAuditDetails(item, false).accepted).toBe(false);
+  });
+
+
+  it('allows a consent only when the document is published and has a valid SHA-256 hash', () => {
+    const base: RequiredConsent = {
+      type: 'terms', version: '2.0', audience: ['all'], title: 'Terms', mandatory: true,
+      documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'PLATFORM_TERMS',
+      link: '/terms', documentHash: 'a'.repeat(64),
+    };
+    expect(isConsentDocumentPublishable(base)).toBe(true);
+    expect(isConsentDocumentPublishable({ ...base, documentStatus: 'DRAFT' })).toBe(false);
+    expect(isConsentDocumentPublishable({ ...base, documentHash: null })).toBe(false);
+    expect(isConsentDocumentPublishable({ ...base, documentHash: 'bad-hash' })).toBe(false);
+    expect(isConsentDocumentPublishable({ ...base, documentLocale: undefined })).toBe(false);
   });
 
 })
