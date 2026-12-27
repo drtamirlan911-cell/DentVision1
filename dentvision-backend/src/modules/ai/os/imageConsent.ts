@@ -20,6 +20,7 @@
 import prisma from '../../../lib/prisma.js';
 import { mergeClinicSettings } from '../../clinics/clinicSettings.js';
 import { REQUIRED_CONSENTS } from '../../compliance/consent.catalog.js';
+import { isAdultPatient } from '../../patient-portal/patientAge.js';
 
 export const IMAGE_CONSENT_TYPE = 'ai_image_analysis';
 
@@ -29,6 +30,7 @@ export type ImageConsentDenyReason =
   | 'NO_PATIENT'
   | 'PATIENT_DECLINED'
   | 'PATIENT_NOT_ASKED'
+  | 'PATIENT_AGE_UNVERIFIED_OR_MINOR'
   | 'CONSENT_DOCUMENT_NOT_PUBLISHED';
 
 export type ImageConsentDenied = { allowed: false; reason: ImageConsentDenyReason };
@@ -55,6 +57,7 @@ export const IMAGE_CONSENT_MESSAGE: Record<ImageConsentDenyReason, string> = {
   NO_PATIENT: 'Пациент не найден',
   PATIENT_DECLINED: 'Пациент не дал согласия на анализ снимков ИИ',
   PATIENT_NOT_ASKED: 'Нет подтверждённого согласия пациента. До его получения анализ снимка не запускается',
+  PATIENT_AGE_UNVERIFIED_OR_MINOR: 'ИИ-анализ недоступен: возраст пациента не подтверждён или требуется согласие законного представителя',
   CONSENT_DOCUMENT_NOT_PUBLISHED: 'Согласие на анализ снимков ИИ ещё не утверждено. Передача изображения модели заблокирована',
 };
 
@@ -82,13 +85,14 @@ export async function checkImageAnalysisConsent(
   // resolve here just because the caller's clinic said yes.
   const patient = await prisma.patient.findFirst({
     where: { id: patientId, clinicId },
-    select: { userId: true },
+    select: { userId: true, birthDate: true },
   });
   if (!patient) return { allowed: false, reason: 'NO_PATIENT' };
 
   // Clinic enablement is not the patient's consent. A walk-in without a linked
   // identity has no verifiable digital permission, so external AI is denied.
   if (!patient.userId) return { allowed: false, reason: 'PATIENT_NOT_ASKED' };
+  if (!isAdultPatient(patient.birthDate)) return { allowed: false, reason: 'PATIENT_AGE_UNVERIFIED_OR_MINOR' };
 
   const consentDocument = REQUIRED_CONSENTS.find((item) => item.type === IMAGE_CONSENT_TYPE);
   if (!consentDocument || consentDocument.documentStatus !== 'PUBLISHED' || !consentDocument.link) {
