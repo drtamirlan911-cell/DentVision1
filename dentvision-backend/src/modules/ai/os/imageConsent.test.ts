@@ -11,7 +11,7 @@ vi.mock('../../compliance/consent.catalog.js', async (importOriginal) => {
   return {
     ...original,
     REQUIRED_CONSENTS: original.REQUIRED_CONSENTS.map((item) =>
-      item.type === 'ai_image_analysis' ? { ...item, documentStatus: 'PUBLISHED' as const, link: '/ai-image-consent' } : item,
+      item.type === 'ai_image_analysis' ? { ...item, documentStatus: 'PUBLISHED' as const, documentHash: 'a'.repeat(64), link: '/ai-image-consent' } : item,
     ),
   };
 });
