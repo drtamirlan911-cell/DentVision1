@@ -4,6 +4,7 @@ import LegalDocLayout from './LegalDocLayout';
 export default function Privacy() {
   return (
     <LegalDocLayout
+      consentType="privacy_policy"
       title="Политика конфиденциальности"
       updatedAt="27 декабря 2026 г. · предварительная редакция"
       sections={[
