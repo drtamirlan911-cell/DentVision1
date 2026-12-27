@@ -12,6 +12,7 @@ import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
 import { assertClinicOrgAccess } from '../../lib/orgContext.js';
+import { canExchangeClinicalReferralData, hasOrganizationVerificationLifecycle } from '../partner-network/partnerReferralVerification.js';
 import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
@@ -1721,15 +1722,65 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
       if (!cases[0] || cases[0].clinicId !== clinicId || (patientId && cases[0].patientId !== String(patientId))) return res.status(400).json({ ok: false, error: 'Клинический кейс не принадлежит пациенту/клинике' });
     }
     if (labId) {
-      const lab = await prisma.laboratory.findUnique({ where: { id: String(labId) }, select: { id: true, active: true } });
+      const normalizedLabId = String(labId);
+      const lab = await prisma.laboratory.findUnique({ where: { id: normalizedLabId }, select: { id: true, active: true } });
       if (!lab?.active) return res.status(400).json({ ok: false, error: 'Медицинская лаборатория недоступна' });
+
+      // Patient data may be shared with self-service partner organizations only
+      // after both sides complete legal verification and establish an active
+      // bilateral relationship. Old organizations without lifecycle markers
+      // retain the pre-existing integration path.
+      const [clinicOrganization, partnerOrganization] = await Promise.all([
+        prisma.organization.findFirst({
+          where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+          select: { id: true, settings: true },
+        }),
+        prisma.organization.findFirst({
+          where: { type: 'LABORATORY', originalType: 'Laboratory', originalId: normalizedLabId, archivedAt: null },
+          select: { id: true, settings: true },
+        }),
+      ]);
+      const lifecycleManaged = hasOrganizationVerificationLifecycle(clinicOrganization?.settings)
+        || hasOrganizationVerificationLifecycle(partnerOrganization?.settings);
+
+      if (lifecycleManaged) {
+        if (!clinicOrganization || !canExchangeClinicalReferralData(clinicOrganization.settings)) {
+          return res.status(409).json({
+            ok: false,
+            error: 'Передача направления с данными пациента откроется после завершения юридической проверки клиники. Кабинет и внутренние процессы можно настраивать отдельно.',
+            code: 'CLINIC_VERIFICATION_REQUIRED',
+          } satisfies ApiResponse);
+        }
+        if (!partnerOrganization || !canExchangeClinicalReferralData(partnerOrganization.settings)) {
+          return res.status(409).json({
+            ok: false,
+            error: 'Медицинская лаборатория сможет получать направления с данными пациентов после завершения юридической проверки. Каталог и самостоятельные обращения остаются отдельными процессами.',
+            code: 'MEDICAL_LAB_VERIFICATION_REQUIRED',
+          } satisfies ApiResponse);
+        }
+        const connection = await prisma.partnerConnection.findFirst({
+          where: {
+            clinicOrganizationId: clinicOrganization.id,
+            partnerOrganizationId: partnerOrganization.id,
+            status: 'ACTIVE',
+          },
+          select: { id: true },
+        });
+        if (!connection) {
+          return res.status(409).json({
+            ok: false,
+            error: 'Сначала подтвердите двустороннее сотрудничество между клиникой и лабораторией. Это не мешает лаборатории вести собственный кабинет и принимать самостоятельные обращения.',
+            code: 'PARTNER_CONNECTION_REQUIRED',
+          } satisfies ApiResponse);
+        }
+      }
     }
     const laboratoryBranchId = labId ? await resolveDefaultMedicalLabBranchId(String(labId)) : null;
     const id = uid();
     const requestedTests = Array.isArray(tests) ? tests : [];
     const testIds = requestedTests.map((test: any) => test?.testId ? String(test.testId) : '').filter(Boolean);
     const pricedTests = testIds.length
-      ? await prisma.laboratoryTest.findMany({ where: { id: { in: testIds } }, select: { id: true, labId: true, name: true, price: true } })
+      ? await prisma.laboratoryTest.findMany({ where: { id: { in: testIds }, active: true }, select: { id: true, labId: true, name: true, price: true } })
       : [];
     const pricedById = new Map(pricedTests.map((test) => [test.id, test]));
     for (const test of requestedTests) {
