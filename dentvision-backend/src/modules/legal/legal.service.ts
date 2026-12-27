@@ -109,6 +109,112 @@ export function requiredLegalDocumentTypes(partnerType: string): string[] {
   return [...(DOCUMENTS_PER_TYPE[String(partnerType || '').trim().toUpperCase()] || [])];
 }
 
+/**
+ * Create a new immutable draft snapshot for every required legal template.
+ * Existing LegalDocument/LegalDocumentVersion rows are never overwritten.
+ * This is used after a partner's legal details change or an owner explicitly
+ * requests a fresh draft set.
+ */
+export async function createDraftDocumentsForPartner(
+  partner: {
+    id: string;
+    type: string;
+    legalName?: string | null;
+    bin?: string | null;
+    director?: string | null;
+    address?: string | null;
+    iban?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    commission?: unknown;
+  },
+  createdBy: string,
+) {
+  const requiredTypes = requiredLegalDocumentTypes(partner.type);
+  if (requiredTypes.length === 0) {
+    return { documents: [], missingTypes: [], unsupportedType: true as const };
+  }
+
+  const templates = await prisma.legalTemplate.findMany({
+    where: {
+      type: { in: requiredTypes as any[] },
+      versions: { some: { status: 'PUBLISHED' } },
+    },
+    include: {
+      versions: {
+        where: { status: 'PUBLISHED' },
+        orderBy: { version: 'desc' },
+        take: 1,
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const latestTemplateByType = new Map<string, (typeof templates)[number]>();
+  for (const template of templates) {
+    const type = String(template.type).toUpperCase();
+    if (!latestTemplateByType.has(type)) latestTemplateByType.set(type, template);
+  }
+  const missingTypes = requiredTypes.filter((type) => !latestTemplateByType.has(type));
+  if (missingTypes.length) {
+    return { documents: [], missingTypes, unsupportedType: false as const };
+  }
+
+  const type = String(partner.type || '').toUpperCase();
+  const prefix = ['CLINIC', 'CORPORATE'].includes(type) ? 'Clinic'
+    : type === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
+    : ['LABORATORY', 'DENTAL_LAB'].includes(type) ? 'Laboratory'
+    : ['LECTURER', 'EDUCATION_CENTER'].includes(type) ? 'Lecturer'
+    : 'Supplier';
+
+  const commissionByType: Record<string, number | null> = {
+    CLINIC: 0,
+    CORPORATE: 0,
+    DIAGNOSTIC_CENTER: 7,
+    LABORATORY: 6,
+    DENTAL_LAB: 8,
+    SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
+    RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
+    EDUCATION_CENTER: null,
+    LECTURER: null,
+  };
+  const commission = partner.commission == null
+    ? commissionByType[type]
+    : Number(partner.commission);
+
+  const variables: Record<string, unknown> = {
+    PartnerName: partner.legalName || '',
+    PartnerBIN: partner.bin || '',
+    PartnerDirector: partner.director || '',
+    PartnerAddress: partner.address || '',
+    PartnerIBAN: partner.iban || '',
+    PartnerPhone: partner.phone || '',
+    PartnerEmail: partner.email || '',
+    [`${prefix}Name`]: partner.legalName || '',
+    [`${prefix}BIN`]: partner.bin || '',
+    [`${prefix}Director`]: partner.director || '',
+    [`${prefix}Address`]: partner.address || '',
+    [`${prefix}IBAN`]: partner.iban || '',
+    [`${prefix}Phone`]: partner.phone || '',
+    [`${prefix}Email`]: partner.email || '',
+    ClinicIBAN: partner.iban || '',
+    Subscription: '',
+    CommissionRate: commission,
+    ContractNumber: '',
+    DocumentNumber: '',
+  };
+
+  const documents = [];
+  for (const templateType of requiredTypes) {
+    const template = latestTemplateByType.get(templateType)!;
+    documents.push(
+      await createDocumentFromTemplate(template.id, partner.id, variables, createdBy),
+    );
+  }
+
+  return { documents, missingTypes: [], unsupportedType: false as const };
+}
+
 export async function onboardPartner(data: any, createdBy: string) {
   const partner = await prisma.legalPartner.create({
     data: { ...data, createdBy },
