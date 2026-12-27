@@ -43,11 +43,49 @@ export async function getConsentHistory(userId: string) {
 }
 
 export async function getRequiredConsents(userId: string, audience: ConsentAudience = 'all') {
-  const existing = await prisma.consent.findMany({
-    where: { userId },
-    select: { type: true, version: true, accepted: true },
+  const [existing, events] = await Promise.all([
+    prisma.consent.findMany({
+      where: { userId },
+      select: { type: true, version: true, accepted: true },
+    }),
+    prisma.consentEvent.findMany({
+      where: { userId },
+      select: {
+        type: true,
+        version: true,
+        accepted: true,
+        documentHash: true,
+        documentLocale: true,
+        purposeCode: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    }),
+  ]);
+
+  // Latest event wins. A mutable legacy Consent row with no matching evidence
+  // cannot prove acceptance of the exact legal revision currently on screen.
+  const latestEventByType = new Map<string, (typeof events)[number]>();
+  for (const event of events) {
+    if (!latestEventByType.has(event.type)) latestEventByType.set(event.type, event);
+  }
+  const evidence = existing.map((consent) => {
+    const event = latestEventByType.get(consent.type);
+    const matchesCurrentRecord = Boolean(
+      event
+      && event.accepted === true
+      && event.version === consent.version
+      && consent.accepted === true
+    );
+    return {
+      ...consent,
+      documentHash: matchesCurrentRecord ? event!.documentHash : null,
+      documentLocale: matchesCurrentRecord ? event!.documentLocale : null,
+      purposeCode: matchesCurrentRecord ? event!.purposeCode : null,
+    };
   });
-  return computeConsentStatus(REQUIRED_CONSENTS, existing, audience);
+
+  return computeConsentStatus(REQUIRED_CONSENTS, evidence, audience);
 }
 
 /**
