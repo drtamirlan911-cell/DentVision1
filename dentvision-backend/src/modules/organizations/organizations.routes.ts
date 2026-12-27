@@ -357,6 +357,11 @@ organizationsRouter.get('/me', async (req: AuthRequest, res) => {
     if (!person?.organization) return res.status(404).json({ ok: false, error: 'У вас нет организации' } satisfies ApiResponse);
 
     const org = person.organization;
+    const canManageLegal = await hasOrganizationLegalOwnerAuthority(
+      req.user!.id,
+      org.id,
+      org.type,
+    );
     const branches = await prisma.$queryRaw<Array<{
       id: string; code: string; name: string; city: string | null; address: string | null;
       phone: string | null; active: boolean; is_default: boolean; settings: unknown;
@@ -365,7 +370,7 @@ organizationsRouter.get('/me', async (req: AuthRequest, res) => {
       FROM "branches" WHERE "organization_id" = ${org.id}
       ORDER BY "isDefault" DESC, "created_at" ASC
     `;
-    return res.json({ ok: true, data: { organization: org, person, branches } } satisfies ApiResponse);
+    return res.json({ ok: true, data: { organization: org, person, branches, canManageLegal } } satisfies ApiResponse);
   } catch (error) {
     console.error('[organizations] me error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось получить организацию' } satisfies ApiResponse);
