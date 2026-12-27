@@ -59,6 +59,6 @@ describe('patient consent onboarding boundary', () => {
     expect(patientGate).toContain("(error as any)?.code === 'CONSENT_REQUIRED'");
     expect(patientGate).toContain('return <>{children}</>');
     expect(consentGate).toContain('api.getPatientRequiredConsents()');
-    expect(consentGate).toContain('api.updateConsent(type, true)');
+    expect(consentGate).toContain('api.updateConsent(type, true, version)');
   });
 });
