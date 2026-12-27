@@ -330,13 +330,18 @@ router.post('/documents/:id/version', validate(createDocumentVersionSchema), asy
       const doc = await tx.legalDocument.findUnique({ where: { id: documentId } });
       if (!doc) return null;
 
-      const newVersion = doc.version + 1;
+      const latestSnapshot = await tx.legalDocumentVersion.findFirst({
+        where: { documentId: doc.id },
+        orderBy: { version: 'desc' },
+        select: { version: true },
+      });
+      const newVersion = Math.max(doc.version, latestSnapshot?.version || 0) + 1;
       const version = await tx.legalDocumentVersion.create({
         data: {
           documentId: doc.id,
           version: newVersion,
           content: req.body.content,
-          status: doc.status as any,
+          status: 'DRAFT',
           changelog: req.body.changelog,
           createdBy: uid(req),
         },
@@ -360,16 +365,18 @@ router.post('/documents/:id/version', validate(createDocumentVersionSchema), asy
           ecpSignedPayloadHash: null,
         },
       });
-      return { version, previousVersion: doc.version };
+      return { version, previousVersion: doc.version, previousStatus: doc.status };
     });
 
     if (!result) return res.status(404).json({ ok: false, error: 'Document not found' });
     await writeAuditLog({
       documentId: documentId,
       action: 'VERSION_ADDED',
+      fromStatus: undefined,
+      toStatus: 'DRAFT',
       fromVersion: result.previousVersion,
       toVersion: result.version.version,
-      diff: { changelog: req.body.changelog, edsEvidenceInvalidated: true },
+      diff: { changelog: req.body.changelog, edsEvidenceInvalidated: true, priorStatus: result.previousStatus },
       performedBy: uid(req),
     });
     return res.status(201).json({ ok: true, data: result.version });
