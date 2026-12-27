@@ -25,6 +25,12 @@ describe('privacy and patient-consent release contracts', () => {
     expect(imageConsent).toContain('!isConsentDocumentPublishable(consentDocument)')
     expect(imageTests).toContain('denies an unregistered patient even when the clinic enabled the feature')
     expect(assistant).toContain("statusQuery.data.consentDocumentStatus !== 'PUBLISHED'")
+    expect(assistant).toContain('aiConsentRevocationAvailable')
+    expect(assistant).toContain('imageConsentRevocationAvailable')
+    expect(assistant).toContain('Отозвать прежнее согласие')
+    expect(assistant).toContain('Отозвать прежнее разрешение')
+    expect(api).toContain('aiConsentRevocationAvailable: boolean')
+    expect(api).toContain('imageConsentRevocationAvailable: boolean')
     expect(assistant).toContain('Отключить ассистента')
     expect(assistant).toContain('Отозвать разрешение')
     expect(routes).toContain('path="patient-ai-consent"')
@@ -79,7 +85,7 @@ describe('privacy and patient-consent release contracts', () => {
     expect(catalog).toContain('export function consentAuditDetails')
     expect(catalog).toContain('documentHash: consent.documentHash ?? null')
     expect(routes).toContain('details: consentAuditDetails(catalogItem, accepted)')
-    expect(patientAi).toContain('consentAuditDetails(AI_CONSENT_DOCUMENT!, accepted)')
+    expect(patientAi).toContain('consentAuditDetails(consentDocument, accepted)')
   })
 
   it('requires a verified adult DOB before patient AI or image analysis', () => {
