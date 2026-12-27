@@ -87,26 +87,41 @@ router.post('/onboard', async (req: any, res, next) => {
     if (!(await hasOrganizationLegalOwnerAuthority(req.user.id, organization.id, organization.type))) {
       return res.status(403).json({ ok: false, error: 'Юридический пакет может просматривать и создавать только уполномоченный владелец организации', code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED' });
     }
-    const clinic = organization.originalType === 'Clinic' && organization.originalId
-      ? await prisma.clinic.findUnique({ where: { id: organization.originalId } })
-      : null;
-    const defaultName = organization.name || clinic?.name || `${req.user.firstName} ${req.user.lastName}`;
 
     const legalPartnerType = legalPartnerTypeForOrganization(organization);
     if (!legalPartnerType) {
       return res.status(422).json({ ok: false, error: 'Для этого типа организации пока не настроен юридический профиль', code: 'LEGAL_ORGANIZATION_TYPE_UNSUPPORTED' });
     }
+    const legalName = String(req.body?.legalName || '').trim();
+    const director = String(req.body?.director || '').trim();
+    const address = String(req.body?.address || '').trim();
+    if (!legalName || !director || !address) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Укажите юридическое наименование, фактического руководителя/подписанта и юридический адрес.',
+        code: 'LEGAL_REQUIRED_FIELDS_MISSING',
+      });
+    }
+    const identifiers = normalizeKazakhstanLegalIdentifiers({
+      bin: req.body?.bin,
+      iban: req.body?.iban,
+      email: req.body?.email || organization.email || req.user.email,
+    });
+    if (identifiers.ok === false) {
+      return res.status(400).json({ ok: false, error: identifiers.error, code: identifiers.code });
+    }
+
     const legalPackage = await ensureLegalTrustPackage({
       userId: req.user.id,
       organizationId,
       type: legalPartnerType,
-      legalName: req.body.legalName || defaultName,
-      bin: req.body.bin || organization.taxId || '',
-      director: req.body.director || `${req.user.firstName} ${req.user.lastName}`,
-      address: req.body.address || organization.address || '',
-      iban: req.body.iban || '',
-      phone: req.body.phone || organization.phone || '',
-      email: req.body.email || organization.email || req.user.email,
+      legalName,
+      bin: identifiers.bin,
+      director,
+      address,
+      iban: identifiers.iban,
+      phone: req.body?.phone || organization.phone || '',
+      email: identifiers.email,
     });
     if (legalPackage.unsupportedType) {
       return res.status(422).json({
@@ -133,7 +148,6 @@ router.post('/onboard', async (req: any, res, next) => {
     return res.json({ ok: true, data: legalPackage });
   } catch (err) { next(err); }
 });
-
 router.use(async (req: any, res, next) => {
   try {
     const { partner, organizationId } = await resolveRequestPartner(req);
