@@ -43,44 +43,59 @@ export async function getConsentHistory(userId: string) {
 }
 
 export async function getRequiredConsents(userId: string, audience: ConsentAudience = 'all') {
-  const [existing, latestEvents] = await Promise.all([
-    prisma.consent.findMany({
-      where: { userId },
-      select: { type: true, version: true, accepted: true },
-    }),
-    Promise.all(REQUIRED_CONSENTS.map((item) => prisma.consentEvent.findFirst({
-      where: { userId, type: item.type },
-      select: {
-        type: true,
-        version: true,
-        accepted: true,
-        documentHash: true,
-        documentLocale: true,
-        purposeCode: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    }))),
-  ]);
+  type ConsentEvidenceRow = {
+    type: string;
+    version: string;
+    accepted: boolean;
+    eventVersion: string | null;
+    eventAccepted: boolean | null;
+    documentHash: string | null;
+    documentLocale: string | null;
+    purposeCode: string | null;
+  };
 
-  // Query the latest event per type independently. A fixed global take limit
-  // could otherwise hide the latest event for a rarely-used consent type.
-  const latestEventByType = new Map<string, NonNullable<(typeof latestEvents)[number]>>();
-  for (const event of latestEvents) {
-    if (event) latestEventByType.set(event.type, event);
-  }
-  const evidence = existing.map((consent) => {
-    const event = latestEventByType.get(consent.type);
-    const matchesCurrentRecord = Boolean(
-      event
-      && event.accepted === true
-      && event.version === consent.version
-      && consent.accepted === true
+  // One parameterized query reads each current consent row and its latest
+  // immutable evidence event. The auth middleware needs one DB round trip.
+  const rows = await prisma.$queryRaw<ConsentEvidenceRow[]>`
+    SELECT
+      c."type" AS "type",
+      c."version" AS "version",
+      c."accepted" AS "accepted",
+      latest."version" AS "eventVersion",
+      latest."accepted" AS "eventAccepted",
+      latest."documentHash" AS "documentHash",
+      latest."documentLocale" AS "documentLocale",
+      latest."purposeCode" AS "purposeCode"
+    FROM "consents" AS c
+    LEFT JOIN LATERAL (
+      SELECT
+        e."version",
+        e."accepted",
+        e."documentHash",
+        e."documentLocale",
+        e."purposeCode"
+      FROM "consent_events" AS e
+      WHERE e."userId" = c."userId"
+        AND e."type" = c."type"
+      ORDER BY e."createdAt" DESC, e."id" DESC
+      LIMIT 1
+    ) AS latest ON TRUE
+    WHERE c."userId" = ${userId}
+  `;
+
+  const evidence = rows.map((consent) => {
+    const matchesLatestEvent = Boolean(
+      consent.accepted === true
+      && consent.eventAccepted === true
+      && consent.eventVersion === consent.version
     );
     return {
-      ...consent,
-      documentHash: matchesCurrentRecord ? event!.documentHash : null,
-      documentLocale: matchesCurrentRecord ? event!.documentLocale : null,
-      purposeCode: matchesCurrentRecord ? event!.purposeCode : null,
+      type: consent.type,
+      version: consent.version,
+      accepted: consent.accepted,
+      documentHash: matchesLatestEvent ? consent.documentHash : null,
+      documentLocale: matchesLatestEvent ? consent.documentLocale : null,
+      purposeCode: matchesLatestEvent ? consent.purposeCode : null,
     };
   });
 
