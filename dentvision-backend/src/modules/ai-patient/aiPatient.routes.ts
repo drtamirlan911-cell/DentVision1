@@ -16,7 +16,7 @@ import { isAdultPatient } from '../patient-portal/patientAge.js';
 import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
-import { getConsentCatalogItem, getRequiredConsents, upsertConsent } from '../compliance/compliance.service.js';
+import { getConsentAuditEvidence, getConsentCatalogItem, getRequiredConsents, upsertConsent } from '../compliance/compliance.service.js';
 import { audienceForRole, consentAuditDetails } from '../compliance/consent.catalog.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import type { AuthRequest } from '../../types/index.js';
@@ -163,11 +163,12 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
         sessionId: req.user.sessionId,
       },
     );
+    const auditEvidence = await getConsentAuditEvidence(req.user.id, AI_CONSENT_TYPE, record.version, accepted);
     await auditFromReq(req, {
       action: accepted ? 'PATIENT_AI_CONSENT_ACCEPTED' : 'PATIENT_AI_CONSENT_REVOKED',
       entity: 'consent',
       entityId: AI_CONSENT_TYPE + '@' + record.version,
-      details: { ...consentAuditDetails(consentDocument, accepted), clinicId: patient?.clinicId ?? null },
+      details: { ...auditEvidence, clinicId: patient?.clinicId ?? null },
     });
     return res.json({ ok: true, data: { consented: accepted, version: record.version } });
   } catch (e: any) {
