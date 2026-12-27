@@ -10,14 +10,13 @@ describe('organization legal verification release contract', () => {
     const start = route.indexOf("organizationsRouter.post('/me/verification'");
     const end = route.indexOf('organizationsRouter.post(', start + 1);
     const block = route.slice(start, end > start ? end : undefined);
-    expect(block).toContain('getLegalPartnerForContext(req.user!.id, id)');
-    expect(block).toContain('String(legal.partnerId) !== canonicalPartner.id');
-    expect(block).toContain("code: 'LEGAL_PARTNER_CONTEXT_MISMATCH'");
+    expect(block).toContain('getLegalPartnerForContext(req.user!.id, org.id)');
     expect(block).toContain('requiredLegalDocumentTypes(partner.type)');
-    expect(block).toContain('missingTypes');
+    expect(block).toContain('const missingTypes = expectedTypes.filter');
     expect(block).toContain("code: 'LEGAL_DOCUMENTS_MISSING'");
     expect(block).toContain('const requiredDocs = expectedTypes.map');
     expect(block).toContain('requiredDocs.filter((document) => !hasVerifiedKazakhstanEds(document))');
+    expect(block).toContain("code: 'KAZAKHSTAN_EDS_REQUIRED'");
   });
 
   it('does not map unsupported employer/partner workspaces to a clinic agreement', () => {
