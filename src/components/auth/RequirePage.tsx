@@ -6,6 +6,7 @@ import { useIam } from '@/iam'
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess'
 import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, isClinicAccountantOnlyRole, isClinicCashierOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
 import Welcome from '@/pages/Welcome'
+import { RequiredLegalConsentsGate } from './RequiredLegalConsentsGate'
 
 /**
  * Application-entry and authorization gate.
@@ -124,7 +125,7 @@ export function RequirePage({
   children: React.ReactNode
 }) {
   const location = useLocation()
-  const { isAuthenticated, loading, activeWorkspace } = useAuth()
+  const { isAuthenticated, loading, activeWorkspace, user } = useAuth()
   const iam = useIam()
   const pageId = page || pageIdFromPath(location.pathname)
 
@@ -207,12 +208,20 @@ export function RequirePage({
     return <Navigate to={home?.path || '/ai'} replace />
   }
 
+  const effectiveWorkspaceRole = String(activeWorkspace?.roleKey || activeWorkspace?.role || '').trim().toUpperCase()
+  const globalRole = String(user?.role || '').trim().toUpperCase()
+  const isPlatformGovernance = ['SUPERADMIN', 'PLATFORM_OWNER'].includes(globalRole)
+    || ['SUPERADMIN', 'PLATFORM_OWNER'].includes(effectiveWorkspaceRole)
+  const gatedChildren = isPlatformGovernance
+    ? <>{children}</>
+    : <RequiredLegalConsentsGate>{children}</RequiredLegalConsentsGate>
+
   if (scopedPartnerRoute) {
-    return <>{children}</>
+    return gatedChildren
   }
 
   if (iam.canAccessPage(pageId)) {
-    return <>{children}</>
+    return gatedChildren
   }
 
   return <Navigate to={firstAllowedCrmPath(allowed)} replace />
