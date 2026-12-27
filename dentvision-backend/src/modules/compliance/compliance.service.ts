@@ -2,7 +2,6 @@ import prisma from '../../lib/prisma.js';
 import { getEffectiveConsentCatalog, getConsentCatalogItem } from './consentDocuments.service.js';
 import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 import {
-  REQUIRED_CONSENTS,
   computeConsentStatus,
   isConsentDocumentPublishable,
   type ConsentAudience,
