@@ -51,6 +51,7 @@ describe('legal partner workflow security contracts', () => {
     expect(profileUpdate).toContain('createDraftDocumentsForPartner(partner, req.user.id)');
     expect(helper).toContain('requiredLegalDocumentTypes(partner.type)');
     expect(helper).toContain('missingTypes');
+    expect(helper).toContain('inspectLegalTemplateApproval(published.content).ready');
     expect(helper).toContain('createDocumentFromTemplate');
     expect(helper).not.toContain('prisma.legalDocument.update');
     expect(helper).not.toContain('prisma.legalDocumentVersion.update');
@@ -69,6 +70,7 @@ describe('legal partner workflow security contracts', () => {
     expect(onboard).toContain('LEGAL_TEMPLATES_MISSING');
     expect(onboard).toContain('missingTypes');
     expect(onboardingService).toContain('versions: { some: { status: \'PUBLISHED\' } }');
+    expect(onboardingService).toContain('inspectLegalTemplateApproval(published.content).ready');
     expect(onboardingService).toContain('if (missingTypes.length)');
     expect(onboardingService.indexOf('if (missingTypes.length)')).toBeLessThan(
       onboardingService.indexOf('prisma.legalPartner.create'),
