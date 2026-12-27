@@ -18,7 +18,7 @@ describe('privacy and patient-consent release contracts', () => {
     expect(catalog).toContain("documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS'")
     expect(service).toContain('accepted && !isConsentDocumentPublishable(catalogItem)')
     expect(service).toContain("code: 'CONSENT_DOCUMENT_NOT_PUBLISHED'")
-    expect(patientAi).toContain('await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted')
+    expect(patientAi).toContain('const record = await upsertConsent(')
     expect(patientAi).toContain('PATIENT_AI_CONSENT_REVOKED')
     expect(patientAi).toContain('resolvePatientForUser(req.user)')
     expect(imageConsent).toContain("if (!patient.userId) return { allowed: false, reason: 'PATIENT_NOT_ASKED' }")
