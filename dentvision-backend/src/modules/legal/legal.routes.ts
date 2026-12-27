@@ -176,6 +176,28 @@ router.get('/partners', async (_req, res, next) => {
 router.post('/partners', validate(createPartnerSchema), async (req, res, next) => {
   try {
     const result = await onboardPartner(req.body, uid(req));
+    if (result.unsupportedType) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для указанного типа партнёра не настроен полный перечень обязательных документов.',
+        code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+      });
+    }
+    if (result.missingTypes.length) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Партнёр не создан: отсутствуют опубликованные обязательные шаблоны.',
+        code: 'LEGAL_TEMPLATES_MISSING',
+        missingTypes: result.missingTypes,
+      });
+    }
+    if (!result.partner) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Не удалось сформировать полный юридический пакет партнёра.',
+        code: 'LEGAL_PACKAGE_INCOMPLETE',
+      });
+    }
     res.status(201).json({ ok: true, data: result });
   } catch (err) { next(err); }
 });
