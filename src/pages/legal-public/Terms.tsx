@@ -4,6 +4,7 @@ import LegalDocLayout from './LegalDocLayout';
 export default function Terms() {
   return (
     <LegalDocLayout
+      consentType="terms_of_service"
       title="Условия использования"
       updatedAt="27 декабря 2026 г. · предварительная редакция"
       sections={[
