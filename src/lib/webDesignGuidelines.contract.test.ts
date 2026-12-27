@@ -678,6 +678,14 @@ describe('web design system contracts', () => {
     expect(register).toContain('if (!agreed)')
     expect(register).toContain('/terms?version=${encodeURIComponent(signupLegalDocs.terms_of_service.version)}')
     expect(register).toContain('/privacy?version=${encodeURIComponent(signupLegalDocs.privacy_policy.version)}')
+
+    const onboarding = read('src/components/OrganizationOnboarding.tsx')
+    const legalPanel = read('src/components/legal/OrganizationLegalPanel.tsx')
+    expect(onboarding).toContain('рабочее пространство создастся сразу')
+    expect(onboarding).toContain('доступ к регулируемым операциям зависит от статуса проверки')
+    expect(legalPanel).toContain('перед оформлением договоров и юридической проверкой')
+    expect(legalPanel).toContain('не загружайте в DentVision данные пациентов')
+    expect(legalPanel).not.toContain('не включайте коммерческую обработку')
   })
 
   it('does not fabricate a default five-star review and describes clinical case images', () => {
