@@ -36,15 +36,15 @@ export interface RequiredConsent {
 
 /** Bump a `version` to force re-acceptance of that agreement across all parties. */
 export const REQUIRED_CONSENTS: RequiredConsent[] = [
-  { type: 'terms_of_service', version: '1.0', audience: ['all'], title: 'Пользовательское соглашение', purposeCode: 'PLATFORM_TERMS', documentLocale: 'ru', mandatory: true, link: '/terms' },
-  { type: 'privacy_policy', version: '1.0', audience: ['all'], title: 'Политика конфиденциальности', purposeCode: 'PRIVACY_DISCLOSURE', documentLocale: 'ru', mandatory: true, link: '/privacy' },
-  { type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Согласие на обработку персональных и медицинских данных', documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru', mandatory: true, link: '/data-processing' },
-  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', purposeCode: 'PLATFORM_OFFER', documentLocale: 'ru', mandatory: true, link: '/offer' },
+  { type: 'terms_of_service', version: '1.0', audience: ['all'], title: 'Пользовательское соглашение', documentStatus: 'DRAFT', purposeCode: 'PLATFORM_TERMS', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/terms' },
+  { type: 'privacy_policy', version: '1.0', audience: ['all'], title: 'Политика конфиденциальности', documentStatus: 'DRAFT', purposeCode: 'PRIVACY_DISCLOSURE', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/privacy' },
+  { type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Согласие на обработку персональных и медицинских данных', documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/data-processing' },
+  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', documentStatus: 'DRAFT', purposeCode: 'PLATFORM_OFFER', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/offer' },
   // Non-mandatory for portal access, but no AI processing until the separate
   // purpose-specific text has been legally approved and published.
-  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru', mandatory: false, link: '/patient-ai-consent' },
+  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru', documentHash: null, mandatory: false, link: '/patient-ai-consent' },
   // Radiograph analysis is a separate purpose and requires separate consent.
-  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS', documentLocale: 'ru', mandatory: false, link: '/ai-image-consent' },
+  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS', documentLocale: 'ru', documentHash: null, mandatory: false, link: '/ai-image-consent' },
 ];
 
 export type ConsentState = 'accepted' | 'stale' | 'missing' | 'unpublished';
@@ -114,6 +114,14 @@ export function computeConsentStatus(
   return { items, pending, allSatisfied: pending.length === 0 };
 }
 
+
+/** A document is eligible for click-wrap only after legal approval and a verified immutable content hash. */
+export function isConsentDocumentPublishable(consent: RequiredConsent): boolean {
+  return consent.documentStatus === 'PUBLISHED'
+    && typeof consent.documentHash === 'string'
+    && /^[a-f0-9]{64}$/i.test(consent.documentHash)
+    && Boolean(consent.documentLocale && consent.purposeCode && consent.link);
+}
 
 /** Server-derived evidence attached to every consent acceptance/revocation event. */
 export function consentAuditDetails(consent: RequiredConsent, accepted: boolean): Record<string, unknown> {
