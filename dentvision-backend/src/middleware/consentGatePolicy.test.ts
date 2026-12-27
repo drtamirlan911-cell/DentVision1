@@ -5,6 +5,7 @@ describe('consent gate policy', () => {
   it('allows only the consent and identity-recovery endpoints before acceptance', () => {
     expect(isConsentGateBypassPath('/api/compliance/consents')).toBe(true);
     expect(isConsentGateBypassPath('/api/compliance/consents/required?portal=patient')).toBe(true);
+    expect(isConsentGateBypassPath('/api/compliance/consents/required/')).toBe(true);
     expect(isConsentGateBypassPath('/api/auth/me')).toBe(true);
     expect(isConsentGateBypassPath('/api/auth/switch-clinic', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/iam/permissions')).toBe(true);
