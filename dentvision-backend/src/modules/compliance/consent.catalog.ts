@@ -39,7 +39,9 @@ export const REQUIRED_CONSENTS: RequiredConsent[] = [
   { type: 'terms_of_service', version: '1.0', audience: ['all'], title: 'Пользовательское соглашение', documentStatus: 'DRAFT', purposeCode: 'PLATFORM_TERMS', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/terms' },
   { type: 'privacy_policy', version: '1.0', audience: ['all'], title: 'Политика конфиденциальности', documentStatus: 'DRAFT', purposeCode: 'PRIVACY_DISCLOSURE', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/privacy' },
   { type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Согласие на обработку персональных и медицинских данных', documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/data-processing' },
-  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', documentStatus: 'DRAFT', purposeCode: 'PLATFORM_OFFER', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/offer' },
+  // B2B terms are accepted by the legally authorised organisation signatory
+  // through the organisation legal-document + EDS workflow, not by every staff account.
+  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', documentStatus: 'DRAFT', purposeCode: 'PLATFORM_OFFER', documentLocale: 'ru', documentHash: null, mandatory: false, link: '/offer' },
   // Non-mandatory for portal access, but no AI processing until the separate
   // purpose-specific text has been legally approved and published.
   { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru', documentHash: null, mandatory: false, link: '/patient-ai-consent' },
