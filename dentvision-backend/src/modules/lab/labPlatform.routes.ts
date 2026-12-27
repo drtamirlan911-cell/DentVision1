@@ -21,6 +21,7 @@ import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole } from '../../lib/r
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, hasLabEffectivePermission, isDentalLabWorkspaceOrganizationSettings, isLabCoordinatorRole, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
+import { canExchangeClinicalReferralData } from '../partner-network/partnerReferralVerification.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
 import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, projectDentalLabDirectOrderCommercialFields, projectDentalLabDirectOrderEventNote, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
 import { reconcileDentalLabDirectOrderPayments } from './dentalLabDirectOrderFinance.js';
@@ -2412,7 +2413,7 @@ labPlatformRouter.post('/assign', requirePermission('appointment.write'), async 
       }),
       prisma.organization.findFirst({
         where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
-        select: { id: true },
+        select: { id: true, settings: true },
       }),
     ]);
     if (!partnerOrganization || !isVerifiedDentalLabSettings(partnerOrganization.settings)) {
@@ -2425,6 +2426,13 @@ labPlatformRouter.post('/assign', requirePermission('appointment.write'), async 
       return res.status(409).json({
         ok: false, error: 'Клиника ещё не связана с организацией DentVision.',
         code: 'CLINIC_ORGANIZATION_NOT_LINKED',
+      } satisfies ApiResponse);
+    }
+    if (!canExchangeClinicalReferralData(clinicOrganization.settings)) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Передача клинических данных в лабораторию откроется после завершения юридической проверки клиники. Заказы и каталог можно готовить в кабинете отдельно.',
+        code: 'CLINIC_VERIFICATION_REQUIRED',
       } satisfies ApiResponse);
     }
 
