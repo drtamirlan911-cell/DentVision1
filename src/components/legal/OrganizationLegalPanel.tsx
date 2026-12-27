@@ -156,8 +156,8 @@ export default function OrganizationLegalPanel() {
       const missing = REQUIRED_FIELDS.filter((field) => !payload[field.key])
       if (missing.length) throw new Error('Заполните обязательные реквизиты: ' + missing.map((field) => field.label).join(', '))
       if (!/^\d{12}$/.test(payload.bin)) throw new Error('БИН/ИИН должен содержать ровно 12 цифр.')
-      if (!/^KZ[0-9A-Z]{18}$/i.test(payload.iban.replace(/\s+/g, ''))) {
-        throw new Error('Проверьте формат IBAN. Ожидается счёт Казахстана, начинающийся с KZ.')
+      if (!/^KZ\d{5}[0-9A-HJ-NPR-Z]{13}$/i.test(payload.iban.replace(/\s+/g, ''))) {
+        throw new Error('Проверьте структуру IBAN. Контрольные цифры дополнительно проверит сервер.')
       }
       if (legalPartner.data?.id) return api.updateMyPartnerLegalProfile(payload)
       return api.createMyOrganizationLegalPackage(payload)
