@@ -90,10 +90,14 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
         consented,
         aiConsentRevocationAvailable: hasStoredAcceptance(AI_CONSENT_TYPE),
         consentDocumentStatus: assistantConsentDocument?.documentStatus ?? 'DRAFT',
+        consentDocumentVersion: assistantConsentDocument?.version ?? null,
+        consentDocumentHash: assistantConsentDocument?.documentHash ?? null,
         consentDocumentLink: assistantConsentDocument?.link ?? null,
         imageAnalysisConsented,
         imageConsentRevocationAvailable: hasStoredAcceptance('ai_image_analysis'),
         imageConsentDocumentStatus: imageConsentDocument?.documentStatus ?? 'DRAFT',
+        imageConsentDocumentVersion: imageConsentDocument?.version ?? null,
+        imageConsentDocumentHash: imageConsentDocument?.documentHash ?? null,
         imageConsentDocumentLink: imageConsentDocument?.link ?? null,
         remaining,
         dailyLimit: PATIENT_AI_DAILY_LIMIT,
@@ -111,6 +115,7 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
       return res.status(400).json({ ok: false, error: 'accepted должен быть true или false' });
     }
     const accepted = req.body.accepted as boolean;
+    const displayedVersion = typeof req.body.version === 'string' ? req.body.version : undefined;
     // Legacy patient accounts may still carry the safe public STUDENT role.
     // A linked patient record is the evidence for the patient-specific audience.
     const linkedPatient = await resolvePatientForUser(req.user);
@@ -146,7 +151,7 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
       AI_CONSENT_TYPE,
       accepted,
       req.ip || undefined,
-      accepted ? consentDocument.version : undefined,
+      accepted ? displayedVersion : undefined,
       {
         audience: 'patient',
         role: String(req.user.role || 'PATIENT'),
