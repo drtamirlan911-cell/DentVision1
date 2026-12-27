@@ -56,15 +56,13 @@ export default function OrganizationLegalPanel() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { user, activeWorkspace } = useAuth()
-  const roleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.role || '').trim().toLowerCase()
-  const globalRole = String(user?.role || '').trim().toLowerCase()
-  const legalOwnerRole = /(^|[._-])(owner|director)([._-]|$)/.test(roleKey)
-    && !['platform_owner', 'superadmin', 'support'].includes(roleKey)
-    && !['platform_owner', 'superadmin', 'support'].includes(globalRole)
   const [form, setForm] = useState<LegalForm>(EMPTY_FORM)
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null)
   const [hydratedLegalProfileKey, setHydratedLegalProfileKey] = useState('')
-  const activeOrganizationContextKey = String(activeWorkspace?.organizationId || activeWorkspace?.id || 'unscoped')
+  // Query caches survive logout and workspace changes. Include the authenticated
+  // identity as well as the organization so one owner's legal profile or contract
+  // cannot be rendered in another user's session.
+  const activeOrganizationContextKey = `${user?.id || 'anonymous'}:${activeWorkspace?.organizationId || activeWorkspace?.id || 'unscoped'}`
 
   const organization = useQuery({
     queryKey: ['my-organization', activeOrganizationContextKey],
@@ -76,7 +74,7 @@ export default function OrganizationLegalPanel() {
   const legalPartner = useQuery({
     queryKey: ['my-partner-legal-profile', activeOrganizationContextKey],
     queryFn: api.getMyPartnerLegalProfile,
-    enabled: Boolean(organization.data?.organization?.id),
+    enabled: Boolean(organization.data?.organization?.id && organization.data?.canManageLegal),
     retry: false,
     staleTime: 15_000,
   })
@@ -89,7 +87,7 @@ export default function OrganizationLegalPanel() {
   })
 
   const selectedDocument = useQuery({
-    queryKey: ['my-partner-legal-document', selectedDocumentId],
+    queryKey: ['my-partner-legal-document', activeOrganizationContextKey, selectedDocumentId],
     queryFn: () => api.getMyPartnerLegalDocument(selectedDocumentId!),
     enabled: Boolean(selectedDocumentId),
     retry: false,
@@ -134,6 +132,7 @@ export default function OrganizationLegalPanel() {
       queryClient.invalidateQueries({ queryKey: ['my-organization'] }),
       queryClient.invalidateQueries({ queryKey: ['my-partner-legal-profile'] }),
       queryClient.invalidateQueries({ queryKey: ['my-partner-legal-documents'] }),
+      queryClient.invalidateQueries({ queryKey: ['my-partner-legal-document'] }),
       queryClient.invalidateQueries({ queryKey: ['my-partner-legal-invoices'] }),
       queryClient.invalidateQueries({ queryKey: ['my-partner-legal-history'] }),
     ])
@@ -230,6 +229,7 @@ export default function OrganizationLegalPanel() {
   const org = organization.data.organization
   const partner = legalPartner.data
   const docs = documents.data || []
+  const legalOwnerRole = organization.data.canManageLegal === true
   const supportedLegalOrganizationTypes = new Set([
     'CLINIC', 'CORPORATE', 'DIAGNOSTIC_CENTER', 'LABORATORY',
     'SUPPLIER', 'SUPPLIER_COMPANY', 'ACADEMY',
