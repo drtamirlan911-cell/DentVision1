@@ -58,7 +58,7 @@ export async function ensureLegalTrustPackage(input: {
 }) {
   const existing = await getLegalPartnerForContext(input.userId, input.organizationId);
   if (existing) {
-    return { created: false, partner: existing, documents: existing.documents };
+    return { created: false, partner: existing, documents: existing.documents, missingTypes: [], unsupportedType: false as const };
   }
 
   const result = await onboardPartner({
@@ -74,6 +74,16 @@ export async function ensureLegalTrustPackage(input: {
     commission: input.commission,
   }, input.userId);
 
+  if (result.unsupportedType || result.missingTypes.length || !result.partner) {
+    return {
+      created: false,
+      partner: null,
+      documents: [],
+      missingTypes: result.missingTypes,
+      unsupportedType: result.unsupportedType,
+    };
+  }
+
   try {
     await prisma.$executeRaw`
       INSERT INTO "legal_partner_contexts" ("id", "organization_id", "partner_id")
@@ -86,10 +96,10 @@ export async function ensureLegalTrustPackage(input: {
     if (code !== 'P2002' && !String(error?.message || '').includes('duplicate key')) throw error;
     const raced = await getLegalPartnerForContext(input.userId, input.organizationId);
     if (!raced) throw error;
-    return { created: false, partner: raced, documents: raced.documents };
+    return { created: false, partner: raced, documents: raced.documents, missingTypes: [], unsupportedType: false as const };
   }
 
-  return { created: true, partner: result.partner, documents: result.documents };
+  return { created: true, partner: result.partner, documents: result.documents, missingTypes: [], unsupportedType: false as const };
 }
 
 /**
