@@ -4531,6 +4531,8 @@ enum TemplateType {
   SLA
   API_AGREEMENT
   REFERRAL_AGREEMENT
+  PATIENT_DATA_CONSENT
+  PATIENT_AI_CONSENT
 }
 
 model LegalTemplate {
