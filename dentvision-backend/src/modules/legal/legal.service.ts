@@ -23,7 +23,11 @@ const RE_ANY = /\{\{(\w+)\}\}/g;
 export function substituteVariables(content: string, variables: Record<string, any>): string {
   return content.replace(RE_ANY, (_, name) => {
     const val = variables[name];
-    return val !== null && val !== undefined ? String(val) : '—';
+    // Keep unresolved placeholders explicit in a DRAFT instead of disguising
+    // missing legal identifiers with an em dash or invented fallback value.
+    return val !== null && val !== undefined && String(val).trim() !== ''
+      ? String(val)
+      : `{{${name}}}`;
   });
 }
 
@@ -44,7 +48,7 @@ export async function createDocumentFromTemplate(templateId: string, partnerId: 
   const template = await prisma.legalTemplate.findUnique({ where: { id: templateId } });
   if (!template) throw new Error('Template not found');
   const docNumber = generateDocumentNumber(template.type, await nextSequenceFromDb());
-  const content = await buildDocumentContent(templateId, { ...variables, ContractNumber: docNumber, DocumentNumber: docNumber });
+  const content = await buildDocumentContent(templateId, { ...variables, ContractNumber: docNumber, DocumentNumber: docNumber, auto: docNumber });
   const doc = await prisma.legalDocument.create({
     data: {
       documentNumber: docNumber,
