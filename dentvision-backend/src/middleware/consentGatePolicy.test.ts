@@ -6,6 +6,11 @@ describe('consent gate policy', () => {
     expect(isConsentGateBypassPath('/api/compliance/consents')).toBe(true);
     expect(isConsentGateBypassPath('/api/compliance/consents/required?portal=patient')).toBe(true);
     expect(isConsentGateBypassPath('/api/auth/me')).toBe(true);
+    expect(isConsentGateBypassPath('/api/auth/switch-clinic')).toBe(true);
+    expect(isConsentGateBypassPath('/api/iam/permissions')).toBe(true);
+    expect(isConsentGateBypassPath('/api/iam/types')).toBe(true);
+    expect(isConsentGateBypassPath('/api/iam/join-by-invite')).toBe(true);
+    expect(isConsentGateBypassPath('/api/compliance/consents/history')).toBe(true);
     expect(isConsentGateBypassPath('/api/organizations/self-service')).toBe(true);
     expect(isConsentGateBypassPath('/api/patients')).toBe(false);
     expect(isConsentGateBypassPath('/api/partner-network')).toBe(false);
