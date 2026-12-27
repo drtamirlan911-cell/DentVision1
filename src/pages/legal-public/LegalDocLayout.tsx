@@ -117,17 +117,17 @@ function renderLegalMarkdown(markdown: string): React.ReactNode[] {
  */
 export default function LegalDocLayout({ title, updatedAt, sections, consentType }: LegalDocLayoutProps) {
   const [publishedDocument, setPublishedDocument] = useState<PublishedLegalDocument | null>(null);
+  const requestedVersion = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('version') || undefined : undefined;
 
   useEffect(() => {
     let cancelled = false;
     setPublishedDocument(null);
     if (!consentType) return undefined;
-    const requestedVersion = new URLSearchParams(window.location.search).get('version') || undefined;
     api.getPublishedLegalConsentDocument(consentType, requestedVersion)
       .then((document) => { if (!cancelled) setPublishedDocument(document); })
       .catch(() => { if (!cancelled) setPublishedDocument(null); });
     return () => { cancelled = true; };
-  }, [consentType]);
+  }, [consentType, requestedVersion]);
 
   return (
     <div className="min-h-screen bg-surface-0 max-w-full overflow-x-hidden">
