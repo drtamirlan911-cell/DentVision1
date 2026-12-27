@@ -85,7 +85,7 @@ export default function Register({ onBack }: RegisterProps) {
     if (!validateOrganization()) return;
     setLoading(true);
     try {
-      const result = await apiRequest('/api/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) });
+      const result = await apiRequest('/api/auth/google', { method: 'POST', body: JSON.stringify({ idToken, role: role === 'patient' ? 'PATIENT' : undefined }) });
       if (!result?.accessToken) throw new Error('Сервер не вернул токен авторизации');
       setTokens(result.accessToken, result.refreshToken || null);
       setAccountCreated(true);
@@ -115,7 +115,7 @@ export default function Register({ onBack }: RegisterProps) {
     try {
       if (!accountCreated) {
         const parts = form.name.trim().split(/\s+/).filter(Boolean);
-        const result = await apiRequest('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: form.email.trim().toLowerCase(), password: form.password, firstName: form.firstName.trim() || parts[0] || 'Пользователь', lastName: form.lastName.trim() || parts.slice(1).join(' '), phone: form.phone.trim() || undefined }) });
+        const result = await apiRequest('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: form.email.trim().toLowerCase(), password: form.password, firstName: form.firstName.trim() || parts[0] || 'Пользователь', lastName: form.lastName.trim() || parts.slice(1).join(' '), phone: form.phone.trim() || undefined, role: role === 'patient' ? 'PATIENT' : undefined }) });
         if (!result?.accessToken) throw new Error('Сервер не вернул токен авторизации');
         setTokens(result.accessToken, result.refreshToken || null);
         setAccountCreated(true);
