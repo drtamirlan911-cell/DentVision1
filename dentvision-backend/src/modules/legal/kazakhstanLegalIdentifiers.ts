@@ -17,11 +17,6 @@ export type KazakhstanLegalIdentifierResult =
     };
 
 /**
- * Normalize and validate the identifiers used in Kazakhstan legal packages.
- * This is format validation only; it does not verify the entity in a registry,
- * IBAN ownership, or the signatory's legal authority.
- */
-/**
  * Verify the Kazakhstan IBAN check digits using ISO 7064 MOD 97-10.
  * Process one expanded character at a time so large values never lose
  * integer precision in JavaScript.
