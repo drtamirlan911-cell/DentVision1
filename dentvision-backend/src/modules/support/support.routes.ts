@@ -142,7 +142,7 @@ supportRouter.post('/tickets', async (req: AuthRequest,res) => {
         req,
         isAiProcessingObjection ? 'support.privacy_ai_objection.created' : isDataDeletionRequest ? 'support.personal_data_deletion.created' : 'support.ticket.created',
         created.id,
-        {category:created.category,status:created.status,priority:created.priority,privacyRequestKind:isAiProcessingObjection?'AUTOMATED_PROCESSING_OBJECTION':isDataDeletionRequest?'PERSONAL_DATA_ERASURE':null,responseSlaBusinessDays:isAiProcessingObjection?3:null},
+        {category:created.category,status:created.status,priority:created.priority,privacyRequestKind:isAiProcessingObjection?'AUTOMATED_PROCESSING_OBJECTION':isDataDeletionRequest?'PERSONAL_DATA_ERASURE':null,responseSlaBusinessDays:isAiProcessingObjection?'3':null},
       );
       await notifyStaff(
         tx,
