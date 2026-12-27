@@ -153,8 +153,11 @@ export async function upsertConsent(
       code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
     });
   }
-  if (version && version !== resolvedVersion) {
-    throw Object.assign(new Error('Consent version is not current'), { code: 'STALE_CONSENT_VERSION' });
+  // An affirmative consent must identify the exact immutable edition shown
+  // to the user. Never silently substitute the latest version at click time.
+  // Revocation remains available even after the current edition is unpublished.
+  if (accepted && (!version || version !== resolvedVersion)) {
+    throw Object.assign(new Error('Consent version is missing or no longer current'), { code: 'STALE_CONSENT_VERSION' });
   }
 
   return prisma.$transaction(async (tx) => {
