@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const legalRoutes = readFileSync(
+  resolve(process.cwd(), 'src/modules/legal/legal.routes.ts'),
+  'utf8',
+);
+
+function routeBlock(startMarker: string, endMarker: string): string {
+  const start = legalRoutes.indexOf(startMarker);
+  const end = legalRoutes.indexOf(endMarker, start);
+  if (start < 0 || end < 0) throw new Error(`Route markers not found: ${startMarker}`);
+  return legalRoutes.slice(start, end);
+}
+
+describe('legal administration route contracts', () => {
+  it('does not return 201 for incomplete or unsupported partner onboarding', () => {
+    const route = routeBlock("router.post('/partners'", "router.get('/partners/:id'");
+    expect(route).toContain('LEGAL_DOCUMENT_TYPES_UNSUPPORTED');
+    expect(route).toContain('LEGAL_TEMPLATES_MISSING');
+    expect(route).toContain('LEGAL_PACKAGE_INCOMPLETE');
+    expect(route.indexOf('if (result.missingTypes.length)')).toBeLessThan(route.indexOf('res.status(201)'));
+    expect(route.indexOf('if (!result.partner)')).toBeLessThan(route.indexOf('res.status(201)'));
+  });
+
+  it('binds the published version to the template named in the URL', () => {
+    const route = routeBlock("router.post('/templates/:id/publish'", "router.post('/templates/:id/archive'");
+    expect(route).toContain('where: { id: versionId, templateId }');
+    expect(route).toContain('LEGAL_CONSENT_DOCUMENT_NOT_READY');
+    expect(route).toContain('inspectLegalConsentDocument(version.content)');
+    expect(route).toContain('unresolvedVariables: readiness.unresolvedVariables');
+  });
+});
