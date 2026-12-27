@@ -81,3 +81,43 @@ CI run: `51757234693` for the inspected HEAD.
 - RLS, least-privilege production runtime role, PHI lifecycle/key rotation, encrypted backup/restore, staging API/database isolation, main branch protection and the wider RB-035/RB-041/RB-029/RB-033/RB-031 blockers remain open.
 
 **Release decision: NOT READY.** No function is marked complete solely because source code or a test contract was added; exact-HEAD CI, isolated runtime acceptance and qualified legal review remain required.
+
+## Continuation update — 2026-12-27 (partner onboarding and data-sharing gates)
+
+- Functional candidate inspected before this checkpoint-only documentation commit: `98b81344f0a8ea8c6c759ea8511d19e406745821`.
+- PR #372 remains OPEN / DRAFT against `main`; no merge, rebase, force-push, direct write to `main`, production deployment, production DB access, schema migration execution, patient-data access or live payment action was performed.
+- PR #355 and `backup/pr355-preserve-20261212` remain untouched.
+
+### Partner onboarding: keep the entry path short
+
+- Diagnostic-center and laboratory self-service onboarding still requires only organization name and city. Address, phone and contact email remain optional; BIN, IBAN, EDS and contract details are not requested to create the initial workspace.
+- Clarified the registration copy: legal attributes and contracts can be prepared later, before public catalogue publication and patient-data exchange. The workspace opens immediately for setup.
+- Removed a misleading “Comment” field from `OrganizationOnboarding.tsx`; it was not included in the API request and therefore never persisted. Renamed the main action to the clear Russian “Создать и открыть кабинет”.
+- Legal details are described as a separate owner-managed stage. The panel distinguishes profile/catalog preparation from patient-data processing and does not pretend that an internal confirmation is Kazakhstan EDS.
+- Public legal signup now fails closed if the published Terms or Privacy edition is missing or changes during signup. The form waits for exact published versions, pins links to those versions, disables the consent checkbox while documents are loading/unavailable, and records the same exact editions after account creation. This prevents a successful account creation followed by silently missing mandatory consent entries.
+
+### Patient-data exchange: gates only the sensitive workflows
+
+- Added reusable `partnerReferralVerification.ts` to recognize explicit lifecycle-managed organizations and require `ACTIVE_VERIFIED`, `APPROVED`, and `ecosystemVisible === true` before sharing clinical referral data. Legacy organizations that do not use the lifecycle fields remain compatible; a legacy `ecosystemVisible` property by itself is not treated as proof of the new lifecycle.
+- Diagnostic referrals already used the canonical partner validator; this cycle added contract coverage for the lifecycle status of both clinic and partner.
+- Dental laboratory assignment now also checks the clinic's canonical Organization status before attaching patient-bound lab work. The dental lab partner already requires its own complete verified lifecycle, active bilateral connection, approved work location/host consent and active service mapping.
+- Medical laboratory clinic referrals previously validated that the legacy laboratory row was active but did not require an active bilateral PartnerConnection or legal lifecycle. The route now requires both sides to be approved and an active connection whenever either side uses the explicit self-service verification lifecycle. It also selects only active laboratory tests.
+- These checks are limited to clinic-to-partner patient/clinical data exchange. They do not prevent partners from creating workspaces, setting up catalogues and work locations, preparing agreements, operating separate staff workflows, or capturing independent direct enquiries/walk-ins. Public medical-lab enquiry remains a separate flow that does not create a clinic patient or a clinical medical-lab order and requires privacy-notice acceptance.
+
+### Exact validation evidence at functional candidate `98b81344...`
+
+- Quality Gate: PASS (run `52150480459`).
+- RB-034 Context Diagnostic: PASS (run `52150480357`).
+- Android CI build: PASS (run `52150480427`; APK/device acceptance remains deferred by user direction).
+- Frontend lint: PASS and backend lint: PASS (CI run `52150480568`).
+- Root lint/test and E2E jobs in CI run `52150480568` were still IN PROGRESS at checkpoint time. Do not claim complete root unit-test or E2E acceptance from this snapshot.
+- Vercel Preview lookup returned no deployment for this exact SHA. No Preview acceptance is claimed. Earlier Preview lookups in this continuation encountered the team's build-rate-limit page; the exact SHA above did not yet have a deployment record.
+- A subsequent documentation-only commit updates this checkpoint; verify CI again against the final branch HEAD before claiming exact-HEAD completion.
+
+### Remaining release blockers
+
+- NCALayer/eGov provider integration and independent server-side certificate-chain/signature verification are still **not implemented**. Internal DentVision acknowledgement is not Kazakhstan EDS. New self-service organizations therefore remain pending until real provider verification and platform approval exist.
+- Legal wording and privacy/consent documents still require qualified Kazakhstan legal review and approval; code changes are not a legal opinion.
+- Data-residency and storage-location evidence, RLS/tenant isolation, least-privilege production runtime role, PHI encryption/key lifecycle/retention/deletion, encrypted backup/restore, sanitized staging acceptance, RB-029/RB-041, complete RB-035 financial lifecycle, RB-031 browser/CORS/WebSocket, and RB-033 main branch protection remain open.
+- No production readiness claim is made. The candidate remains **NOT READY for commercial release** until these blockers are addressed and exact-HEAD checks and controlled staging acceptance pass.
+
