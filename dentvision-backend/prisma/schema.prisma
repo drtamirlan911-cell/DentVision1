@@ -4654,6 +4654,7 @@ model LegalDocument {
 
   @@index([partnerId])
   @@index([templateId])
+  @@index([ecpVerificationStatus])
   @@map("legal_documents")
 }
 
