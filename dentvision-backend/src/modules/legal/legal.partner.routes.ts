@@ -127,45 +127,11 @@ router.use(async (req: any, res, next) => {
 
 router.get('/documents', async (req: any, res, next) => {
   try {
-    let docs = await prisma.legalDocument.findMany({
-      where: { partnerId: req.partner.id },
-      include: { template: true, versions: { orderBy: { version: 'desc' }, take: 1 } },
-      orderBy: { createdAt: 'desc' },
-    });
-    const hasRaw = (c: string) => /\{\{\w+\}\}/.test(c);
-    const partner = req.partner;
-    for (const doc of docs) {
-      if (hasRaw(doc.content)) {
-        const vars: Record<string, any> = {
-          PartnerName: partner.legalName || '',
-          PartnerBIN: partner.bin || '',
-          PartnerDirector: partner.director || '',
-          PartnerAddress: partner.address || '',
-          PartnerIBAN: partner.iban || '',
-          PartnerPhone: partner.phone || '',
-          PartnerEmail: partner.email || '',
-          ContractNumber: doc.documentNumber,
-          DocumentNumber: doc.documentNumber,
-        };
-        const type = partner.type;
-        const prefix = type === 'CLINIC' || type === 'CORPORATE' ? 'Clinic' : 'Partner';
-        vars[`${prefix}Name`] = partner.legalName || '';
-        vars[`${prefix}BIN`] = partner.bin || '';
-        vars[`${prefix}Director`] = partner.director || '';
-        vars[`${prefix}Address`] = partner.address || '';
-        vars[`${prefix}IBAN`] = partner.iban || '';
-        vars[`${prefix}Phone`] = partner.phone || '';
-        vars[`${prefix}Email`] = partner.email || '';
-        vars.ClinicIBAN = partner.iban || '';
-        vars.ClinicDirectorTitle = 'Директор';
-        const content = await buildDocumentContent(doc.templateId, vars);
-        await prisma.legalDocument.update({ where: { id: doc.id }, data: { content } });
-        await prisma.legalDocumentVersion.create({
-          data: { documentId: doc.id, version: doc.version + 1, content, status: 'DRAFT', changelog: 'Auto-regenerated', createdBy: req.user.id },
-        });
-      }
-    }
-    docs = await prisma.legalDocument.findMany({
+    if (!(await requireLegalOwner(req, res))) return;
+    // GET must be read-only: never re-render, mutate a legal document or create
+    // a version as a side effect of opening the documents list. Explicit
+    // regeneration remains a separate owner-only POST action.
+    const docs = await prisma.legalDocument.findMany({
       where: { partnerId: req.partner.id },
       include: { template: true, versions: { orderBy: { version: 'desc' }, take: 1 } },
       orderBy: { createdAt: 'desc' },
@@ -225,6 +191,7 @@ router.post('/documents/regenerate', async (req: any, res, next) => {
 
 router.get('/documents/:id', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const doc = await prisma.legalDocument.findFirst({
       where: { id: req.params.id, partnerId: req.partner.id },
       include: { template: true, versions: { orderBy: { version: 'desc' } }, auditLogs: { orderBy: { createdAt: 'desc' }, take: 10 } },
@@ -321,6 +288,7 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
 
 router.get('/partner', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const partner = await prisma.legalPartner.findUnique({
       where: { id: req.partner.id },
       select: { id: true, legalName: true, bin: true, director: true, address: true, iban: true, phone: true, email: true, type: true, plan: true },
@@ -344,6 +312,7 @@ router.put('/partner', async (req: any, res, next) => {
 
 router.get('/invoices', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const invoices = await prisma.legalInvoice.findMany({
       where: { partnerId: req.partner.id },
       orderBy: { createdAt: 'desc' },
@@ -354,6 +323,7 @@ router.get('/invoices', async (req: any, res, next) => {
 
 router.get('/documents/:id/export', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const doc = await prisma.legalDocument.findFirst({
       where: { id: req.params.id, partnerId: req.partner.id },
     });
@@ -367,6 +337,7 @@ router.get('/documents/:id/export', async (req: any, res, next) => {
 
 router.get('/history', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const logs = await prisma.legalAuditLog.findMany({
       where: { document: { partnerId: req.partner.id } },
       include: { document: { select: { documentNumber: true } } },
