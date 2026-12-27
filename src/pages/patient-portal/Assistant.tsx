@@ -169,7 +169,7 @@ export function Assistant() {
               className="min-h-11"
               loading={imageConsent.isPending}
               disabled={imageConsent.isPending}
-              onClick={() => imageConsent.mutate(false)}
+              onClick={() => imageConsent.mutate({ accepted: false })}
             >
               Отозвать прежнее разрешение
             </Button>
@@ -313,7 +313,7 @@ export function Assistant() {
                   variant="secondary"
                   loading={consent.isPending}
                   disabled={consent.isPending}
-                  onClick={() => consent.mutate(false)}
+                  onClick={() => consent.mutate({ accepted: false })}
                 >
                   Отозвать прежнее согласие
                 </Button>
@@ -339,7 +339,7 @@ export function Assistant() {
             <p className="text-sm font-medium text-txt-primary">ИИ-ассистент включён</p>
             <p className="text-xs text-txt-muted">Разрешение можно отозвать. После отзыва новые вопросы не будут отправляться в ИИ.</p>
           </div>
-          <Button variant="secondary" size="sm" className="min-h-11" loading={consent.isPending} onClick={() => consent.mutate(false)}>
+          <Button variant="secondary" size="sm" className="min-h-11" loading={consent.isPending} onClick={() => consent.mutate({ accepted: false })}>
             Отключить ассистента
           </Button>
         </Card>
