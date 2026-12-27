@@ -18,6 +18,7 @@ const TEMPLATE_TYPE_OPTIONS = [
   { value: 'MARKETPLACE_AGREEMENT', label: 'Договор маркетплейса' },
   { value: 'SUPPLIER_AGREEMENT', label: 'Договор с поставщиком' },
   { value: 'LECTURER_AGREEMENT', label: 'Договор с лектором' },
+  { value: 'ACADEMY_AGREEMENT', label: 'Договор с образовательной организацией' },
   { value: 'NDA', label: 'NDA' },
   { value: 'PRIVACY_POLICY', label: 'Политика конфиденциальности' },
   { value: 'TERMS_OF_SERVICE', label: 'Пользовательское соглашение' },
@@ -25,6 +26,9 @@ const TEMPLATE_TYPE_OPTIONS = [
   { value: 'COOKIE_POLICY', label: 'Политика Cookie' },
   { value: 'DPA', label: 'DPA' },
   { value: 'SLA', label: 'SLA' },
+  { value: 'PATIENT_DATA_CONSENT', label: 'Согласие пациента на обработку данных' },
+  { value: 'PATIENT_AI_CONSENT', label: 'Согласие пациента на текстовый ИИ' },
+  { value: 'PATIENT_AI_IMAGE_CONSENT', label: 'Согласие пациента на ИИ-анализ снимков' },
 ];
 
 const TYPE_BADGE: Record<string, 'gold' | 'info' | 'success' | 'warning' | 'default'> = {
@@ -34,12 +38,16 @@ const TYPE_BADGE: Record<string, 'gold' | 'info' | 'success' | 'warning' | 'defa
   MARKETPLACE_AGREEMENT: 'warning',
   SUPPLIER_AGREEMENT: 'info',
   LECTURER_AGREEMENT: 'gold',
+  ACADEMY_AGREEMENT: 'info',
   NDA: 'warning',
   PRIVACY_POLICY: 'info',
   TERMS_OF_SERVICE: 'gold',
   AI_POLICY: 'default',
   COOKIE_POLICY: 'default',
   DPA: 'warning',
+  PATIENT_DATA_CONSENT: 'warning',
+  PATIENT_AI_CONSENT: 'default',
+  PATIENT_AI_IMAGE_CONSENT: 'default',
   SLA: 'success',
 };
 
@@ -66,12 +74,14 @@ export default function LegalTemplates() {
 
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
-  const [form, setForm] = useState({ type: 'CONTRACT', name: '', description: '' });
+  const [form, setForm] = useState({ type: 'CLINIC_AGREEMENT', name: '', description: '' });
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [publishId, setPublishId] = useState<string | null>(null);
   /** Шаблон, архивирование которого ждёт подтверждения. */
   const [toArchive, setToArchive] = useState<{ id: string; name: string } | null>(null);
   const [publishVersion, setPublishVersion] = useState('');
+  const [editingTemplate, setEditingTemplate] = useState<{ id: string; name: string } | null>(null);
+  const [editorContent, setEditorContent] = useState('');
 
   const templates = useQuery({
     queryKey: ['legal', 'templates'],
@@ -88,9 +98,23 @@ export default function LegalTemplates() {
       qc.invalidateQueries({ queryKey: ['legal', 'templates'] });
       toast.success('Шаблон создан');
       setModal(false);
-      setForm({ type: 'CONTRACT', name: '', description: '' });
+      setForm({ type: 'CLINIC_AGREEMENT', name: '', description: '' });
     },
     onError: (e: any) => toast.error(e.message || 'Ошибка создания'),
+  });
+
+  const saveTemplateVersion = useMutation({
+    mutationFn: ({ id, content }: { id: string; content: string }) => apiRequest(`/api/legal/templates/${id}/versions`, {
+      method: 'POST',
+      body: JSON.stringify({ content, changelog: 'Новая редакция из редактора Legal Engine' }),
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['legal', 'templates'] });
+      toast.success('Создана новая версия в статусе «Черновик». Предыдущие версии не изменены.');
+      setEditingTemplate(null);
+      setEditorContent('');
+    },
+    onError: (error: any) => toast.error(error?.message || 'Не удалось сохранить новую версию'),
   });
 
   const publishTemplate = useMutation({
@@ -136,7 +160,7 @@ export default function LegalTemplates() {
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Поиск шаблонов..."
             className="pl-8 pr-3 py-1.5 rounded-lg bg-surface-2 border border-bdr-subtle text-sm text-txt-primary placeholder:text-txt-muted focus:outline-none focus:ring-1 focus:ring-dv-gold/50 w-full sm:w-56 min-h-11" />
         </div>
-        <Button icon={<Plus size={16} />} onClick={() => { setForm({ type: 'CONTRACT', name: '', description: '' }); setModal(true); }} className="min-h-11">
+        <Button icon={<Plus size={16} />} onClick={() => { setForm({ type: 'CLINIC_AGREEMENT', name: '', description: '' }); setModal(true); }} className="min-h-11">
           Создать шаблон
         </Button>
       </div>
@@ -150,7 +174,7 @@ export default function LegalTemplates() {
           icon={<FileText size={40} />}
           title="Нет шаблонов"
           description={search ? 'Измените поисковый запрос' : 'Создайте первый шаблон'}
-          action={!search ? <Button icon={<Plus size={16} />} onClick={() => { setForm({ type: 'CONTRACT', name: '', description: '' }); setModal(true); }}>Создать шаблон</Button> : undefined}
+          action={!search ? <Button icon={<Plus size={16} />} onClick={() => { setForm({ type: 'CLINIC_AGREEMENT', name: '', description: '' }); setModal(true); }}>Создать шаблон</Button> : undefined}
         />
       ) : (
         <Card padding="none">
@@ -219,7 +243,19 @@ export default function LegalTemplates() {
                                 <p className="text-xs text-txt-muted">Нет версий</p>
                               )}
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                icon={<FileText size={14} />}
+                                className="min-h-11"
+                                onClick={() => {
+                                  setEditingTemplate({ id: t.id, name: t.name || 'Без названия' });
+                                  setEditorContent(t.versions?.[0]?.content || '');
+                                }}
+                              >
+                                Новая редакция
+                              </Button>
                               {t.versions?.[0]?.status !== 'ARCHIVED' && (
                                 <Button size="sm" icon={<Send size={14} />} onClick={() => setPublishId(t.id)} className="min-h-11">
                                   Опубликовать версию
@@ -258,6 +294,51 @@ export default function LegalTemplates() {
           <div className="flex gap-2 pt-2">
             <Button type="submit" loading={createTemplate.isPending}>Создать шаблон</Button>
             <Button type="button" variant="ghost" onClick={() => setModal(false)}>Отмена</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!editingTemplate}
+        onClose={() => { setEditingTemplate(null); setEditorContent(''); }}
+        title={editingTemplate ? `Новая редакция: ${editingTemplate.name}` : 'Новая редакция'}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (editingTemplate && editorContent.trim().length >= 100) {
+              saveTemplateVersion.mutate({ id: editingTemplate.id, content: editorContent });
+            }
+          }}
+          className="space-y-3"
+        >
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs leading-5 text-txt-secondary">
+            Сохранение создаёт отдельную новую версию со статусом «Черновик». Опубликованные версии и уже созданные договоры не редактируются.
+          </div>
+          <label className="grid gap-1.5 text-xs text-txt-secondary">
+            Текст новой редакции
+            <textarea
+              value={editorContent}
+              onChange={(event) => setEditorContent(event.target.value)}
+              rows={18}
+              maxLength={250000}
+              required
+              spellCheck
+              className="min-h-[320px] w-full resize-y rounded-xl border border-bdr-subtle bg-surface-0 p-3 font-mono text-xs leading-5 text-txt-primary outline-none focus:border-dv-gold/60"
+              placeholder="Вставьте полный текст юридического документа в формате Markdown..."
+            />
+          </label>
+          <div className="flex items-center justify-between gap-3 text-xs text-txt-muted">
+            <span>{editorContent.length.toLocaleString('ru-RU')} / 250 000 символов</span>
+            <span>Минимум 100 символов</span>
+          </div>
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Button type="submit" loading={saveTemplateVersion.isPending} disabled={editorContent.trim().length < 100}>
+              Сохранить новую версию
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => { setEditingTemplate(null); setEditorContent(''); }}>
+              Отмена
+            </Button>
           </div>
         </form>
       </Modal>
