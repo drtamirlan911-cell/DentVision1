@@ -118,6 +118,7 @@ CI run: `51757234693` for the inspected HEAD.
 
 - NCALayer/eGov provider integration and independent server-side certificate-chain/signature verification are still **not implemented**. Internal DentVision acknowledgement is not Kazakhstan EDS. New self-service organizations therefore remain pending until real provider verification and platform approval exist.
 - Legal wording and privacy/consent documents still require qualified Kazakhstan legal review and approval; code changes are not a legal opinion.
+- Fresh-deployment sequencing: `dentvision-backend/prisma/seed-legal.ts` creates version-1 legal templates as `DRAFT` and does not publish them. Because public signup now correctly fails closed without a fully published Terms and Privacy edition, both documents must be reviewed and published by an authorized second reviewer **before opening public registration**. The seed step alone is not sufficient.
 - Data-residency and storage-location evidence, RLS/tenant isolation, least-privilege production runtime role, PHI encryption/key lifecycle/retention/deletion, encrypted backup/restore, sanitized staging acceptance, RB-029/RB-041, complete RB-035 financial lifecycle, RB-031 browser/CORS/WebSocket, and RB-033 main branch protection remain open.
 - No production readiness claim is made. The candidate remains **NOT READY for commercial release** until these blockers are addressed and exact-HEAD checks and controlled staging acceptance pass.
 
