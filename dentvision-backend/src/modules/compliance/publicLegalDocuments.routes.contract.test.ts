@@ -33,4 +33,12 @@ describe('public legal document delivery contract', () => {
     expect(layout).not.toContain('dangerouslySetInnerHTML');
     expect(layout).toContain('Предварительная редакция — не утверждена.');
   });
+  it('keeps legacy privacy and terms endpoints on the same published legal registry', () => {
+    expect(publicRoutes).toContain("servePublishedLegalText('privacy_policy', res)");
+    expect(publicRoutes).toContain("servePublishedLegalText('terms_of_service', res)");
+    expect(publicRoutes).not.toContain('const PRIVACY_POLICY =');
+    expect(publicRoutes).not.toContain('const TERMS_OF_SERVICE =');
+    expect(publicRoutes).toContain("code: 'LEGAL_DOCUMENT_NOT_PUBLISHED'");
+  });
+
 });
