@@ -27,7 +27,7 @@ export function OrganizationOnboarding({ kind, onComplete }: OnboardingProps) {
   const toast = useToast()
   const [mode, setMode] = useState<Mode>('choice')
   const [loading, setLoading] = useState(false)
-  const [form, setForm] = useState({ name: '', city: '', address: '', phone: '', email: '', comment: '' })
+  const [form, setForm] = useState({ name: '', city: '', address: '', phone: '', email: '' })
   const [inviteCode, setInviteCode] = useState('')
   const [preview, setPreview] = useState<{ name: string; role: string } | null>(null)
 
@@ -96,7 +96,7 @@ export function OrganizationOnboarding({ kind, onComplete }: OnboardingProps) {
             <div>
               <h2 className="text-lg font-semibold text-txt-primary">Создание рабочего пространства</h2>
               <p className="text-sm text-txt-muted mt-1">
-                Укажите основные данные — рабочее пространство создастся сразу, а проверка юридических данных проходит отдельно
+                Для старта достаточно названия и города. Юридические реквизиты и договоры можно добавить позже — до публикации в каталоге и передачи данных пациентов.
               </p>
             </div>
             <div className="space-y-3">
@@ -105,10 +105,9 @@ export function OrganizationOnboarding({ kind, onComplete }: OnboardingProps) {
               <Input label="Адрес" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="ул. Примерная 1" />
               <Input label="Телефон" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+7 7XX XXX XX XX" />
               <Input label="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="info@example.kz" />
-              <Input label="Комментарий" value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} placeholder="Услуги и специализация" />
             </div>
             <Button className="w-full min-h-11" loading={loading} onClick={handleRegister}>
-              Создать и открыть workspace
+              Создать и открыть кабинет
             </Button>
           </div>
         </Card>
