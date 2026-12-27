@@ -96,14 +96,20 @@ function ClaimPatientCard({ initialToken, onClaimed }: { initialToken: string; o
 export function PatientRecordGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['pp-me'],
     queryFn: () => api.apiRequest('/api/patient-portal/me'),
     retry: false,
   });
 
   if (isLoading) return <div className="mx-auto max-w-5xl p-4 sm:p-6"><TabLoader /></div>;
-  if (isError) return <div className="mx-auto max-w-5xl p-4 sm:p-6"><TabError onRetry={refetch} /></div>;
+  if (isError) {
+    // The server returns this before selecting any clinical fields when a
+    // patient card is linked but mandatory consent is still missing.
+    // Render the consent UI instead of treating the expected gate as an outage.
+    if ((error as any)?.code === 'CONSENT_REQUIRED') return <>{children}</>;
+    return <div className="mx-auto max-w-5xl p-4 sm:p-6"><TabError onRetry={refetch} /></div>;
+  }
   if (data?.noPatientRecord === true) {
     return (
       <ClaimPatientCard
