@@ -85,7 +85,14 @@ export function requiredVersionFor(type: string): string | null {
  */
 export function computeConsentStatus(
   required: RequiredConsent[],
-  existing: Array<{ type: string; version: string; accepted: boolean }>,
+  existing: Array<{
+    type: string;
+    version: string;
+    accepted: boolean;
+    documentHash?: string | null;
+    documentLocale?: string | null;
+    purposeCode?: string | null;
+  }>,
   audience: ConsentAudience,
 ): ConsentStatus {
   const byType = new Map(existing.map((c) => [c.type, c]));
@@ -95,10 +102,17 @@ export function computeConsentStatus(
     if (!audienceMatches(r, audience)) continue;
     const cur = byType.get(r.type);
     let status: ConsentState;
-    // Preserve a previously accepted current-version record while replacement text
-    // is reviewed; new users cannot accept an unpublished draft.
-    if (!cur || !cur.accepted) status = isConsentDocumentPublishable(r) ? 'missing' : 'unpublished';
-    else if (cur.version !== r.version) status = 'stale';
+    // A current Consent row is only a mutable status pointer. It is not
+    // evidence of which legal wording was displayed. Require a matching
+    // append-only acceptance event for the exact published text.
+    if (!isConsentDocumentPublishable(r)) status = 'unpublished';
+    else if (!cur || !cur.accepted) status = 'missing';
+    else if (
+      cur.version !== r.version
+      || cur.documentHash !== r.documentHash
+      || cur.documentLocale !== r.documentLocale
+      || cur.purposeCode !== r.purposeCode
+    ) status = 'stale';
     else status = 'accepted';
     items.push({
       type: r.type,
