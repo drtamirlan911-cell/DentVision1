@@ -3,6 +3,7 @@ import { hasVerifiedKazakhstanEds } from './legal.trust.service.js';
 
 describe('hasVerifiedKazakhstanEds', () => {
   const evidence = {
+    status: 'PUBLISHED',
     ecpStatus: 'signed',
     ecpProvider: 'NCALayer',
     ecpCertSerial: 'cert-serial-123',
@@ -36,5 +37,6 @@ describe('hasVerifiedKazakhstanEds', () => {
     expect(hasVerifiedKazakhstanEds({ ...evidence, ecpSignature: '' })).toBe(false);
     expect(hasVerifiedKazakhstanEds({ ...evidence, ecpSignedAt: 'not-a-date' })).toBe(false);
     expect(hasVerifiedKazakhstanEds({ ...evidence, ecpStatus: 'accepted' })).toBe(false);
+    expect(hasVerifiedKazakhstanEds({ ...evidence, status: 'DRAFT' })).toBe(false);
   });
 });
