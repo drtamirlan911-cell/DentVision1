@@ -1332,6 +1332,7 @@ export async function assignPersonRole(personId: string, roleId: string, scopeTy
 export async function removePersonRole(personId: string, roleId: string): Promise<any> { return apiRequest(`/api/iam/persons/${personId}/roles/${roleId}`, { method: 'DELETE' }); }
 export interface PatientAiStatus {
   linked: boolean;
+  ageEligible: boolean;
   consented: boolean;
   consentDocumentStatus: 'DRAFT' | 'PUBLISHED';
   consentDocumentLink: string | null;

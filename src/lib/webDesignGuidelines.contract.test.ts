@@ -801,4 +801,21 @@ describe('web design system contracts', () => {
     expect(support).toContain('в течение 3 рабочих дней')
   })
 
+  it('requires a verified adult DOB for AI medical-data processing', () => {
+    const age = read('dentvision-backend/src/modules/patient-portal/patientAge.ts')
+    const patientLink = read('dentvision-backend/src/modules/patient-portal/patientLink.ts')
+    const aiPatient = read('dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts')
+    const imageConsent = read('dentvision-backend/src/modules/ai/os/imageConsent.ts')
+    const api = read('src/utils/api.ts')
+    const ui = read('src/pages/patient-portal/Assistant.tsx')
+
+    expect(age).toContain('export function isAdultPatient')
+    expect(patientLink).toContain('select: { id: true, clinicId: true, birthDate: true }')
+    expect(aiPatient).toContain('!isAdultPatient(match.birthDate)')
+    expect(imageConsent).toContain('!isAdultPatient(patient.birthDate)')
+    expect(imageConsent).toContain('PATIENT_AGE_UNVERIFIED_OR_MINOR')
+    expect(api).toContain('ageEligible: boolean')
+    expect(ui).toContain('возраст пациента не подтверждён как 18+')
+  })
+
 })

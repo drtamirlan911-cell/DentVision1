@@ -9,6 +9,7 @@ import { normalizePhone } from '../crm/reminderEligibility.js';
 export interface PatientMatch {
   id: string;
   clinicId: string;
+  birthDate: Date | null;
   via: 'userId';
 }
 
@@ -40,7 +41,7 @@ export async function resolvePatientForUser(
       deletedAt: null,
       ...(effectiveClinicId ? { clinicId: effectiveClinicId } : {}),
     },
-    select: { id: true, clinicId: true },
+    select: { id: true, clinicId: true, birthDate: true },
   });
   return patient ? { ...patient, via: 'userId' } : null;
 }

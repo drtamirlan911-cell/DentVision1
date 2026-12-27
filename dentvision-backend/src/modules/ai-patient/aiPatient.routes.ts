@@ -12,6 +12,7 @@ import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
 import { authenticate } from '../../middleware/auth.js';
 import { resolvePatientForUser } from '../patient-portal/patientLink.js';
+import { isAdultPatient } from '../patient-portal/patientAge.js';
 import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
@@ -68,7 +69,8 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
       ok: true,
       data: {
         linked: Boolean(match),
-        consented: await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus),
+        ageEligible: Boolean(match && isAdultPatient(match.birthDate)),
+        consented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus),
         consentDocumentStatus: AI_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
         consentDocumentLink: AI_CONSENT_DOCUMENT?.link ?? null,
         imageAnalysisConsented: await hasCurrentConsent(req.user.id, 'ai_image_analysis', AI_IMAGE_CONSENT_DOCUMENT?.documentStatus),
@@ -98,6 +100,9 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
     }
 
     const accepted = req.body.accepted as boolean;
+    if (accepted && !isAdultPatient(patient.birthDate)) {
+      return res.status(403).json({ ok: false, error: 'ИИ-обработка недоступна: возраст пациента не подтверждён или требуется согласие законного представителя' });
+    }
     const record = await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted, req.ip || undefined);
     await auditFromReq(req, {
       action: accepted ? 'PATIENT_AI_CONSENT_ACCEPTED' : 'PATIENT_AI_CONSENT_REVOKED',
@@ -153,6 +158,9 @@ aiPatientRouter.post('/chat', async (req: AuthRequest, res) => {
       });
     }
 
+    if (!isAdultPatient(match.birthDate)) {
+      return res.status(403).json({ ok: false, error: 'ИИ-ассистент доступен только совершеннолетним пациентам с подтверждённой датой рождения' });
+    }
     if (!(await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus))) {
       return res.status(412).json({ ok: false, error: 'CONSENT_REQUIRED' });
     }

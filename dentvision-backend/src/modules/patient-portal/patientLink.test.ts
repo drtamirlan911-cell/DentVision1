@@ -35,11 +35,12 @@ describe('phone formatting helpers', () => {
 
 describe('resolvePatientForUser', () => {
   it('returns only the patient card already linked to this exact account', async () => {
-    findFirst.mockResolvedValueOnce({ id: 'p1', clinicId: 'c1' });
-    expect(await resolvePatientForUser(USER)).toEqual({ id: 'p1', clinicId: 'c1', via: 'userId' });
+    const birthDate = new Date('1990-01-01T00:00:00.000Z');
+    findFirst.mockResolvedValueOnce({ id: 'p1', clinicId: 'c1', birthDate });
+    expect(await resolvePatientForUser(USER)).toEqual({ id: 'p1', clinicId: 'c1', birthDate, via: 'userId' });
     expect(findFirst).toHaveBeenCalledWith({
       where: { userId: 'u1', deletedAt: null },
-      select: { id: true, clinicId: true },
+      select: { id: true, clinicId: true, birthDate: true },
     });
   });
 
