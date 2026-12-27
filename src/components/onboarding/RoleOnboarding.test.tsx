@@ -31,7 +31,19 @@ vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: ReactNode }) => children,
   useReducedMotion: () => true,
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => ({ "onboarding.welcome.start": "Начать настройку", "onboarding.welcome.skip": "Пропустить знакомство", "onboarding.welcome.close": "Закрыть знакомство" }[key] || key) }) }));
+vi.mock("react-i18next", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-i18next")>();
+  return {
+    ...actual,
+    useTranslation: () => ({
+      t: (key: string) => ({
+        "onboarding.welcome.start": "Начать настройку",
+        "onboarding.welcome.skip": "Пропустить знакомство",
+        "onboarding.welcome.close": "Закрыть знакомство",
+      }[key] || key),
+    }),
+  };
+});
 vi.mock("react-router-dom", () => ({
   useLocation: () => ({ pathname: "/ai" }),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,

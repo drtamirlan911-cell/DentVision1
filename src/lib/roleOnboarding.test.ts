@@ -42,7 +42,7 @@ describe("resolveRoleOnboardingScenario", () => {
     });
     expect(diagnostic.description).toContain("самостоятельных клиентов");
     expect(diagnostic.tasks.some((item) => item.id === "diagnostic.public-channel")).toBe(true);
-    expect(dentalLab.description).toContain("самостоятельных заказчиках");
+    expect(dentalLab.description).toContain("самостоятельным заказчикам");
     expect(dentalLab.tasks.some((item) => item.id === "lab.direct-channel")).toBe(true);
   });
 
