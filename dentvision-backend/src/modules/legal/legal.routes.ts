@@ -5,6 +5,7 @@ import { validate } from '../../middleware/validate.js';
 import prisma from '../../lib/prisma.js';
 import { getDashboardStats, createDocumentFromTemplate, changeDocumentStatus, onboardPartner } from './legal.service.js';
 import { writeAuditLog } from './legal.audit.js';
+import { auditFromReq } from '../compliance/audit.service.js';
 import { exportDocument } from './legal.export.js';
 import { explainDocument, diffVersions, checkConflicts } from './legal.ai.js';
 import { getPlatformSettings, updatePlatformSettings } from './legal.platform-settings.js';
@@ -42,13 +43,22 @@ router.get('/templates', async (_req, res, next) => {
 router.post('/templates', validate(createTemplateSchema), async (req, res, next) => {
   try {
     const { type, name, description, blocks, variables } = req.body;
-    const template = await prisma.legalTemplate.create({
-      data: { type, name, description, blocks, variables, createdBy: uid(req) },
+    const template = await prisma.$transaction(async (tx) => {
+      const created = await tx.legalTemplate.create({
+        data: { type, name, description, blocks, variables, createdBy: uid(req) },
+      });
+      await tx.legalTemplateVersion.create({
+        data: { templateId: created.id, version: 1, content: '', createdBy: uid(req) },
+      });
+      await auditFromReq(req, {
+        action: 'legal.template_created',
+        entity: 'legal_template',
+        entityId: created.id,
+        details: { type, name, version: 1, status: 'DRAFT' },
+      }, tx);
+      return created;
     });
-    await prisma.legalTemplateVersion.create({
-      data: { templateId: template.id, version: 1, content: '', createdBy: uid(req) },
-    });
-    res.status(201).json({ ok: true, data: template });
+    return res.status(201).json({ ok: true, data: template });
   } catch (err) { next(err); }
 });
 
@@ -59,29 +69,55 @@ router.get('/templates/:id', async (req, res, next) => {
       include: { versions: { orderBy: { version: 'desc' } } },
     });
     if (!template) return res.status(404).json({ ok: false, error: 'Template not found' });
-    res.json({ ok: true, data: template });
+    return res.json({ ok: true, data: template });
   } catch (err) { next(err); }
 });
 
 router.put('/templates/:id', validate(updateTemplateSchema), async (req, res, next) => {
   try {
-    const existing = await prisma.legalTemplate.findUnique({ where: { id: req.params.id as string } });
-    if (!existing) return res.status(404).json({ ok: false, error: 'Template not found' });
+    const templateId = String(req.params.id);
     const { name, description, blocks, variables } = req.body;
     const updateData: any = {};
     if (name !== undefined) updateData.name = name;
     if (description !== undefined) updateData.description = description;
     if (blocks !== undefined) updateData.blocks = blocks;
     if (variables !== undefined) updateData.variables = variables;
-    const newVersion = existing.currentVersion + 1;
-    const updated = await prisma.legalTemplate.update({
-      where: { id: req.params.id as string },
-      data: { ...updateData, currentVersion: newVersion },
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_templates" WHERE "id" = ${templateId} FOR UPDATE`;
+      const existing = await tx.legalTemplate.findUnique({ where: { id: templateId } });
+      if (!existing) return null;
+      const newVersion = existing.currentVersion + 1;
+      const template = await tx.legalTemplate.update({
+        where: { id: templateId },
+        data: { ...updateData, currentVersion: newVersion },
+      });
+      await tx.legalTemplateVersion.create({
+        data: {
+          templateId: template.id,
+          version: newVersion,
+          content: '',
+          status: 'DRAFT',
+          changelog: `Metadata updated; new draft v${newVersion}`,
+          createdBy: uid(req),
+        },
+      });
+      await auditFromReq(req, {
+        action: 'legal.template_metadata_updated',
+        entity: 'legal_template',
+        entityId: template.id,
+        details: {
+          fromVersion: existing.currentVersion,
+          toVersion: newVersion,
+          changedFields: Object.keys(updateData),
+          status: 'DRAFT',
+        },
+      }, tx);
+      return template;
     });
-    await prisma.legalTemplateVersion.create({
-      data: { templateId: updated.id, version: newVersion, content: '', changelog: `Version ${newVersion}`, createdBy: uid(req) },
-    });
-    res.json({ ok: true, data: updated });
+
+    if (!updated) return res.status(404).json({ ok: false, error: 'Template not found' });
+    return res.json({ ok: true, data: updated });
   } catch (err) { next(err); }
 });
 
@@ -106,6 +142,7 @@ router.post('/templates/:id/versions', async (req, res, next) => {
     }
 
     const version = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_templates" WHERE "id" = ${templateId} FOR UPDATE`;
       const template = await tx.legalTemplate.findUnique({ where: { id: templateId } });
       if (!template) return null;
       const nextVersion = template.currentVersion + 1;
@@ -113,7 +150,7 @@ router.post('/templates/:id/versions', async (req, res, next) => {
         where: { id: templateId },
         data: { currentVersion: nextVersion },
       });
-      return tx.legalTemplateVersion.create({
+      const created = await tx.legalTemplateVersion.create({
         data: {
           templateId,
           version: nextVersion,
@@ -123,6 +160,13 @@ router.post('/templates/:id/versions', async (req, res, next) => {
           createdBy: uid(req),
         },
       });
+      await auditFromReq(req, {
+        action: 'legal.template_version_created',
+        entity: 'legal_template',
+        entityId: templateId,
+        details: { versionId: created.id, version: nextVersion, status: 'DRAFT', changelog: changelog || null },
+      }, tx);
+      return created;
     });
 
     if (!version) return res.status(404).json({ ok: false, error: 'Шаблон не найден' });
@@ -132,54 +176,106 @@ router.post('/templates/:id/versions', async (req, res, next) => {
 
 router.post('/templates/:id/publish', async (req, res, next) => {
   try {
-    const versionId = req.body.versionId;
+    const versionId = String(req.body?.versionId || '');
     if (!versionId) return res.status(400).json({ ok: false, error: 'versionId required' });
     const templateId = String(req.params.id);
-    const version = await prisma.legalTemplateVersion.findFirst({
-      where: { id: versionId, templateId },
-      include: { template: { select: { id: true, type: true } } },
-    });
-    if (!version) return res.status(404).json({ ok: false, error: 'Version not found for this template' });
 
-    const approval = inspectLegalTemplateApproval(version.content);
-    if (!approval.ready) {
-      return res.status(409).json({
-        ok: false,
-        error: 'Шаблон нельзя опубликовать: требуется юридически проверенная редакция с указанным языком.',
-        code: 'LEGAL_TEMPLATE_NOT_APPROVED',
-        reason: approval.reason,
+    const publication = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_templates" WHERE "id" = ${templateId} FOR UPDATE`;
+      const version = await tx.legalTemplateVersion.findFirst({
+        where: { id: versionId, templateId },
+        include: { template: { select: { id: true, type: true } } },
       });
-    }
+      if (!version) return { error: { status: 404, body: { ok: false, error: 'Version not found for this template' } } };
 
-    const isPatientConsentTemplate = Object.values(CONSENT_LEGAL_TEMPLATE_TYPES).includes(String(version.template.type));
-    if (isPatientConsentTemplate) {
-      const readiness = inspectLegalConsentDocument(version.content);
-      if (!readiness.ready) {
-        return res.status(409).json({
-          ok: false,
-          error: 'Согласие нельзя опубликовать: заполните текст и метаданные юридического утверждения.',
-          code: 'LEGAL_CONSENT_DOCUMENT_NOT_READY',
-          reason: readiness.reason,
-          unresolvedVariables: readiness.unresolvedVariables,
-        });
+      const approval = inspectLegalTemplateApproval(version.content);
+      if (!approval.ready) {
+        return {
+          error: {
+            status: 409,
+            body: {
+              ok: false,
+              error: 'Шаблон нельзя опубликовать: требуется юридически проверенная редакция с указанным языком.',
+              code: 'LEGAL_TEMPLATE_NOT_APPROVED',
+              reason: approval.reason,
+            },
+          },
+        };
       }
-    }
 
-    const updated = await prisma.legalTemplateVersion.update({
-      where: { id: versionId },
-      data: { status: 'PUBLISHED', publishedAt: new Date(), approvedBy: uid(req) },
+      const isPatientConsentTemplate = Object.values(CONSENT_LEGAL_TEMPLATE_TYPES).includes(String(version.template.type));
+      if (isPatientConsentTemplate) {
+        const readiness = inspectLegalConsentDocument(version.content);
+        if (!readiness.ready) {
+          return {
+            error: {
+              status: 409,
+              body: {
+                ok: false,
+                error: 'Согласие нельзя опубликовать: заполните текст и метаданные юридического утверждения.',
+                code: 'LEGAL_CONSENT_DOCUMENT_NOT_READY',
+                reason: readiness.reason,
+                unresolvedVariables: readiness.unresolvedVariables,
+              },
+            },
+          };
+        }
+      }
+
+      const updated = await tx.legalTemplateVersion.update({
+        where: { id: versionId },
+        data: { status: 'PUBLISHED', publishedAt: new Date(), approvedBy: uid(req) },
+      });
+      await auditFromReq(req, {
+        action: 'legal.template_version_published',
+        entity: 'legal_template',
+        entityId: templateId,
+        details: {
+          versionId,
+          version: version.version,
+          type: version.template.type,
+          fromStatus: version.status,
+          toStatus: 'PUBLISHED',
+          approvedBy: uid(req),
+        },
+      }, tx);
+      return { updated };
     });
-    res.json({ ok: true, data: updated });
+
+    if ('error' in publication) return res.status(publication.error.status).json(publication.error.body);
+    return res.json({ ok: true, data: publication.updated });
   } catch (err) { next(err); }
 });
 
 router.post('/templates/:id/archive', async (req, res, next) => {
   try {
-    await prisma.legalTemplate.update({
-      where: { id: req.params.id as string },
-      data: { versions: { updateMany: { where: { status: 'PUBLISHED' }, data: { status: 'ARCHIVED' } } } },
+    const templateId = String(req.params.id);
+    const archived = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_templates" WHERE "id" = ${templateId} FOR UPDATE`;
+      const template = await tx.legalTemplate.findUnique({
+        where: { id: templateId },
+        select: { id: true, type: true, name: true },
+      });
+      if (!template) return null;
+      const versions = await tx.legalTemplateVersion.findMany({
+        where: { templateId, status: 'PUBLISHED' },
+        select: { id: true, version: true },
+        orderBy: { version: 'asc' },
+      });
+      await tx.legalTemplateVersion.updateMany({
+        where: { templateId, status: 'PUBLISHED' },
+        data: { status: 'ARCHIVED' },
+      });
+      await auditFromReq(req, {
+        action: 'legal.template_archived',
+        entity: 'legal_template',
+        entityId: templateId,
+        details: { type: template.type, name: template.name, archivedVersions: versions },
+      }, tx);
+      return versions;
     });
-    res.json({ ok: true });
+    if (!archived) return res.status(404).json({ ok: false, error: 'Template not found' });
+    return res.json({ ok: true, data: { archivedVersions: archived.length } });
   } catch (err) { next(err); }
 });
 
