@@ -53,13 +53,11 @@ function derivePlatformContractAliases(settings: Record<string, string>): Record
   };
 }
 
-function stripLegacyDemoValues(settings: Record<string, string>): Record<string, string> {
-  const legacyBundleKeys = ['PlatformDirector', 'PLATFORM_BIN', 'PLATFORM_ADDRESS', 'PLATFORM_IBAN'];
-  const isLegacyBundle = legacyBundleKeys.every((key) => settings[key] === LEGACY_DEMO_IDENTITY[key]);
-  if (!isLegacyBundle) return settings;
-
+export function stripLegacyDemoValues(settings: Record<string, string>): Record<string, string> {
   const sanitized = { ...settings };
   for (const [key, expected] of Object.entries(LEGACY_DEMO_IDENTITY)) {
+    // A partially edited legacy profile must not leak the remaining demo
+    // values into newly rendered agreements.
     if (sanitized[key] === expected) sanitized[key] = '';
   }
   return sanitized;
