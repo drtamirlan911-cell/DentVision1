@@ -56,6 +56,26 @@ describe('legal partner workflow security contracts', () => {
     expect(helper).not.toContain('prisma.legalDocumentVersion.update');
   });
 
+  it('refuses partner onboarding until every required template has a published version', () => {
+    const onboard = routeBlock(
+      legalRoutes,
+      "router.post('/onboard'",
+      "router.use(async (req: any, res, next) => {",
+    );
+    const service = read('dentvision-backend/src/modules/legal/legal.service.ts');
+    const start = service.indexOf('export async function onboardPartner');
+    const end = service.length;
+    const onboardingService = service.slice(start, end);
+    expect(onboard).toContain('LEGAL_TEMPLATES_MISSING');
+    expect(onboard).toContain('missingTypes');
+    expect(onboardingService).toContain('versions: { some: { status: \'PUBLISHED\' } }');
+    expect(onboardingService).toContain('if (missingTypes.length)');
+    expect(onboardingService.indexOf('if (missingTypes.length)')).toBeLessThan(
+      onboardingService.indexOf('prisma.legalPartner.create'),
+    );
+    expect(onboardingService).not.toContain('if (template) {');
+  });
+
   it('records an in-platform acknowledgement without claiming EDS or executing the contract', () => {
     const block = routeBlock(
       legalRoutes,
