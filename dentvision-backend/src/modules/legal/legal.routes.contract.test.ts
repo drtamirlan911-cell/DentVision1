@@ -35,9 +35,21 @@ describe('legal administration route contracts', () => {
     expect(route).not.toContain('legalTemplateVersion.update');
   });
 
+  it('appends a new DRAFT version through a transactional editor endpoint', () => {
+    const route = routeBlock("router.post('/templates/:id/versions'", "router.post('/templates/:id/publish'");
+    expect(route).toContain('content.trim().length < 100');
+    expect(route).toContain('content.length > 250_000');
+    expect(route).toContain('prisma.$transaction');
+    expect(route).toContain('currentVersion + 1');
+    expect(route).toContain("status: 'DRAFT'");
+    expect(route).toContain('legalTemplateVersion.create');
+    expect(route).not.toContain('legalTemplateVersion.update');
+  });
   it('binds the published version to the template named in the URL', () => {
     const route = routeBlock("router.post('/templates/:id/publish'", "router.post('/templates/:id/archive'");
     expect(route).toContain('where: { id: versionId, templateId }');
+    expect(route).toContain('LEGAL_TEMPLATE_NOT_APPROVED');
+    expect(route).toContain('inspectLegalTemplateApproval(version.content)');
     expect(route).toContain('LEGAL_CONSENT_DOCUMENT_NOT_READY');
     expect(route).toContain('inspectLegalConsentDocument(version.content)');
     expect(route).toContain('unresolvedVariables: readiness.unresolvedVariables');
