@@ -90,4 +90,23 @@ describe('legal administration route contracts', () => {
     expect(transition).toContain('contentRevision: doc.version');
   });
 
+  it('audits legal template creation, editing, publication and archival atomically', () => {
+    const create = routeBlock("router.post('/templates',", "router.get('/templates/:id'");
+    const update = routeBlock("router.put('/templates/:id',", "/**");
+    const version = routeBlock("router.post('/templates/:id/versions'", "router.post('/templates/:id/publish'");
+    const publish = routeBlock("router.post('/templates/:id/publish'", "router.post('/templates/:id/archive'");
+    const archive = routeBlock("router.post('/templates/:id/archive'", "router.get('/blocks'");
+
+    for (const route of [create, update, version, publish, archive]) {
+      expect(route).toContain('auditFromReq(req');
+      expect(route).toContain('legal_template');
+    }
+    for (const route of [update, version, publish, archive]) {
+      expect(route).toContain('prisma.$transaction');
+      expect(route).toContain('FOR UPDATE');
+    }
+    expect(publish).toContain("action: 'legal.template_version_published'");
+    expect(archive).toContain("action: 'legal.template_archived'");
+  });
+
 });
