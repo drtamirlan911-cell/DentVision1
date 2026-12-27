@@ -79,7 +79,7 @@ describe('legal partner workflow security contracts', () => {
   });
 
   it('completes only missing contract types for existing organizations', () => {
-    expect(trustService).toContain('createDraftDocumentsForPartner(existing, input.userId, { onlyMissing: true })');
+    expect(trustService).toContain('createDraftDocumentsForPartner(\n      partnerForDocuments,\n      input.userId,\n      detailsChanged ? {} : { onlyMissing: true },\n    )');
     const service = read('dentvision-backend/src/modules/legal/legal.service.ts');
     const helperStart = service.indexOf('export async function createDraftDocumentsForPartner');
     const helperEnd = service.indexOf('export async function onboardPartner', helperStart);
