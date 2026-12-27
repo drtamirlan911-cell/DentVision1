@@ -105,7 +105,12 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
       return res.status(403).json({ ok: false, error: 'ИИ-обработка недоступна: возраст пациента не подтверждён или требуется согласие законного представителя' });
     }
 
-    const record = await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted, req.ip || undefined);
+    const record = await upsertConsent(req.user.id, AI_CONSENT_TYPE, accepted, req.ip || undefined, undefined, {
+      audience: 'patient',
+      role: String(req.user.role || 'PATIENT'),
+      organizationId: req.user.organizationId,
+      sessionId: req.user.sessionId,
+    });
     await auditFromReq(req, {
       action: accepted ? 'PATIENT_AI_CONSENT_ACCEPTED' : 'PATIENT_AI_CONSENT_REVOKED',
       entity: 'consent',
