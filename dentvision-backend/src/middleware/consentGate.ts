@@ -54,13 +54,13 @@ function validateRequiredTypes(requiredTypes: string[] | undefined, audience: Co
  * Mandatory consent is checked against the current catalogue version. Any
  * database uncertainty is a temporary denial rather than an accidental grant.
  */
-export function requireConsent() {
+export function requireConsent(audienceOverride?: ConsentAudience) {
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       const user = req.user;
       if (!user) return res.status(401).json({ ok: false, error: 'Требуется авторизация' });
 
-      const status = await assertCurrentConsent(user.id, audienceForRequest(req));
+      const status = await assertCurrentConsent(user.id, audienceOverride || audienceForRequest(req));
       res.locals.consentStatus = status;
       return next();
     } catch (err) {
