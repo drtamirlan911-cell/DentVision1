@@ -32,9 +32,12 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
   })
 
   const accept = useMutation({
-    mutationFn: (type: string) => api.updateConsent(type, true),
+    mutationFn: ({ type, version }: { type: string; version: string }) => api.updateConsent(type, true, version),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['required-consents'] }),
-    onError: (e: any) => toast.error(e?.message || 'Не удалось сохранить согласие'),
+    onError: (e: any) => {
+      if (e?.code === 'STALE_CONSENT_VERSION') void queryClient.invalidateQueries({ queryKey: ['required-consents'] })
+      toast.error(e?.message || 'Не удалось сохранить согласие')
+    },
     onSettled: () => setAccepting(null),
   })
 
@@ -120,8 +123,8 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
                     {item.status === 'stale' ? ' · обновилась, нужно принять заново' : ''}
                   </p>
                 </div>
-                {item.link && item.type !== 'data_processing' && item.documentStatus !== 'DRAFT' ? (
-                  <Button size="sm" variant="primary" className="min-h-11" loading={accepting === item.type} onClick={() => { setAccepting(item.type); accept.mutate(item.type) }}>
+                {item.link && Boolean(item.requiredVersion) && item.type !== 'data_processing' && item.documentStatus !== 'DRAFT' ? (
+                  <Button size="sm" variant="primary" className="min-h-11" loading={accepting === item.type} onClick={() => { setAccepting(item.type); accept.mutate({ type: item.type, version: item.requiredVersion }) }}>
                     Принимаю
                   </Button>
                 ) : (
