@@ -7,7 +7,8 @@ import { setCsrfCookie } from './csrf.js';
 import type { AuthRequest, AuthUser } from '../types/index.js';
 import type { UserRole } from '@prisma/client';
 import { PARTNER_ROLE_BY_KEY } from '../lib/roleAccessRegistry.js';
-import { REQUIRED_CONSENTS, audienceForRole, computeConsentStatus } from '../modules/compliance/consent.catalog.js';
+import { audienceForRole } from '../modules/compliance/consent.catalog.js';
+import { getRequiredConsents } from '../modules/compliance/compliance.service.js';
 import { shouldEnforceConsentGate } from './consentGatePolicy.js';
 
 const ROLE_KEY_MAP: Record<string, UserRole> = {
@@ -370,16 +371,22 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     const consentGatePath = String(req.originalUrl || req.url || '').split('?')[0];
     if (shouldEnforceConsentGate(effectiveRole, consentGatePath, req.method)) {
       try {
-        const audience = audienceForRole({
+        let audience = audienceForRole({
           role: effectiveRole,
           organizationType: effectiveOrgType,
           personType: effectivePersonType,
         });
-        const existingConsents = await prisma.consent.findMany({
-          where: { userId: user.id },
-          select: { type: true, version: true, accepted: true },
-        });
-        const consentStatus = computeConsentStatus(REQUIRED_CONSENTS, existingConsents, audience);
+        // Compatibility accounts created before explicit PATIENT signup may
+        // still carry STUDENT as their global role. Only a direct patient-card
+        // link can move that request into the patient consent audience.
+        if (audience !== 'patient' && String(effectiveRole).toUpperCase() === 'STUDENT') {
+          const linkedPatient = await prisma.patient.findFirst({
+            where: { userId: user.id, deletedAt: null },
+            select: { id: true },
+          });
+          if (linkedPatient) audience = 'patient';
+        }
+        const consentStatus = await getRequiredConsents(user.id, audience);
         if (!consentStatus.allSatisfied) {
           return res.status(403).json({
             ok: false,
