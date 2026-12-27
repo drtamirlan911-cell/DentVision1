@@ -114,6 +114,87 @@ export function requiredLegalDocumentTypes(partnerType: string): string[] {
   return [...(DOCUMENTS_PER_TYPE[String(partnerType || '').trim().toUpperCase()] || [])];
 }
 
+const PARTNER_LEGAL_DETAIL_KEYS = new Set([
+  'ClinicDirectorTitle', 'ClinicLicense', 'ClinicBank', 'ClinicBIC', 'ClinicKBE',
+  'DiagnosticCenterDirectorTitle', 'DiagnosticCenterDoc', 'DiagnosticCenterLicense', 'DiagnosticCenterBank', 'DiagnosticCenterBIC',
+  'LabDirectorTitle', 'LabDirectorDoc', 'LabPermits', 'LabBank', 'LabBIC',
+  'SupplierDirectorDoc', 'SupplierDirectorTitle', 'SupplierBank', 'SupplierBIC', 'SupplierKBE',
+  'LecturerDoc', 'LecturerStatus', 'LecturerID', 'LecturerIIN', 'LecturerBank', 'LecturerBIC', 'LecturerInvoice',
+  'AcademyAuthority', 'AcademyBankDetails',
+  'ReceivingPartyBank', 'NDATerm', 'NDApenalty',
+]);
+
+/**
+ * Build a type-correct variable map for partner-specific legal snapshots.
+ * Extra legal details may only fill partner-owned placeholders; they cannot
+ * override DentVision's platform identity or banking variables.
+ */
+function buildPartnerTemplateVariables(partner: any): Record<string, any> {
+  const type = String(partner.type || '').trim().toUpperCase();
+  const prefix = ['CLINIC', 'CORPORATE'].includes(type) ? 'Clinic'
+    : type === 'DIAGNOSTIC_CENTER' ? 'DiagnosticCenter'
+    : ['LABORATORY', 'DENTAL_LAB'].includes(type) ? 'Lab'
+    : ['SUPPLIER', 'RESELLER'].includes(type) ? 'Supplier'
+    : type === 'LECTURER' ? 'Lecturer'
+    : type === 'EDUCATION_CENTER' ? 'Academy'
+    : 'Partner';
+  const commission = partner.commission == null ? null : Number(partner.commission);
+  const legalDetails = partner.legalDetails && typeof partner.legalDetails === 'object' && !Array.isArray(partner.legalDetails)
+    ? partner.legalDetails as Record<string, unknown>
+    : {};
+
+  const legalName = partner.legalName || '';
+  const bin = partner.bin || '';
+  const director = partner.director || '';
+  const address = partner.address || '';
+  const iban = partner.iban || '';
+  const phone = partner.phone || '';
+  const email = partner.email || '';
+
+  const variables: Record<string, any> = {
+    PartnerName: legalName,
+    PartnerBIN: bin,
+    PartnerDirector: director,
+    PartnerAddress: address,
+    PartnerIBAN: iban,
+    PartnerPhone: phone,
+    PartnerEmail: email,
+    [`${prefix}Name`]: legalName,
+    [`${prefix}BIN`]: bin,
+    [`${prefix}Director`]: director,
+    [`${prefix}Address`]: address,
+    [`${prefix}IBAN`]: iban,
+    [`${prefix}Phone`]: phone,
+    [`${prefix}Email`]: email,
+    ClinicIBAN: iban,
+    AcademyLegalName: type === 'EDUCATION_CENTER' ? legalName : '',
+    AcademyBIN: type === 'EDUCATION_CENTER' ? bin : '',
+    AcademyDirector: type === 'EDUCATION_CENTER' ? director : '',
+    AcademyAddress: type === 'EDUCATION_CENTER' ? address : '',
+    DisclosingParty: '',
+    ReceivingParty: legalName,
+    ReceivingPartyAddress: address,
+    ReceivingPartyBIN: bin,
+    ReceivingPartyIBAN: iban,
+    Commission: commission,
+    CommissionPercent: commission,
+    CommissionRate: commission,
+    LabCommission: commission,
+    MarketplaceCommission: commission,
+    Subscription: partner.subscriptionId || partner.plan || '',
+    Plan: partner.plan || '',
+    ContractNumber: '',
+    DocumentNumber: '',
+  };
+
+  for (const [key, value] of Object.entries(legalDetails)) {
+    if (PARTNER_LEGAL_DETAIL_KEYS.has(key) && value !== null && value !== undefined) {
+      variables[key] = String(value);
+    }
+  }
+  return variables;
+}
+
 /**
  * Create a new immutable draft snapshot for every required legal template.
  * Existing LegalDocument/LegalDocumentVersion rows are never overwritten.
@@ -178,49 +259,7 @@ export async function createDraftDocumentsForPartner(
     typesToCreate = requiredTypes.filter((requiredType) => !existingTypes.has(requiredType));
   }
 
-  const type = String(partner.type || '').toUpperCase();
-  const prefix = ['CLINIC', 'CORPORATE'].includes(type) ? 'Clinic'
-    : type === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
-    : ['LABORATORY', 'DENTAL_LAB'].includes(type) ? 'Laboratory'
-    : ['LECTURER', 'EDUCATION_CENTER'].includes(type) ? 'Lecturer'
-    : 'Supplier';
-
-  const commissionByType: Record<string, number | null> = {
-    CLINIC: 0,
-    CORPORATE: 0,
-    DIAGNOSTIC_CENTER: 7,
-    LABORATORY: 6,
-    DENTAL_LAB: 8,
-    SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
-    RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
-    EDUCATION_CENTER: null,
-    LECTURER: null,
-  };
-  const commission = partner.commission == null
-    ? commissionByType[type]
-    : Number(partner.commission);
-
-  const variables: Record<string, any> = {
-    PartnerName: partner.legalName || '',
-    PartnerBIN: partner.bin || '',
-    PartnerDirector: partner.director || '',
-    PartnerAddress: partner.address || '',
-    PartnerIBAN: partner.iban || '',
-    PartnerPhone: partner.phone || '',
-    PartnerEmail: partner.email || '',
-    [`${prefix}Name`]: partner.legalName || '',
-    [`${prefix}BIN`]: partner.bin || '',
-    [`${prefix}Director`]: partner.director || '',
-    [`${prefix}Address`]: partner.address || '',
-    [`${prefix}IBAN`]: partner.iban || '',
-    [`${prefix}Phone`]: partner.phone || '',
-    [`${prefix}Email`]: partner.email || '',
-    ClinicIBAN: partner.iban || '',
-    Subscription: '',
-    CommissionRate: commission,
-    ContractNumber: '',
-    DocumentNumber: '',
-  };
+  const variables = buildPartnerTemplateVariables(partner);
 
   const documents = [];
   for (const templateType of typesToCreate) {
@@ -282,57 +321,7 @@ export async function onboardPartner(data: any, createdBy: string) {
   const partner = await prisma.legalPartner.create({
     data: { ...data, type: partnerType, createdBy },
   });
-  const prefix = ['CLINIC', 'CORPORATE'].includes(partnerType) ? 'Clinic'
-    : ['SUPPLIER', 'RESELLER'].includes(partnerType) ? 'Supplier'
-    : partnerType === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
-    : ['LABORATORY', 'DENTAL_LAB'].includes(partnerType) ? 'Laboratory'
-    : ['LECTURER', 'EDUCATION_CENTER'].includes(partnerType) ? 'Lecturer'
-    : 'Partner';
-  const vars: Record<string, any> = {
-    [`${prefix}Name`]: data.legalName || '',
-    [`${prefix}BIN`]: data.bin || '',
-    [`${prefix}Director`]: data.director || '',
-    [`${prefix}Address`]: data.address || '',
-    [`${prefix}IBAN`]: data.iban || '',
-    [`${prefix}Phone`]: data.phone || '',
-    [`${prefix}Email`]: data.email || '',
-    PartnerName: data.legalName || '',
-    PartnerBIN: data.bin || '',
-    PartnerDirector: data.director || '',
-    PartnerAddress: data.address || '',
-    PartnerIBAN: data.iban || '',
-    PartnerPhone: data.phone || '',
-    PartnerEmail: data.email || '',
-  };
-  if (['SUPPLIER', 'RESELLER'].includes(partnerType)) {
-    vars.SupplierDirectorDoc = data.directorDoc || 'Устава';
-    vars.SupplierDirectorTitle = data.directorTitle || 'Директор';
-    vars.SupplierBank = data.bank || '';
-    vars.SupplierBIC = data.bic || '';
-    vars.SupplierKBE = data.kbe || '';
-  }
-  if (['CLINIC', 'CORPORATE', 'DIAGNOSTIC_CENTER'].includes(partnerType)) {
-    vars.ClinicBank = data.bank || '';
-    vars.ClinicBIC = data.bic || '';
-    vars.ClinicIBAN = data.iban || '';
-    vars.ClinicDirectorTitle = data.directorTitle || 'Директор';
-    vars.ClinicLicense = data.license || '';
-  }
-  vars.Subscription = data.subscription || '';
-  const canonicalCommissionByType: Record<string, number | null> = {
-    CLINIC: 0,
-    CORPORATE: 0,
-    DIAGNOSTIC_CENTER: 7,
-    LABORATORY: 6,
-    DENTAL_LAB: 8,
-    SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
-    RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
-    EDUCATION_CENTER: null,
-    LECTURER: null,
-  };
-  vars.CommissionRate = data.commission != null
-    ? Number(data.commission)
-    : canonicalCommissionByType[partnerType] ?? null;
+  const vars = buildPartnerTemplateVariables({ ...data, type: partnerType });
 
   const documents = [];
   for (const templateType of requiredTypes) {
