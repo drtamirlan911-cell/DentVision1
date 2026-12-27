@@ -1148,8 +1148,16 @@ export interface RequiredConsentItem {
   documentStatus?: 'DRAFT' | 'PUBLISHED';
   link?: string;
 }
-export async function getRequiredConsents(): Promise<{ audience: string; allSatisfied: boolean; pending: string[]; items: RequiredConsentItem[] }> { return apiRequest('/api/compliance/consents/required'); }
-export async function getPatientRequiredConsents(): Promise<{ audience: string; allSatisfied: boolean; pending: string[]; items: RequiredConsentItem[] }> { return apiRequest('/api/patient-portal/consents/required'); }
+export interface RequiredConsentStatus {
+  audience: string;
+  organizationId?: string | null;
+  organizationType?: string | null;
+  allSatisfied: boolean;
+  pending: string[];
+  items: RequiredConsentItem[];
+}
+export async function getRequiredConsents(): Promise<RequiredConsentStatus> { return apiRequest('/api/compliance/consents/required'); }
+export async function getPatientRequiredConsents(): Promise<RequiredConsentStatus> { return apiRequest('/api/patient-portal/consents/required'); }
 export async function updateConsent(type: string, accepted: boolean): Promise<any> { return apiRequest('/api/compliance/consents', { method: 'POST', body: JSON.stringify({ type, accepted }) }); }
 export async function getMedicalAccessLogs(patientId: string): Promise<any> { return apiRequest(`/api/compliance/medical/${patientId}`); }
 export async function getAIActions(): Promise<any> { return apiRequest('/api/compliance/ai'); }
