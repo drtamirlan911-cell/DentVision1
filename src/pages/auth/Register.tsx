@@ -1,6 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { apiRequest, setTokens, updateConsent } from '@/utils/api';
+import { apiRequest, getRequiredConsents, setTokens, updateConsent } from '@/utils/api';
 import { getRegistrationOrganizationHome, resolveRegistrationOrganizationType } from '@/lib/registrationIntent';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { Loader2, UserPlus, AlertTriangle } from 'lucide-react';
@@ -67,14 +67,21 @@ export default function Register({ onBack }: RegisterProps) {
   };
 
   const recordMandatoryConsents = async () => {
-    await updateConsent('terms_of_service', true);
-    await updateConsent('privacy_policy', true);
+    // Never turn a checkbox into acceptance of a draft or hash-unverified document.
+    // The post-login legal gate will keep protected workspaces closed until the
+    // approved version is published and the user explicitly accepts it.
+    const status = await getRequiredConsents();
+    for (const type of ['terms_of_service', 'privacy_policy']) {
+      const document = status.items.find((item) => item.type === type);
+      if (!document || document.status === 'accepted' || document.status === 'unpublished' || document.documentStatus === 'DRAFT') continue;
+      await updateConsent(type, true);
+    }
   };
 
   const finishGoogleSignup = async (idToken: string) => {
     setLocalError('');
     if (role === 'admin') { setLocalError('Администратор подключается к существующей клинике по приглашению владельца.'); return; }
-    if (!agreed) { setLocalError('Перед регистрацией откройте и примите пользовательское соглашение и политику конфиденциальности.'); return; }
+    if (!agreed) { setLocalError('Перед регистрацией подтвердите ознакомление с пользовательским соглашением и политикой конфиденциальности.'); return; }
     if (!validateOrganization()) return;
     setLoading(true);
     try {
@@ -95,7 +102,7 @@ export default function Register({ onBack }: RegisterProps) {
   const handleSubmit = async () => {
     setLocalError('');
     if (role === 'admin') { setLocalError('Администратор подключается к существующей клинике по приглашению владельца.'); return; }
-    if (!agreed) { setLocalError('Перед регистрацией откройте и примите пользовательское соглашение и политику конфиденциальности.'); return; }
+    if (!agreed) { setLocalError('Перед регистрацией подтвердите ознакомление с пользовательским соглашением и политикой конфиденциальности.'); return; }
     if (!accountCreated) {
       if (!form.name.trim()) { setLocalError('Введите имя'); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setLocalError('Введите корректный email'); return; }
@@ -154,7 +161,7 @@ export default function Register({ onBack }: RegisterProps) {
         </div>
         <label className="mt-5 flex items-start gap-3 text-xs text-txt-secondary">
           <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} className="mt-0.5" />
-          <span>Я принимаю <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">пользовательское соглашение</a> и <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">политику конфиденциальности</a>.</span>
+          <span>Я ознакомился с <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">пользовательским соглашением</a> и <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">политикой конфиденциальности</a> и принимаю только утверждённые и опубликованные редакции. Предварительные версии не считаются принятым юридическим документом.</span>
         </label>
         <button type="button" onClick={() => void handleSubmit()} disabled={loading} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-dv-gold px-4 text-sm font-semibold text-surface-0 disabled:opacity-60">{loading && <Loader2 size={16} className="animate-spin" />} {accountCreated ? 'Продолжить' : organizationType ? 'Создать аккаунт и рабочее пространство' : role === 'lecturer' ? 'Создать профиль лектора' : 'Создать аккаунт'}</button>
         {!accountCreated && <div className="mt-4"><GoogleSignInButton text="signup_with" onCredential={(idToken) => void finishGoogleSignup(idToken)} /></div>}
