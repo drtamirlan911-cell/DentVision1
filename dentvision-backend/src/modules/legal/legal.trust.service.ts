@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
-import { createDraftDocumentsForPartner, onboardPartner } from './legal.service.js';
+import { createDraftDocumentsForPartner, onboardPartner, requiredLegalDocumentTypes } from './legal.service.js';
 
 /**
  * Resolve the legal partner for the active DentVision organization.
