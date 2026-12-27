@@ -10,6 +10,9 @@ describe('organization legal verification release contract', () => {
     const start = route.indexOf("organizationsRouter.post('/me/verification'");
     const end = route.indexOf('organizationsRouter.post(', start + 1);
     const block = route.slice(start, end > start ? end : undefined);
+    expect(block).toContain('getLegalPartnerForContext(req.user!.id, id)');
+    expect(block).toContain('String(legal.partnerId) !== canonicalPartner.id');
+    expect(block).toContain("code: 'LEGAL_PARTNER_CONTEXT_MISMATCH'");
     expect(block).toContain('requiredLegalDocumentTypes(partner.type)');
     expect(block).toContain('missingTypes');
     expect(block).toContain("code: 'LEGAL_DOCUMENTS_MISSING'");
