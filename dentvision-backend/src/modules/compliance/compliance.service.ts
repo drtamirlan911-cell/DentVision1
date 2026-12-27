@@ -163,6 +163,11 @@ export async function upsertConsent(
   assertCurrentConsentVersion(accepted, version, catalogItem.version);
 
   return prisma.$transaction(async (tx) => {
+    // Serialize first-time and subsequent changes even when no Consent row
+    // exists yet. This keeps the prior-acceptance lookup and evidence event
+    // in the same order as the mutable Consent row update.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}), hashtext(${type}))`;
+
     const existing = await tx.consent.findUnique({
       where: { userId_type: { userId, type } },
       select: { version: true },
