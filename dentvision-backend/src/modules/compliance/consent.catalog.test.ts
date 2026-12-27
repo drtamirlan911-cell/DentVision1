@@ -39,7 +39,7 @@ describe('computeConsentStatus', () => {
   })
 
   it('marks an accepted current-version consent as accepted', () => {
-    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: true }], 'all')
+    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' }], 'all')
     expect(s.items.find((i) => i.type === 'terms')!.status).toBe('accepted')
   })
 
@@ -52,7 +52,7 @@ describe('computeConsentStatus', () => {
   })
 
   it('treats accepted:false as missing', () => {
-    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: false }], 'all')
+    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: false, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' }], 'all')
     expect(s.items.find((i) => i.type === 'terms')!.status).toBe('missing')
   })
 
@@ -63,7 +63,7 @@ describe('computeConsentStatus', () => {
 
   it('non-mandatory consents never block allSatisfied', () => {
     const s = computeConsentStatus(CATALOG, [
-      { type: 'terms', version: '2.0', accepted: true },
+      { type: 'terms', version: '2.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' },
     ], 'patient')
     // patient needs terms + data; marketing is optional
     expect(s.pending).toEqual(['data'])
@@ -75,7 +75,7 @@ describe('computeConsentStatus', () => {
   it('allSatisfied once every mandatory applicable consent is current', () => {
     const s = computeConsentStatus(CATALOG, [
       { type: 'terms', version: '2.0', accepted: true },
-      { type: 'offer', version: '3.0', accepted: true },
+      { type: 'offer', version: '3.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' },
     ], 'clinic')
     expect(s.allSatisfied).toBe(true)
     expect(s.pending).toEqual([])
@@ -107,19 +107,36 @@ describe('audienceForRole', () => {
     expect(status.allSatisfied).toBe(true);
   });
 
-  it('preserves current-version legacy acceptance while blocking new acceptance of draft clinical consent', () => {
-    const draft: RequiredConsent = {
+  it('does not treat a legacy accepted row as proof of the exact published document', () => {
+    const published: RequiredConsent = {
       type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Clinical data',
-      documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru',
-      mandatory: true, link: '/data-processing',
+      documentStatus: 'PUBLISHED', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru',
+      documentHash: 'b'.repeat(64), mandatory: true, link: '/data-processing',
     };
-    const existing = computeConsentStatus([draft], [{ type: 'data_processing', version: '1.0', accepted: true }], 'patient');
-    expect(existing.allSatisfied).toBe(true);
-    expect(existing.items[0].status).toBe('accepted');
+    const legacy = computeConsentStatus([published], [{ type: 'data_processing', version: '1.0', accepted: true }], 'patient');
+    expect(legacy.allSatisfied).toBe(false);
+    expect(legacy.items[0].status).toBe('stale');
 
-    const missing = computeConsentStatus([draft], [], 'patient');
-    expect(missing.allSatisfied).toBe(false);
-    expect(missing.items[0].status).toBe('unpublished');
+    const matchingEvidence = computeConsentStatus([published], [{
+      type: 'data_processing', version: '1.0', accepted: true,
+      documentHash: 'b'.repeat(64), documentLocale: 'ru', purposeCode: 'PATIENT_CLINICAL_DATA',
+    }], 'patient');
+    expect(matchingEvidence.allSatisfied).toBe(true);
+    expect(matchingEvidence.items[0].status).toBe('accepted');
+
+    const changedHash = computeConsentStatus([published], [{
+      type: 'data_processing', version: '1.0', accepted: true,
+      documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'PATIENT_CLINICAL_DATA',
+    }], 'patient');
+    expect(changedHash.items[0].status).toBe('stale');
+
+    const draft: RequiredConsent = { ...published, documentStatus: 'DRAFT', documentHash: null };
+    const unpublished = computeConsentStatus([draft], [{
+      type: 'data_processing', version: '1.0', accepted: true,
+      documentHash: 'b'.repeat(64), documentLocale: 'ru', purposeCode: 'PATIENT_CLINICAL_DATA',
+    }], 'patient');
+    expect(unpublished.allSatisfied).toBe(false);
+    expect(unpublished.items[0].status).toBe('unpublished');
   });
 
   it('builds server-derived metadata for consent accept and revoke events', () => {
