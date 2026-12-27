@@ -28,6 +28,34 @@ describe('legal partner workflow security contracts', () => {
     expect(block).not.toContain('prisma.legalDocumentVersion.create');
   });
 
+  it('creates fresh legal draft documents without mutating existing signed snapshots', () => {
+    const regenerate = routeBlock(
+      legalRoutes,
+      "router.post('/documents/regenerate'",
+      "router.get('/documents/:id'",
+    );
+    const profileUpdate = routeBlock(
+      legalRoutes,
+      "router.put('/partner'",
+      "router.get('/invoices'",
+    );
+    const service = read('dentvision-backend/src/modules/legal/legal.service.ts');
+    const helperStart = service.indexOf('export async function createDraftDocumentsForPartner');
+    const helperEnd = service.indexOf('export async function onboardPartner', helperStart);
+    const helper = service.slice(helperStart, helperEnd);
+
+    expect(regenerate).toContain('createDraftDocumentsForPartner(partner, req.user.id)');
+    expect(regenerate).not.toContain('prisma.legalDocument.update');
+    expect(regenerate).not.toContain('prisma.legalDocumentVersion.create');
+    expect(profileUpdate).toContain('normalizeKazakhstanLegalIdentifiers');
+    expect(profileUpdate).toContain('createDraftDocumentsForPartner(partner, req.user.id)');
+    expect(helper).toContain('requiredLegalDocumentTypes(partner.type)');
+    expect(helper).toContain('missingTypes');
+    expect(helper).toContain('createDocumentFromTemplate');
+    expect(helper).not.toContain('prisma.legalDocument.update');
+    expect(helper).not.toContain('prisma.legalDocumentVersion.update');
+  });
+
   it('records an in-platform acknowledgement without claiming EDS or executing the contract', () => {
     const block = routeBlock(
       legalRoutes,
