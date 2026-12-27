@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
-import { createDraftDocumentsForPartner, onboardPartner, requiredLegalDocumentTypes } from './legal.service.js';
+import { createDraftDocumentsForPartner, normalizePartnerLegalDetails, onboardPartner, requiredLegalDocumentTypes } from './legal.service.js';
 
 /**
  * Resolve the legal partner for the active DentVision organization.
@@ -55,10 +55,25 @@ export async function ensureLegalTrustPackage(input: {
   phone?: string | null;
   email?: string | null;
   commission?: number | null;
+  legalDetails?: Record<string, string> | null;
 }) {
   const existing = await getLegalPartnerForContext(input.userId, input.organizationId);
   if (existing) {
-    const completion = await createDraftDocumentsForPartner(existing, input.userId, { onlyMissing: true });
+    const requestedDetails = normalizePartnerLegalDetails(input.legalDetails);
+    const currentDetails = normalizePartnerLegalDetails(existing.legalDetails);
+    const detailsChanged = JSON.stringify(requestedDetails) !== JSON.stringify(currentDetails)
+      && Object.keys(requestedDetails).length > 0;
+    const partnerForDocuments = detailsChanged
+      ? await prisma.legalPartner.update({
+          where: { id: existing.id },
+          data: { legalDetails: { ...currentDetails, ...requestedDetails } },
+        })
+      : existing;
+    const completion = await createDraftDocumentsForPartner(
+      partnerForDocuments,
+      input.userId,
+      detailsChanged ? {} : { onlyMissing: true },
+    );
     const refreshed = await prisma.legalPartner.findUnique({
       where: { id: existing.id },
       include: { documents: { select: { id: true, status: true, templateId: true, version: true } } },
@@ -84,6 +99,7 @@ export async function ensureLegalTrustPackage(input: {
     phone: input.phone || '',
     email: input.email || '',
     commission: input.commission,
+    legalDetails: normalizePartnerLegalDetails(input.legalDetails),
   }, input.userId);
 
   if (result.unsupportedType || result.missingTypes.length || !result.partner) {
