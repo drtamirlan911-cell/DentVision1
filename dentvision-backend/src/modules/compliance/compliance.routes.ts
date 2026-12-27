@@ -23,7 +23,7 @@ import {
 import {
   REQUIRED_CONSENTS,
   audienceForRole,
-  type ConsentAudience,
+  audienceMatches,
 } from './consent.catalog.js';
 import { auditFromReq } from './audit.service.js';
 import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
@@ -84,15 +84,13 @@ complianceRouter.get('/consents', async (req: AuthRequest, res) => {
 
 complianceRouter.get('/consents/required', async (req: AuthRequest, res) => {
   try {
-    const explicit = req.query.audience as ConsentAudience | undefined;
-    const allowedAudiences: ConsentAudience[] = ['all', 'patient', 'clinic', 'supplier', 'center', 'lab', 'lecturer'];
-    const audience: ConsentAudience = explicit && allowedAudiences.includes(explicit)
-      ? explicit
-      : audienceForRole({
-          role: req.user!.role,
-          organizationType: (req.user as any)?.organizationType,
-          personType: (req.user as any)?.personType,
-        });
+    // The audience is derived from the authenticated role/context only.
+    // A query parameter must never let a caller select another party's consent set.
+    const audience = audienceForRole({
+      role: req.user!.role,
+      organizationType: (req.user as any)?.organizationType,
+      personType: (req.user as any)?.personType,
+    });
     const status = await getRequiredConsents(req.user!.id, audience);
     return res.json({ ok: true, data: { audience, ...status } } satisfies ApiResponse);
   } catch (error) {
@@ -110,6 +108,19 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
     const catalogItem = REQUIRED_CONSENTS.find((item) => item.type === type);
     if (!catalogItem) {
       return res.status(400).json({ ok: false, error: 'Неизвестный тип согласия', code: 'UNKNOWN_CONSENT' } satisfies ApiResponse);
+    }
+
+    const callerAudience = audienceForRole({
+      role: req.user!.role,
+      organizationType: (req.user as any)?.organizationType,
+      personType: (req.user as any)?.personType,
+    });
+    if (!audienceMatches(catalogItem, callerAudience)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Этот тип согласия не относится к вашему рабочему пространству',
+        code: 'CONSENT_NOT_APPLICABLE',
+      } satisfies ApiResponse);
     }
 
     // Consent is accepted only against the current catalog version. Clients

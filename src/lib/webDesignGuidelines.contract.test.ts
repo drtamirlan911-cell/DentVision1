@@ -712,4 +712,17 @@ describe('web design system contracts', () => {
     expect(policy).not.toContain('_ga')
   })
 
+
+  it('derives consent audience from the authenticated context and rejects non-applicable consent types', () => {
+    const routes = read('dentvision-backend/src/modules/compliance/compliance.routes.ts')
+    const catalog = read('dentvision-backend/src/modules/compliance/consent.catalog.ts')
+
+    expect(routes).toContain('const callerAudience = audienceForRole({')
+    expect(routes).toContain('if (!audienceMatches(catalogItem, callerAudience))')
+    expect(routes).toContain("code: 'CONSENT_NOT_APPLICABLE'")
+    expect(routes).toContain('const audience = audienceForRole({')
+    expect(routes).not.toContain('const explicit = req.query.audience')
+    expect(catalog).toContain('export function audienceMatches')
+  })
+
 })
