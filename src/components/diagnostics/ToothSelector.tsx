@@ -36,10 +36,13 @@ function Tooth({ num, selected, onClick }: { num: number; selected: boolean; onC
       aria-pressed={selected}
       title={`Зуб ${TOOTH_LABELS[num] || num}`}
       onClick={onClick}
-      className={cn('flex min-h-[44px] min-w-[36px] shrink-0 items-center justify-center rounded text-[10px] font-bold transition-all border', size, bg,
-        selected ? 'border-dv-gold/60 shadow-sm' : 'border-bdr-subtle')}
+      className="inline-flex h-11 w-9 shrink-0 items-center justify-center rounded p-0"
+      style={{ width: 36, minWidth: 36, flex: '0 0 36px' }}
     >
-      {num}
+      <span className={cn('flex items-center justify-center rounded border text-[10px] font-bold transition-colors', size, bg,
+        selected ? 'border-dv-gold/60 shadow-sm' : 'border-bdr-subtle')}>
+        {num}
+      </span>
     </button>
   );
 }
