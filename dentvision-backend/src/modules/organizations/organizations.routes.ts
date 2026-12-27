@@ -454,9 +454,17 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
     if (!(await hasOrganizationLegalOwnerAuthority(req.user!.id, org.id, org.type))) {
       return res.status(403).json({ ok: false, error: 'Юридические документы может оформлять только уполномоченный владелец организации', code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED' });
     }
-    const legalName = String(body.legalName || org.name).trim(); const bin = String(body.bin || org.taxId || '').trim();
-    const director = String(body.director || `${req.user!.firstName} ${req.user!.lastName}`).trim(); const address = String(body.address || org.address || '').trim(); const iban = String(body.iban || '').trim();
+    const legalName = String(body.legalName || org.name || '').trim();
+    const bin = String(body.bin || org.taxId || '').replace(/\\s+/g, '').trim();
+    const director = String(body.director || `${req.user!.firstName} ${req.user!.lastName}`).trim();
+    const address = String(body.address || org.address || '').trim();
+    const iban = String(body.iban || '').replace(/\\s+/g, '').trim().toUpperCase();
+    const phone = String(body.phone || org.phone || '').trim();
+    const email = String(body.email || org.email || req.user!.email || '').trim().toLowerCase();
     if (!legalName || !bin || !director || !address || !iban) return res.status(400).json({ ok: false, error: 'Заполните юридическое наименование, БИН/ИИН, руководителя, юридический адрес и IBAN.' });
+    if (!/^\\d{12}$/.test(bin)) return res.status(400).json({ ok: false, error: 'БИН/ИИН должен содержать ровно 12 цифр.', code: 'LEGAL_BIN_INVALID' });
+    if (!/^KZ[0-9A-Z]{18}$/.test(iban)) return res.status(400).json({ ok: false, error: 'IBAN должен иметь формат Казахстана: KZ и 18 буквенно-цифровых символов.', code: 'LEGAL_IBAN_INVALID' });
+    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({ ok: false, error: 'Проверьте контактный email.', code: 'LEGAL_EMAIL_INVALID' });
     const orgSettings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
     const laboratoryType = String(orgSettings.laboratoryType || '').toUpperCase();
     const legalTypeByOrganization: Record<string, string> = {
@@ -477,7 +485,7 @@ organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (
         code: 'LEGAL_ORGANIZATION_TYPE_UNSUPPORTED',
       });
     }
-    const pkg = await ensureLegalTrustPackage({ userId: req.user!.id, organizationId: org.id, type, legalName, bin, director, address, iban, phone: org.phone, email: org.email || req.user!.email });
+    const pkg = await ensureLegalTrustPackage({ userId: req.user!.id, organizationId: org.id, type, legalName, bin, director, address, iban, phone, email });
     const settings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
     const updated = await prisma.organization.update({ where: { id: org.id }, data: { taxId: bin, address, settings: { ...settings, lifecycle: 'SIGNATURE_PENDING', verification: 'SUBMITTED', ecosystemVisible: false, legal: { status: 'DOCUMENTS_READY', partnerId: pkg.partner.id, ownerSigned: false, platformSigned: false } } } });
     await auditFromReq(req, { action: 'organization.legal_package_created', entity: 'organization', entityId: org.id, details: { partnerId: pkg.partner.id } });
