@@ -330,31 +330,93 @@ router.get('/blocks', async (_req, res, next) => {
 router.post('/blocks', validate(createBlockSchema), async (req, res, next) => {
   try {
     const { name, category, content, variables } = req.body;
-    const block = await prisma.legalBlock.create({ data: { name, category, content, variables, createdBy: uid(req) } });
-    res.status(201).json({ ok: true, data: block });
+    const block = await prisma.$transaction(async (tx) => {
+      const created = await tx.legalBlock.create({
+        data: { name, category, content, variables, createdBy: uid(req) },
+      });
+      await auditFromReq(req, {
+        action: 'legal.block_created',
+        entity: 'legal_block',
+        entityId: created.id,
+        details: {
+          name,
+          category,
+          variables,
+          contentSha256: hashLegalContent(content),
+          status: 'ACTIVE',
+        },
+      }, tx);
+      return created;
+    });
+    return res.status(201).json({ ok: true, data: block });
   } catch (err) { next(err); }
 });
 
 router.put('/blocks/:id', validate(updateBlockSchema), async (req, res, next) => {
   try {
+    const blockId = String(req.params.id);
     const { name, category, content, variables } = req.body;
     const updateData: any = {};
     if (name !== undefined) updateData.name = name;
     if (category !== undefined) updateData.category = category;
     if (content !== undefined) updateData.content = content;
     if (variables !== undefined) updateData.variables = variables;
-    const block = await prisma.legalBlock.update({ where: { id: req.params.id as string }, data: updateData });
-    res.json({ ok: true, data: block });
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_blocks" WHERE "id" = ${blockId} FOR UPDATE`;
+      const existing = await tx.legalBlock.findUnique({ where: { id: blockId } });
+      if (!existing) return null;
+      const block = await tx.legalBlock.update({ where: { id: blockId }, data: updateData });
+      await auditFromReq(req, {
+        action: 'legal.block_updated',
+        entity: 'legal_block',
+        entityId: blockId,
+        details: {
+          name: block.name,
+          category: block.category,
+          changedFields: Object.keys(updateData),
+          fromContentSha256: hashLegalContent(existing.content),
+          toContentSha256: hashLegalContent(block.content),
+          fromActive: existing.isActive,
+          toActive: block.isActive,
+        },
+      }, tx);
+      return block;
+    });
+    if (!updated) return res.status(404).json({ ok: false, error: 'Legal block not found' });
+    return res.json({ ok: true, data: updated });
   } catch (err) { next(err); }
 });
 
 router.delete('/blocks/:id', async (req, res, next) => {
   try {
-    await prisma.legalBlock.update({ where: { id: req.params.id as string }, data: { isActive: false } });
-    res.json({ ok: true });
+    const blockId = String(req.params.id);
+    const archived = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_blocks" WHERE "id" = ${blockId} FOR UPDATE`;
+      const existing = await tx.legalBlock.findUnique({ where: { id: blockId } });
+      if (!existing) return null;
+      const block = await tx.legalBlock.update({
+        where: { id: blockId },
+        data: { isActive: false },
+      });
+      await auditFromReq(req, {
+        action: 'legal.block_archived',
+        entity: 'legal_block',
+        entityId: blockId,
+        details: {
+          name: block.name,
+          category: block.category,
+          contentSha256: hashLegalContent(existing.content),
+          fromActive: existing.isActive,
+          toActive: false,
+        },
+      }, tx);
+      return block;
+    });
+    if (!archived) return res.status(404).json({ ok: false, error: 'Legal block not found' });
+    return res.json({ ok: true, data: { id: archived.id, isActive: archived.isActive } });
   } catch (err) { next(err); }
 });
-
 router.get('/partners', async (_req, res, next) => {
   try {
     const partners = await prisma.legalPartner.findMany({
