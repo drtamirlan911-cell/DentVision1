@@ -87,6 +87,11 @@ router.put('/templates/:id', validate(updateTemplateSchema), async (req, res, ne
       await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_templates" WHERE "id" = ${templateId} FOR UPDATE`;
       const existing = await tx.legalTemplate.findUnique({ where: { id: templateId } });
       if (!existing) return null;
+      const latestVersion = await tx.legalTemplateVersion.findFirst({
+        where: { templateId },
+        orderBy: { version: 'desc' },
+        select: { content: true },
+      });
       const newVersion = existing.currentVersion + 1;
       const template = await tx.legalTemplate.update({
         where: { id: templateId },
@@ -96,9 +101,9 @@ router.put('/templates/:id', validate(updateTemplateSchema), async (req, res, ne
         data: {
           templateId: template.id,
           version: newVersion,
-          content: '',
+          content: latestVersion?.content || '',
           status: 'DRAFT',
-          changelog: `Metadata updated; new draft v${newVersion}`,
+          changelog: `Metadata updated; draft copied from previous content at v${newVersion}`,
           createdBy: uid(req),
         },
       });
