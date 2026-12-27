@@ -122,7 +122,8 @@ export default function LegalDocLayout({ title, updatedAt, sections, consentType
     let cancelled = false;
     setPublishedDocument(null);
     if (!consentType) return undefined;
-    api.getPublishedLegalConsentDocument(consentType)
+    const requestedVersion = new URLSearchParams(window.location.search).get('version') || undefined;
+    api.getPublishedLegalConsentDocument(consentType, requestedVersion)
       .then((document) => { if (!cancelled) setPublishedDocument(document); })
       .catch(() => { if (!cancelled) setPublishedDocument(null); });
     return () => { cancelled = true; };
