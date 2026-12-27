@@ -21,6 +21,7 @@ export const LEGAL_TEMPLATE_FILE_TYPES = {
   'marketplace-offer.md': 'MARKETPLACE_AGREEMENT',
   'patient-personal-data-consent.md': 'PATIENT_DATA_CONSENT',
   'patient-ai-consent.md': 'PATIENT_AI_CONSENT',
+  'patient-ai-image-consent.md': 'PATIENT_AI_IMAGE_CONSENT',
 } as const;
 
 export type LegalTemplateSourceFile = keyof typeof LEGAL_TEMPLATE_FILE_TYPES;
