@@ -255,21 +255,21 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
       return res.status(400).json({ ok: false, error: `Заполните реквизиты: ${missing.map(k => labels[k] || k).join(', ')}` });
     }
 
-    // Temporary signing layer until Kazakhstan EDS/NCA is connected.
-    // This is an auditable electronic acceptance record, NOT a Kazakhstan EDS.
-    // The provider abstraction can later replace this evidence without changing
-    // the Contract/Consent workflow.
-    const signedAt = new Date();
+    // This endpoint records an explicit in-platform acknowledgement only.
+    // It must never write ecpStatus='signed', publish a legal document, or
+    // satisfy an EDS-based verification requirement. Real EDS will be handled
+    // by a verified NCALayer / eGov integration and its server callback.
+    const acknowledgedAt = new Date();
     const nonce = randomBytes(24).toString('hex');
     const evidencePayload = [
-      'DentVision-Electronic-Acceptance-v1',
+      'DentVision-Acknowledgement-Only-v1',
       doc.id,
       String(doc.version),
       req.partner.id,
       req.legalOrganizationId || '',
       req.user?.id || '',
       req.user?.email || '',
-      signedAt.toISOString(),
+      acknowledgedAt.toISOString(),
       req.ip || '',
       req.headers['user-agent'] || '',
       nonce,
@@ -277,34 +277,19 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
     ].join('|');
     const evidenceHash = createHash('sha256').update(evidencePayload, 'utf8').digest('hex');
 
-    const updated = await prisma.legalDocument.update({
-      where: { id: doc.id },
-      data: {
-        status: 'PUBLISHED',
-        approvedBy: req.user?.id,
-        ecpSignedAt: signedAt,
-        ecpStatus: 'signed',
-        ecpProvider: 'DentVision Electronic Acceptance',
-        ecpSignature: evidenceHash,
-      },
-    });
-    await prisma.legalDocumentVersion.create({
-      data: { documentId: doc.id, version: doc.version + 1, content: doc.content, status: 'PUBLISHED', changelog: 'Подписан электронным подтверждением DentVision; EDS pending', createdBy: req.user?.id },
-    });
     await writeAuditLog({
       documentId: doc.id,
-      action: 'STATUS_CHANGED',
+      action: 'OWNER_ACKNOWLEDGEMENT_EDS_PENDING',
       fromStatus: doc.status,
-      toStatus: 'PUBLISHED',
+      toStatus: doc.status,
       fromVersion: doc.version,
-      toVersion: doc.version + 1,
+      toVersion: doc.version,
       diff: {
-        signed: true,
-        signatureMethod: 'DENTVISION_ELECTRONIC_ACCEPTANCE',
+        acknowledged: true,
+        signatureMethod: 'DENTVISION_ACKNOWLEDGEMENT_ONLY',
         assuranceLevel: 'L1',
-        provider: 'DentVision Electronic Acceptance',
         evidenceHash,
-        signedAt: signedAt.toISOString(),
+        acknowledgedAt: acknowledgedAt.toISOString(),
         organizationId: req.legalOrganizationId || null,
         signerUserId: req.user?.id || null,
         signerEmail: req.user?.email || null,
@@ -315,17 +300,19 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
       },
       performedBy: req.user?.id,
     });
-    res.json({
+    res.status(202).json({
       ok: true,
       data: {
-        ...updated,
+        acknowledged: true,
+        documentId: doc.id,
+        documentStatus: doc.status,
         signature: {
-          method: 'DENTVISION_ELECTRONIC_ACCEPTANCE',
+          method: 'DENTVISION_ACKNOWLEDGEMENT_ONLY',
           assuranceLevel: 'L1',
           evidenceHash,
-          signedAt,
+          acknowledgedAt,
           edsStatus: 'PENDING_INTEGRATION',
-          legalNote: 'Это электронное подтверждение внутри DentVision, а не ЭЦП Казахстана.',
+          legalNote: 'Зафиксировано только ознакомление внутри DentVision. Документ не подписан ЭЦП НУЦ РК и не считается исполненным для юридической верификации организации.',
         },
       },
     });
