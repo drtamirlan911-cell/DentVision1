@@ -23,6 +23,36 @@ const LEGACY_DEMO_IDENTITY: Record<string, string> = {
   DentVisionEmail: 'legal@dentvision.kz',
 };
 
+function derivePlatformContractAliases(settings: Record<string, string>): Record<string, string> {
+  const legalName = String(settings.PlatformLegalName || '').trim();
+  const director = String(settings.PlatformDirector || '').trim();
+  const directorTitle = String(settings.PlatformDirectorTitle || '').trim();
+  const directorAuthority = String(settings.PlatformDirectorDoc || '').trim();
+  const bank = String(settings.PLATFORM_BANK || '').trim();
+  const bic = String(settings.PLATFORM_BIC || '').trim();
+  const iban = String(settings.PLATFORM_IBAN || '').trim();
+  const kbe = String(settings.PLATFORM_KBE || '').trim();
+
+  const authority = [directorTitle, directorAuthority].filter(Boolean).join(', ');
+  const bankDetails = [
+    bank,
+    bic ? `БИК ${bic}` : '',
+    iban ? `IBAN ${iban}` : '',
+    kbe ? `КБЕ ${kbe}` : '',
+  ].filter(Boolean).join('; ');
+
+  return {
+    ...settings,
+    PlatformBIN: settings.PLATFORM_BIN || '',
+    PlatformAddress: settings.PLATFORM_ADDRESS || '',
+    PlatformLegalName: legalName,
+    DisclosingParty: legalName,
+    PlatformDirector: director,
+    PlatformAuthority: authority,
+    PlatformBankDetails: bankDetails,
+  };
+}
+
 function stripLegacyDemoValues(settings: Record<string, string>): Record<string, string> {
   const legacyBundleKeys = ['PlatformDirector', 'PLATFORM_BIN', 'PLATFORM_ADDRESS', 'PLATFORM_IBAN'];
   const isLegacyBundle = legacyBundleKeys.every((key) => settings[key] === LEGACY_DEMO_IDENTITY[key]);
@@ -57,18 +87,18 @@ export async function getPlatformSettings(): Promise<Record<string, string>> {
       SETTINGS_ID,
     );
     if (rows?.length > 0) {
-      return stripLegacyDemoValues({ ...PLATFORM_INFO, ...(rows[0].settings as Record<string, string>) });
+      return derivePlatformContractAliases(stripLegacyDemoValues({ ...PLATFORM_INFO, ...(rows[0].settings as Record<string, string>) }));
     }
   } catch {
     // Table not ready yet or query failed — fall back to defaults below.
   }
-  return { ...PLATFORM_INFO };
+  return derivePlatformContractAliases({ ...PLATFORM_INFO });
 }
 
 export async function updatePlatformSettings(updates: Record<string, string>): Promise<Record<string, string>> {
   await ensureTable();
   const current = await getPlatformSettings();
-  const merged = { ...current, ...updates };
+  const merged = derivePlatformContractAliases({ ...current, ...updates });
   await prisma.$executeRawUnsafe(
     `INSERT INTO "${TABLE}" (id, settings, updated_at) VALUES ($1, $2::jsonb, NOW())
      ON CONFLICT (id) DO UPDATE SET settings = $2::jsonb, updated_at = NOW()`,
