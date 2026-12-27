@@ -4,28 +4,35 @@ import { PLATFORM_INFO } from './legal.constants.js';
 const TABLE = 'legal_platform_settings';
 const SETTINGS_ID = 'platform_defaults';
 
-const LEGACY_DEMO_VALUES = new Set([
-  'Тамирлан Нариманулы',
-  '123456789012',
-  'KZ123456789012345678',
-  'Республика Казахстан, г. Алматы, ул. Достык, д. 200',
-  '+7 (727) 111-22-33',
-  'legal@dentvision.kz',
-  'Kaspi Bank',
-  'KASPKZKA',
-  '17',
-  '3%',
-  '3% от суммы Заказа',
-  'Устава',
-]);
+const LEGACY_DEMO_IDENTITY: Record<string, string> = {
+  PlatformDirector: 'Тамирлан Нариманулы',
+  PLATFORM_BIN: '123456789012',
+  PLATFORM_ADDRESS: 'Республика Казахстан, г. Алматы, ул. Достык, д. 200',
+  PLATFORM_PHONE: '+7 (727) 111-22-33',
+  PLATFORM_EMAIL: 'legal@dentvision.kz',
+  PLATFORM_IBAN: 'KZ123456789012345678',
+  PLATFORM_BANK: 'Kaspi Bank',
+  PLATFORM_BIC: 'KASPKZKA',
+  PLATFORM_KBE: '17',
+  DentVisionBIN: '123456789012',
+  DentVisionAddress: 'Республика Казахстан, г. Алматы, ул. Достык, д. 200',
+  DentVisionAccount: 'KZ123456789012345678',
+  DentVisionBank: 'Kaspi Bank',
+  DentVisionBIC: 'KASPKZKA',
+  DentVisionPhone: '+7 (727) 111-22-33',
+  DentVisionEmail: 'legal@dentvision.kz',
+};
 
 function stripLegacyDemoValues(settings: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(settings).map(([key, value]) => [
-      key,
-      LEGACY_DEMO_VALUES.has(String(value).trim()) ? '' : value,
-    ]),
-  );
+  const legacyBundleKeys = ['PlatformDirector', 'PLATFORM_BIN', 'PLATFORM_ADDRESS', 'PLATFORM_IBAN'];
+  const isLegacyBundle = legacyBundleKeys.every((key) => settings[key] === LEGACY_DEMO_IDENTITY[key]);
+  if (!isLegacyBundle) return settings;
+
+  const sanitized = { ...settings };
+  for (const [key, expected] of Object.entries(LEGACY_DEMO_IDENTITY)) {
+    if (sanitized[key] === expected) sanitized[key] = '';
+  }
+  return sanitized;
 }
 
 async function ensureTable(): Promise<void> {
