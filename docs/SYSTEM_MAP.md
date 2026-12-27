@@ -5,15 +5,15 @@
 ## Summary
 
 - Mounted routers: **73**
-- Unique route declarations reachable from the backend entrypoint: **878**
-- Mounted route occurrences after router prefixes: **896**
-- Extracted client request contracts: **939** across **56** source files
-- Routes with static client path and HTTP-method matches: **396**
-- Routes with dynamic/template client and HTTP-method matches: **352**
+- Unique route declarations reachable from the backend entrypoint: **880**
+- Mounted route occurrences after router prefixes: **898**
+- Extracted client request contracts: **950** across **56** source files
+- Routes with static client path and HTTP-method matches: **400**
+- Routes with dynamic/template client and HTTP-method matches: **354**
 - Routes with a path match but incompatible client HTTP method: **0**
-- Routes without a detected client path/method contract: **148**
+- Routes without a detected client path/method contract: **144**
 - Routes whose server path is dynamic or unsupported: **0**
-- Prisma models: **192**
+- Prisma models: **193**
 - Compiled role keys in ROLE_PERMISSIONS: **12**
 
 ## Mounted API routers
@@ -46,7 +46,7 @@
 | /api/guest | guestRouter | dentvision-backend/src/modules/guest/guest.routes.ts | 2 | 2 | 0 | 0 | 0 |
 | /api/analytics | ecosystemRouter | dentvision-backend/src/modules/analytics/ecosystem.routes.ts | 1 | 0 | 0 | 0 | 1 |
 | /api/analytics | analyticsRouter | dentvision-backend/src/modules/analytics/analytics.routes.ts | 4 | 4 | 0 | 0 | 0 |
-| /api/compliance | complianceRouter | dentvision-backend/src/modules/compliance/compliance.routes.ts | 14 | 8 | 3 | 0 | 3 |
+| /api/compliance | complianceRouter | dentvision-backend/src/modules/compliance/compliance.routes.ts | 15 | 9 | 3 | 0 | 3 |
 | /api/notifications | notificationsRouter | dentvision-backend/src/modules/notifications/notifications.routes.ts | 9 | 7 | 2 | 0 | 0 |
 | /api/files | filesRouter | dentvision-backend/src/modules/files/files.routes.ts | 8 | 2 | 4 | 0 | 2 |
 | /api/documents | filesRouter | dentvision-backend/src/modules/files/files.routes.ts | 8 | 0 | 0 | 0 | 8 |
@@ -72,19 +72,19 @@
 | /api/bi | biRouter | dentvision-backend/src/modules/bi/bi.routes.ts | 18 | 13 | 2 | 0 | 3 |
 | /api/diagnostics | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts | 63 | 16 | 45 | 0 | 2 |
 | /api/legal | router | dentvision-backend/src/modules/legal/legal.routes.ts | 33 | 17 | 8 | 0 | 8 |
-| /api/partner/legal | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts | 10 | 6 | 1 | 0 | 3 |
+| /api/partner/legal | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts | 10 | 7 | 3 | 0 | 0 |
 | /api/finance | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts | 22 | 9 | 3 | 0 | 10 |
 | /api/disputes | disputesRouter | dentvision-backend/src/modules/finance/disputes.routes.ts | 3 | 1 | 1 | 0 | 1 |
 | /api/ai-admin/webhook | webhookGatewayRouter | dentvision-backend/src/modules/ai-admin/webhook/webhook.gateway.ts | 4 | 0 | 0 | 0 | 4 |
 | /api/ai-governance | aiGovernanceRouter | dentvision-backend/src/modules/ai-governance/ai-governance.routes.ts | 3 | 1 | 1 | 0 | 1 |
 | /api/meta | metaRouter | dentvision-backend/src/modules/meta-oauth/meta.routes.ts | 5 | 2 | 1 | 0 | 2 |
-| /api/organizations | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts | 25 | 8 | 7 | 0 | 10 |
+| /api/organizations | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts | 25 | 9 | 7 | 0 | 9 |
 | /api/persons | personsRouter | dentvision-backend/src/modules/persons/persons.routes.ts | 5 | 2 | 3 | 0 | 0 |
 | /api/branches | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts | 10 | 2 | 7 | 0 | 1 |
 | /api/patient-portal/ai | aiPatientRouter | dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts | 4 | 4 | 0 | 0 | 0 |
 | /api/patient-portal/presentation | patientPresentationRouter | dentvision-backend/src/modules/patient-presentation/patientPresentation.routes.ts | 4 | 1 | 3 | 0 | 0 |
 | /api/patient-portal/conversation | patientConversationRouter | dentvision-backend/src/modules/patient-conversation/patientConversation.routes.ts | 4 | 3 | 0 | 0 | 1 |
-| /api/patient-portal | patientPortalRouter | dentvision-backend/src/modules/patient-portal/patientPortal.routes.ts | 24 | 6 | 4 | 0 | 14 |
+| /api/patient-portal | patientPortalRouter | dentvision-backend/src/modules/patient-portal/patientPortal.routes.ts | 25 | 7 | 4 | 0 | 14 |
 | /api/cross-clinic | crossClinicRouter | dentvision-backend/src/modules/cross-clinic/cross-clinic.routes.ts | 3 | 1 | 2 | 0 | 0 |
 | /api/patient-inbox | patientInboxRouter | dentvision-backend/src/modules/patient-conversation/patientInbox.routes.ts | 9 | 2 | 4 | 0 | 3 |
 | /api/developer | developerRouter | dentvision-backend/src/modules/developer/developer.routes.ts | 6 | 3 | 3 | 0 | 0 |
@@ -192,12 +192,8 @@ These routes have no statically detected web or Android request with a compatibl
 | GET | /api/organizations/branches/:id/members | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
 | POST | /api/organizations/branches/:id/workspace | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
 | GET | /api/organizations/branches/billing-quote | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
-| POST | /api/organizations/me/legal | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | GET | /api/organizations/verification/queue | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | POST | /api/partner-network/locations/:id/review | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts |
-| GET | /api/partner/legal/documents/:id/export | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
-| GET | /api/partner/legal/documents/:id | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
-| POST | /api/partner/legal/documents/regenerate | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts |
 | POST | /api/patient-inbox/escalations/:id/resolve | patientInboxRouter | dentvision-backend/src/modules/patient-conversation/patientInbox.routes.ts |
 | GET | /api/patient-inbox/escalations | patientInboxRouter | dentvision-backend/src/modules/patient-conversation/patientInbox.routes.ts |
 | GET | /api/patient-inbox/stream | patientInboxRouter | dentvision-backend/src/modules/patient-conversation/patientInbox.routes.ts |
