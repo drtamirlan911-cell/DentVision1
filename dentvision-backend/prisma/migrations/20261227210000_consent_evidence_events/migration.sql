@@ -1,5 +1,6 @@
 CREATE TABLE "consent_events" (
   "id" TEXT NOT NULL,
+  "eventSequence" BIGSERIAL NOT NULL,
   "userId" TEXT,
   "type" TEXT NOT NULL,
   "version" TEXT NOT NULL,
@@ -17,6 +18,8 @@ CREATE TABLE "consent_events" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "consent_events_pkey" PRIMARY KEY ("id")
 );
+
+CREATE UNIQUE INDEX "consent_events_eventSequence_key" ON "consent_events"("eventSequence");
 
 CREATE INDEX "consent_events_userId_type_createdAt_idx"
   ON "consent_events"("userId", "type", "createdAt");
