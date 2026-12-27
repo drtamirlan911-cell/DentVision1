@@ -134,16 +134,41 @@ export function Assistant() {
             </p>
           ) : null}
         </div>
-        {statusQuery.data?.imageConsentDocumentStatus === 'PUBLISHED' && statusQuery.data?.ageEligible === true && (
-          <Button
-            variant={statusQuery.data.imageAnalysisConsented ? 'secondary' : 'primary'}
-            className="min-h-11 shrink-0"
-            loading={imageConsent.isPending}
-            onClick={() => imageConsent.mutate(!statusQuery.data?.imageAnalysisConsented)}
-          >
-            {statusQuery.data.imageAnalysisConsented ? 'Отозвать разрешение' : 'Разрешить анализ снимков'}
-          </Button>
-        )}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {statusQuery.data?.imageConsentDocumentStatus === 'PUBLISHED' && statusQuery.data?.ageEligible === true && !statusQuery.data.imageAnalysisConsented && (
+            <Button
+              variant="primary"
+              className="min-h-11"
+              loading={imageConsent.isPending}
+              disabled={imageConsent.isPending}
+              onClick={() => imageConsent.mutate(true)}
+            >
+              Разрешить анализ снимков
+            </Button>
+          )}
+          {statusQuery.data?.imageAnalysisConsented && (
+            <Button
+              variant="secondary"
+              className="min-h-11"
+              loading={imageConsent.isPending}
+              disabled={imageConsent.isPending}
+              onClick={() => imageConsent.mutate(false)}
+            >
+              Отозвать разрешение
+            </Button>
+          )}
+          {!statusQuery.data?.imageAnalysisConsented && statusQuery.data?.imageConsentRevocationAvailable && (
+            <Button
+              variant="secondary"
+              className="min-h-11"
+              loading={imageConsent.isPending}
+              disabled={imageConsent.isPending}
+              onClick={() => imageConsent.mutate(false)}
+            >
+              Отозвать прежнее разрешение
+            </Button>
+          )}
+        </div>
       </div>
     </Card>
   );
@@ -249,13 +274,29 @@ export function Assistant() {
               <p className="mt-3 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
                 Документ согласия пока находится на юридическом рассмотрении. До утверждения содержимое медицинской карты не отправляется в ИИ-сервис.
               </p>
-            ) : (
-              <div className="mt-4">
-                <Button variant="primary" loading={consent.isPending} onClick={() => consent.mutate(true)}>
+            ) : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {statusQuery.data.ageEligible === true && statusQuery.data.consentDocumentStatus === 'PUBLISHED' && (
+                <Button
+                  variant="primary"
+                  loading={consent.isPending}
+                  disabled={consent.isPending}
+                  onClick={() => consent.mutate(true)}
+                >
                   Согласен, включить ассистента
                 </Button>
-              </div>
-            )}
+              )}
+              {statusQuery.data.aiConsentRevocationAvailable && (
+                <Button
+                  variant="secondary"
+                  loading={consent.isPending}
+                  disabled={consent.isPending}
+                  onClick={() => consent.mutate(false)}
+                >
+                  Отозвать прежнее согласие
+                </Button>
+              )}
+            </div>
             {error && <p className="mt-3 text-xs text-error">{error}</p>}
           </div>
         </div>
