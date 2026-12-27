@@ -27,7 +27,7 @@ export function ConsentGate({ children }: { children: React.ReactNode }) {
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['required-consents'],
-    queryFn: () => api.getRequiredConsents(),
+    queryFn: () => api.getPatientRequiredConsents(),
     retry: false,
   })
 
