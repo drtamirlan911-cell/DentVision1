@@ -4,6 +4,7 @@ import { getLegalTemplateType, LEGAL_TEMPLATE_FILE_TYPES } from './legalTemplate
 describe('legal template source manifest', () => {
   it('maps every legal markdown source file exactly once', () => {
     expect(Object.keys(LEGAL_TEMPLATE_FILE_TYPES).sort()).toEqual([
+      'academy-agreement.md',
       'ai-policy.md',
       'clinic-agreement.md',
       'cookie-policy.md',
@@ -21,6 +22,10 @@ describe('legal template source manifest', () => {
       'supplier-agreement.md',
       'terms-of-service.md',
     ]);
+  });
+
+  it('maps the independent academy agreement', () => {
+    expect(getLegalTemplateType('academy-agreement.md')).toBe('ACADEMY_AGREEMENT');
   });
 
   it('keeps patient consents separate from platform policies', () => {
