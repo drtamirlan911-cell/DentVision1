@@ -108,6 +108,9 @@ describe('legal administration route contracts', () => {
     expect(update).toContain('latestVersion?.content ||');
     expect(update).toContain("status: 'DRAFT'");
     expect(publish).toContain("action: 'legal.template_version_published'");
+    expect(publish).toContain("version.createdBy === uid(req)");
+    expect(publish).toContain("action: 'legal.template_publication_blocked'");
+    expect(publish).toContain("code: 'LEGAL_SECOND_PERSON_REVIEW_REQUIRED'");
     expect(archive).toContain("action: 'legal.template_archived'");
   });
 
