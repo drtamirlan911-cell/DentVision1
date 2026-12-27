@@ -31,7 +31,9 @@ const EMPTY_FORM: LegalForm = {
   legalDetails: {},
 }
 
-const REQUIRED_FIELDS: Array<{ key: keyof Omit<LegalForm, 'legalDetails'>; label: string; placeholder: string }> = [
+type LegalProfileFieldKey = 'legalName' | 'bin' | 'director' | 'address' | 'iban' | 'phone' | 'email'
+
+const REQUIRED_FIELDS: Array<{ key: LegalProfileFieldKey; label: string; placeholder: string }> = [
   { key: 'legalName', label: 'Юридическое наименование', placeholder: 'Точное наименование по регистрационным данным' },
   { key: 'bin', label: 'БИН / ИИН', placeholder: '12 цифр — проверьте реквизит вручную' },
   { key: 'director', label: 'Руководитель / уполномоченный подписант', placeholder: 'ФИО согласно документам организации' },
