@@ -124,11 +124,7 @@ export function Assistant() {
               Открыть текст согласия на анализ снимков
             </a>
           )}
-          {statusQuery.data?.ageEligible === false ? (
-            <p className="mt-2 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
-              Анализ изображений с ИИ недоступен до подтверждения возраста 18+ и отдельного согласия. Процедура согласия законного представителя ещё не реализована.
-            </p>
-          ) : statusQuery.data?.imageConsentDocumentStatus !== 'PUBLISHED' ? (
+          {statusQuery.data?.imageConsentDocumentStatus !== 'PUBLISHED' ? (
             <p className="mt-2 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
               Документ ещё не утверждён. Анализ снимков с ИИ и передача изображения внешнему модельному сервису заблокированы; согласие сейчас принять нельзя.
             </p>
@@ -217,7 +213,6 @@ export function Assistant() {
   // stays reachable even if AI consent was never given or has lapsed.
   if (!isLive && statusQuery.data && !statusQuery.data.consented) {
     return (
-      <div className="space-y-4">
       <Card padding="xl">
         <div className="flex items-start gap-3">
           <ShieldCheck size={20} className="mt-0.5 shrink-0 text-dv-gold" />
@@ -241,11 +236,7 @@ export function Assistant() {
                 Открыть отдельное согласие на ИИ-ассистента
               </a>
             )}
-            {statusQuery.data.ageEligible === false ? (
-              <p className="mt-3 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
-                ИИ-функции недоступны, пока возраст пациента не подтверждён как 18+. Для несовершеннолетних требуется отдельная проверенная процедура законного представителя.
-              </p>
-            ) : statusQuery.data.consentDocumentStatus !== 'PUBLISHED' ? (
+            {statusQuery.data.consentDocumentStatus !== 'PUBLISHED' ? (
               <p className="mt-3 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
                 Документ согласия пока находится на юридическом рассмотрении. До утверждения содержимое медицинской карты не отправляется в ИИ-сервис.
               </p>
@@ -261,7 +252,6 @@ export function Assistant() {
         </div>
       </Card>
       {imageConsentCard}
-      </div>
     );
   }
 

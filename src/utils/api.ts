@@ -1087,7 +1087,7 @@ export async function getSessions(): Promise<any> { return apiRequest('/api/comp
 export async function expireSession(id: string): Promise<any> { return apiRequest(`/api/compliance/sessions/${id}/expire`, { method: 'POST', body: '{}' }); }
 export async function expireAllSessions(): Promise<any> { return apiRequest('/api/compliance/sessions/expire-all', { method: 'POST', body: '{}' }); }
 export async function getConsents(): Promise<any> { return apiRequest('/api/compliance/consents'); }
-export interface RequiredConsentItem { type: string; title: string; requiredVersion: string; acceptedVersion: string | null; status: 'accepted' | 'missing' | 'stale' | 'unpublished'; mandatory: boolean; documentStatus?: 'DRAFT' | 'PUBLISHED'; link?: string; }
+export interface RequiredConsentItem { type: string; title: string; requiredVersion: string; acceptedVersion: string | null; status: 'accepted' | 'missing' | 'stale'; mandatory: boolean; link?: string; }
 export async function getRequiredConsents(): Promise<{ audience: string; allSatisfied: boolean; pending: string[]; items: RequiredConsentItem[] }> { return apiRequest('/api/compliance/consents/required'); }
 export async function updateConsent(type: string, accepted: boolean): Promise<any> { return apiRequest('/api/compliance/consents', { method: 'POST', body: JSON.stringify({ type, accepted }) }); }
 export async function getMedicalAccessLogs(patientId: string): Promise<any> { return apiRequest(`/api/compliance/medical/${patientId}`); }
@@ -1332,7 +1332,6 @@ export async function assignPersonRole(personId: string, roleId: string, scopeTy
 export async function removePersonRole(personId: string, roleId: string): Promise<any> { return apiRequest(`/api/iam/persons/${personId}/roles/${roleId}`, { method: 'DELETE' }); }
 export interface PatientAiStatus {
   linked: boolean;
-  ageEligible: boolean;
   consented: boolean;
   consentDocumentStatus: 'DRAFT' | 'PUBLISHED';
   consentDocumentLink: string | null;
