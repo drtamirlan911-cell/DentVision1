@@ -29,6 +29,8 @@ import {
 } from './consent.catalog.js';
 import { auditFromReq } from './audit.service.js';
 import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
+import { resolvePatientForUser } from '../patient-portal/patientLink.js';
+import { isAdultPatient } from '../patient-portal/patientAge.js';
 
 export const complianceRouter = Router();
 complianceRouter.use(authenticate);
@@ -126,6 +128,38 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
       organizationType: (req.user as any)?.organizationType,
       personType: (req.user as any)?.personType,
     });
+    // Purpose-specific patient permissions must not be accepted through the
+    // generic click-wrap endpoint. AI assistant consent has its own route so the
+    // patient link and age checks cannot be bypassed.
+    if (accepted && type === 'ai_assistant') {
+      return res.status(409).json({
+        ok: false,
+        error: 'Для согласия на ИИ-ассистента используйте отдельный экран пациента.',
+        code: 'PURPOSE_SPECIFIC_CONSENT_ENDPOINT_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
+    // Medical-data processing and image analysis require a verified patient-card
+    // link and confirmed adulthood. No guardian workflow exists yet, so minors
+    // and unknown ages are denied rather than silently treated as adults.
+    if (accepted && ['data_processing', 'ai_image_analysis'].includes(type)) {
+      const patient = await resolvePatientForUser(req.user!);
+      if (!patient) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Сначала свяжите аккаунт пациента с медицинской картой клиники.',
+          code: 'PATIENT_RECORD_LINK_REQUIRED',
+        } satisfies ApiResponse);
+      }
+      if (!isAdultPatient(patient.birthDate)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Для этого согласия требуется подтверждённое совершеннолетие. Процедура согласия законного представителя пока недоступна.',
+          code: 'LEGAL_GUARDIAN_VERIFICATION_REQUIRED',
+        } satisfies ApiResponse);
+      }
+    }
+
     if (!audienceMatches(catalogItem, callerAudience)) {
       return res.status(403).json({
         ok: false,
