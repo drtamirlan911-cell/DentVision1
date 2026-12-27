@@ -130,6 +130,9 @@ export function Assistant() {
               Открыть текст согласия на анализ снимков
             </a>
           )}
+          {statusQuery.data?.imageConsentDocumentVersion && (
+            <p className="mt-1 text-xs text-txt-muted">Редакция {statusQuery.data.imageConsentDocumentVersion}</p>
+          )}
           {statusQuery.data?.ageEligible === false ? (
             <p className="mt-2 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
               Анализ изображений с ИИ недоступен до подтверждения возраста 18+ и отдельного согласия. Процедура согласия законного представителя ещё не реализована.
@@ -287,6 +290,9 @@ export function Assistant() {
               <a href={statusQuery.data.consentDocumentLink} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-dv-gold underline underline-offset-2">
                 Открыть отдельное согласие на ИИ-ассистента
               </a>
+            )}
+            {statusQuery.data.consentDocumentVersion && (
+              <p className="mt-1 text-xs text-txt-muted">Редакция {statusQuery.data.consentDocumentVersion}</p>
             )}
             {statusQuery.data.ageEligible === false ? (
               <p className="mt-3 rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary" role="note">
