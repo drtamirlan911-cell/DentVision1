@@ -199,6 +199,31 @@ router.post('/templates/:id/publish', async (req, res, next) => {
       });
       if (!version) return { error: { status: 404, body: { ok: false, error: 'Version not found for this template' } } };
 
+      // Publication is a maker-checker action. A reviewer must be a different
+      // authenticated user from the person who created this exact draft.
+      // Legacy drafts without an attributable author fail closed and must be
+      // re-created as a version by an accountable editor before review.
+      if (!version.createdBy || version.createdBy === uid(req)) {
+        const reason = version.createdBy ? 'SAME_AUTHOR' : 'AUTHOR_NOT_RECORDED';
+        await auditFromReq(req, {
+          action: 'legal.template_publication_blocked',
+          entity: 'legal_template',
+          entityId: templateId,
+          details: { versionId, version: version.version, reason, attemptedBy: uid(req) },
+        }, tx);
+        return {
+          error: {
+            status: 409,
+            body: {
+              ok: false,
+              error: 'Нельзя опубликовать собственную редакцию. Требуется проверка другим уполномоченным пользователем.',
+              code: 'LEGAL_SECOND_PERSON_REVIEW_REQUIRED',
+              reason,
+            },
+          },
+        };
+      }
+
       const approval = inspectLegalTemplateApproval(version.content);
       if (!approval.ready) {
         return {
