@@ -1,21 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { clinicFindUnique, patientFindFirst, consentFindUnique, getRequiredConsents } = vi.hoisted(() => ({
+const { clinicFindUnique, patientFindFirst, consentFindUnique, getRequiredConsents, getConsentCatalogItem } = vi.hoisted(() => ({
   clinicFindUnique: vi.fn(),
   patientFindFirst: vi.fn(),
   consentFindUnique: vi.fn(),
   getRequiredConsents: vi.fn(),
+  getConsentCatalogItem: vi.fn(),
 }));
-
-vi.mock('../../compliance/consent.catalog.js', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../compliance/consent.catalog.js')>();
-  return {
-    ...original,
-    REQUIRED_CONSENTS: original.REQUIRED_CONSENTS.map((item) =>
-      item.type === 'ai_image_analysis' ? { ...item, documentStatus: 'PUBLISHED' as const, documentHash: 'a'.repeat(64), link: '/ai-image-consent' } : item,
-    ),
-  };
-});
 
 vi.mock('../../../lib/prisma.js', () => ({
   default: {
@@ -25,7 +16,7 @@ vi.mock('../../../lib/prisma.js', () => ({
   },
 }));
 
-vi.mock('../../compliance/compliance.service.js', () => ({ getRequiredConsents }));
+vi.mock('../../compliance/compliance.service.js', () => ({ getRequiredConsents, getConsentCatalogItem }));
 
 const { IMAGE_CONSENT_TYPE, checkImageAnalysisConsent } = await import('./imageConsent.js');
 
@@ -37,6 +28,19 @@ beforeEach(() => {
   patientFindFirst.mockReset();
   consentFindUnique.mockReset();
   getRequiredConsents.mockReset();
+  getConsentCatalogItem.mockReset();
+  getConsentCatalogItem.mockResolvedValue({
+    type: 'ai_image_analysis',
+    version: '1.0',
+    audience: ['patient'],
+    title: 'Согласие на анализ снимков ИИ',
+    documentStatus: 'PUBLISHED',
+    documentHash: 'a'.repeat(64),
+    documentLocale: 'ru',
+    purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS',
+    link: '/ai-image-consent',
+    mandatory: false,
+  });
   getRequiredConsents.mockResolvedValue({
     items: [{ type: 'ai_image_analysis', status: 'accepted' }],
   });
@@ -94,6 +98,45 @@ describe('checkImageAnalysisConsent — the patient gate', () => {
     expect(consentFindUnique).not.toHaveBeenCalled();
   });
 
+  it('uses the effective database publication state and hash, not the static draft catalogue', async () => {
+    patientFindFirst.mockResolvedValue({ userId: 'u1', birthDate: new Date('1990-01-01T00:00:00.000Z') });
+
+    getConsentCatalogItem.mockResolvedValue({
+      type: 'ai_image_analysis',
+      version: '2.0',
+      audience: ['patient'],
+      title: 'Согласие на анализ снимков ИИ',
+      documentStatus: 'DRAFT',
+      documentHash: null,
+      documentLocale: 'ru',
+      purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS',
+      link: '/ai-image-consent',
+      mandatory: false,
+    });
+    await expect(checkImageAnalysisConsent('c1', 'p1')).resolves.toEqual({
+      allowed: false,
+      reason: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
+    });
+    expect(getRequiredConsents).not.toHaveBeenCalled();
+
+    getConsentCatalogItem.mockResolvedValue({
+      type: 'ai_image_analysis',
+      version: '2.0',
+      audience: ['patient'],
+      title: 'Согласие на анализ снимков ИИ',
+      documentStatus: 'PUBLISHED',
+      documentHash: null,
+      documentLocale: 'ru',
+      purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS',
+      link: '/ai-image-consent',
+      mandatory: false,
+    });
+    await expect(checkImageAnalysisConsent('c1', 'p1')).resolves.toEqual({
+      allowed: false,
+      reason: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
+    });
+  });
+
   it('allows a registered patient who accepted', async () => {
     patientFindFirst.mockResolvedValue({ userId: 'u1', birthDate: new Date('1990-01-01T00:00:00.000Z') });
     getRequiredConsents.mockResolvedValue({
@@ -110,10 +153,22 @@ describe('checkImageAnalysisConsent — the patient gate', () => {
 
   it('denies a registered patient who declined', async () => {
     patientFindFirst.mockResolvedValue({ userId: 'u1', birthDate: new Date('1990-01-01T00:00:00.000Z') });
+    getConsentCatalogItem.mockResolvedValue({
+      type: 'ai_image_analysis',
+      version: '2.0',
+      audience: ['patient'],
+      title: 'Согласие на анализ снимков ИИ',
+      documentStatus: 'PUBLISHED',
+      documentHash: 'b'.repeat(64),
+      documentLocale: 'kk',
+      purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS',
+      link: '/ai-image-consent',
+      mandatory: false,
+    });
     getRequiredConsents.mockResolvedValue({
       items: [{ type: 'ai_image_analysis', status: 'missing' }],
     });
-    consentFindUnique.mockResolvedValue({ accepted: false, version: '1.0' });
+    consentFindUnique.mockResolvedValue({ accepted: false, version: '2.0' });
 
     await expect(checkImageAnalysisConsent('c1', 'p1')).resolves.toEqual({
       allowed: false,
