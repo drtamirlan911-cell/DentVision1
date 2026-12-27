@@ -7,6 +7,8 @@ import { setCsrfCookie } from './csrf.js';
 import type { AuthRequest, AuthUser } from '../types/index.js';
 import type { UserRole } from '@prisma/client';
 import { PARTNER_ROLE_BY_KEY } from '../lib/roleAccessRegistry.js';
+import { REQUIRED_CONSENTS, audienceForRole, computeConsentStatus } from '../modules/compliance/consent.catalog.js';
+import { shouldEnforceConsentGate } from './consentGatePolicy.js';
 
 const ROLE_KEY_MAP: Record<string, UserRole> = {
   SUPERADMIN: 'SUPERADMIN', superadmin: 'SUPERADMIN',
@@ -362,6 +364,40 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       organizationId: effectiveOrgId, organizationOriginalId: effectiveOrgOriginalId, organizationType: effectiveOrgType, personType: effectivePersonType,
       branchIds, assignedBranchId, branchId: effectiveBranchId, sessionId: payload.sessionId, isGuest,
     } satisfies AuthUser;
+
+    // A hidden frontend gate is not an authorization boundary. Check the current
+    // role-derived consent set on every protected API request; database errors fail closed.
+    const consentGatePath = String(req.originalUrl || req.url || '').split('?')[0];
+    if (shouldEnforceConsentGate(effectiveRole, consentGatePath)) {
+      try {
+        const audience = audienceForRole({
+          role: effectiveRole,
+          organizationType: effectiveOrgType,
+          personType: effectivePersonType,
+        });
+        const existingConsents = await prisma.consent.findMany({
+          where: { userId: user.id },
+          select: { type: true, version: true, accepted: true },
+        });
+        const consentStatus = computeConsentStatus(REQUIRED_CONSENTS, existingConsents, audience);
+        if (!consentStatus.allSatisfied) {
+          return res.status(403).json({
+            ok: false,
+            error: 'Для доступа к рабочему пространству необходимо завершить проверку обязательных юридических документов.',
+            code: 'CONSENT_REQUIRED',
+            audience,
+            pending: consentStatus.pending,
+            items: consentStatus.items.filter((item) => item.mandatory && item.status !== 'accepted'),
+          });
+        }
+      } catch {
+        return res.status(503).json({
+          ok: false,
+          error: 'Не удалось проверить юридические согласия. Доступ к защищённым данным временно закрыт.',
+          code: 'CONSENT_STATUS_UNAVAILABLE',
+        });
+      }
+    }
     next();
   } catch (err: any) {
     const code = err?.name === 'TokenExpiredError' ? 'TOKEN_EXPIRED' : undefined;
