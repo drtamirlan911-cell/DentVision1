@@ -92,13 +92,17 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
         consentDocumentStatus: assistantConsentDocument?.documentStatus ?? 'DRAFT',
         consentDocumentVersion: assistantConsentDocument?.version ?? null,
         consentDocumentHash: assistantConsentDocument?.documentHash ?? null,
-        consentDocumentLink: assistantConsentDocument?.link ?? null,
+        consentDocumentLink: assistantConsentDocument?.link && assistantConsentDocument.version
+          ? `${assistantConsentDocument.link}${assistantConsentDocument.link.includes('?') ? '&' : '?'}version=${encodeURIComponent(assistantConsentDocument.version)}`
+          : assistantConsentDocument?.link ?? null,
         imageAnalysisConsented,
         imageConsentRevocationAvailable: hasStoredAcceptance('ai_image_analysis'),
         imageConsentDocumentStatus: imageConsentDocument?.documentStatus ?? 'DRAFT',
         imageConsentDocumentVersion: imageConsentDocument?.version ?? null,
         imageConsentDocumentHash: imageConsentDocument?.documentHash ?? null,
-        imageConsentDocumentLink: imageConsentDocument?.link ?? null,
+        imageConsentDocumentLink: imageConsentDocument?.link && imageConsentDocument.version
+          ? `${imageConsentDocument.link}${imageConsentDocument.link.includes('?') ? '&' : '?'}version=${encodeURIComponent(imageConsentDocument.version)}`
+          : imageConsentDocument?.link ?? null,
         remaining,
         dailyLimit: PATIENT_AI_DAILY_LIMIT,
       },
