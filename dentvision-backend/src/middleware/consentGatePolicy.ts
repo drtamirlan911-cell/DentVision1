@@ -18,6 +18,8 @@ const CONSENT_GATE_EXACT_METHODS: Record<string, readonly string[]> = {
   '/api/organizations/me/legal': ['POST'],
   '/api/organizations/me/verification': ['POST'],
   '/api/patient-portal/claim': ['POST'],
+  '/api/patient-portal/consents/required': ['GET'],
+  '/api/patient-portal/me': ['GET'],
   '/api/patient-portal/link': ['POST'],
   '/api/patient-portal/clinics': ['GET'],
   '/api/patient-portal/ai/status': ['GET'],
