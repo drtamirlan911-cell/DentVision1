@@ -103,17 +103,33 @@ export function hasVerifiedKazakhstanEds(document: {
   ecpCertSerial?: string | null;
   ecpSignature?: string | null;
   ecpSignedAt?: Date | string | null;
+  ecpVerificationStatus?: string | null;
+  ecpVerifiedAt?: Date | string | null;
+  ecpCertificateFingerprint?: string | null;
+  ecpSignedPayloadHash?: string | null;
 }): boolean {
   const provider = String(document.ecpProvider || '').trim().toLowerCase();
   const approvedProvider = provider === 'ncalayer' || provider === 'egov';
-  const signedAt = document.ecpSignedAt instanceof Date
-    ? !Number.isNaN(document.ecpSignedAt.getTime())
-    : Boolean(document.ecpSignedAt && !Number.isNaN(Date.parse(String(document.ecpSignedAt))));
+  const parseableDate = (value: Date | string | null | undefined): boolean => {
+    if (!value) return false;
+    const date = value instanceof Date ? value : new Date(value);
+    return !Number.isNaN(date.getTime());
+  };
+  const sha256 = (value: string | null | undefined): boolean =>
+    typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
+
+  // Metadata from a browser callback is not proof. Until the server-side
+  // adapter validates the NCALayer/eGov certificate chain, signature and
+  // exact signed payload, these verification-only fields stay unset.
   return String(document.ecpStatus || '').trim().toLowerCase() === 'signed'
     && approvedProvider
     && Boolean(String(document.ecpCertSerial || '').trim())
     && Boolean(String(document.ecpSignature || '').trim())
-    && signedAt;
+    && parseableDate(document.ecpSignedAt)
+    && String(document.ecpVerificationStatus || '').trim().toUpperCase() === 'VERIFIED'
+    && parseableDate(document.ecpVerifiedAt)
+    && sha256(document.ecpCertificateFingerprint)
+    && sha256(document.ecpSignedPayloadHash);
 }
 
 /**
@@ -146,7 +162,7 @@ export async function hasExecutedLegalPrerequisites(
 
   if (docs.length === 0) return { ok: false, reason: 'LEGAL_DOCUMENTS_MISSING' as const };
 
-  const unsigned = docs.filter((doc) => !['SIGNED', 'ACCEPTED', 'EXECUTED', 'ACTIVE'].includes(String(doc.status)));
+  const unsigned = docs.filter((doc) => !hasVerifiedKazakhstanEds(doc));
   if (unsigned.length) {
     return {
       ok: false,
