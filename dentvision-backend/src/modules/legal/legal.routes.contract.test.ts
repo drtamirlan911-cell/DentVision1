@@ -54,4 +54,19 @@ describe('legal administration route contracts', () => {
     expect(route).toContain('inspectLegalConsentDocument(version.content)');
     expect(route).toContain('unresolvedVariables: readiness.unresolvedVariables');
   });
+  it('serializes document revision updates and invalidates stale EDS evidence', () => {
+    const route = routeBlock("router.post('/documents/:id/version'", "router.get('/documents/:id/versions'");
+    expect(route).toContain('prisma.$transaction');
+    expect(route).toContain('FOR UPDATE');
+    expect(route).toContain('ecpStatus: null');
+    expect(route).toContain('ecpSignedAt: null');
+    expect(route).toContain('ecpCertSerial: null');
+    expect(route).toContain('ecpProvider: null');
+    expect(route).toContain('ecpSignature: null');
+    expect(route).toContain('ecpVerificationStatus: null');
+    expect(route).toContain('ecpVerifiedAt: null');
+    expect(route).toContain('ecpCertificateFingerprint: null');
+    expect(route).toContain('ecpSignedPayloadHash: null');
+  });
+
 });
