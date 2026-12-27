@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE, PARTNER_ECONOMICS_POLICY_VERSION, STANDARD_SUPPLIER_TAKE_RATE_BPS, STANDARD_SUPPLIER_TAKE_RATE_PERCENT, calculatePartnerBranchSubscriptionQuote, calculatePartnerTransactionFee, resolveAcademyRevenueSplit } from './partnerEconomics.js';
 
 const startupSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/index.ts'), 'utf8');
-const legalConstantsSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/legal/legal.constants.ts'), 'utf8');
+const legalServiceSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/legal/legal.service.ts'), 'utf8');
 
 describe('canonical partner economics v1.3', () => {
   it('uses one 8% standard supplier rate in checkout, legal onboarding and legacy backfill', () => {
@@ -16,8 +16,8 @@ describe('canonical partner economics v1.3', () => {
       supplierTier: 'STANDARD',
     }).commissionKzt).toBe(800);
 
-    expect(legalConstantsSource).toContain('SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
-    expect(legalConstantsSource).toContain('RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
+    expect(legalServiceSource).toContain("commission: data.commission ?? (['SUPPLIER', 'RESELLER'].includes(partnerType) ? STANDARD_SUPPLIER_TAKE_RATE_PERCENT : null)");
+    expect(legalServiceSource).toContain("type: partnerType,");
     expect(startupSource).toContain('commission: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
     expect(startupSource).toContain('commissionRate: STANDARD_SUPPLIER_TAKE_RATE_BPS');
     // Existing legal agreements are not repriced by a later startup.
