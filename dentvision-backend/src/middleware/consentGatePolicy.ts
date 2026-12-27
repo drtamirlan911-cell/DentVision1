@@ -36,7 +36,9 @@ const CONSENT_GATE_EXACT_METHODS: Record<string, readonly string[]> = {
 };
 
 function normalizePath(pathname: string): string {
-  return String(pathname || '').split('?')[0].replace(/\\/+$/, '') || '/';
+  let path = String(pathname || '').split('?')[0];
+  while (path.endsWith('/')) path = path.slice(0, -1);
+  return path || '/';
 }
 
 function isOwnerScopedPartnerLegalPath(pathname: string, method: string): boolean {
