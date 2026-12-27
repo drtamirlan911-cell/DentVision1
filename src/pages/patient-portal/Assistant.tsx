@@ -134,7 +134,7 @@ export function Assistant() {
             </p>
           ) : null}
         </div>
-        {statusQuery.data?.imageConsentDocumentStatus === 'PUBLISHED' && (
+        {statusQuery.data?.imageConsentDocumentStatus === 'PUBLISHED' && statusQuery.data?.ageEligible === true && (
           <Button
             variant={statusQuery.data.imageAnalysisConsented ? 'secondary' : 'primary'}
             className="min-h-11 shrink-0"

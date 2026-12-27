@@ -73,7 +73,7 @@ aiPatientRouter.get('/status', async (req: AuthRequest, res) => {
         consented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, AI_CONSENT_TYPE, AI_CONSENT_DOCUMENT?.documentStatus),
         consentDocumentStatus: AI_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
         consentDocumentLink: AI_CONSENT_DOCUMENT?.link ?? null,
-        imageAnalysisConsented: await hasCurrentConsent(req.user.id, 'ai_image_analysis', AI_IMAGE_CONSENT_DOCUMENT?.documentStatus),
+        imageAnalysisConsented: Boolean(match && isAdultPatient(match.birthDate)) && await hasCurrentConsent(req.user.id, 'ai_image_analysis', AI_IMAGE_CONSENT_DOCUMENT?.documentStatus),
         imageConsentDocumentStatus: AI_IMAGE_CONSENT_DOCUMENT?.documentStatus ?? 'DRAFT',
         imageConsentDocumentLink: AI_IMAGE_CONSENT_DOCUMENT?.link ?? null,
         remaining: await patientAiRemaining(req.user.id),

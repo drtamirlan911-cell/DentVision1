@@ -97,6 +97,7 @@ describe('privacy and patient-consent release contracts', () => {
     expect(imageConsent).toContain('PATIENT_AGE_UNVERIFIED_OR_MINOR')
     expect(api).toContain('ageEligible: boolean')
     expect(ui).toContain('возраст пациента не подтверждён как 18+')
+    expect(ui).toContain("statusQuery.data?.ageEligible === true")
   })
 
 })
