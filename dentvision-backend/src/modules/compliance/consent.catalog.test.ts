@@ -74,7 +74,7 @@ describe('computeConsentStatus', () => {
 
   it('allSatisfied once every mandatory applicable consent is current', () => {
     const s = computeConsentStatus(CATALOG, [
-      { type: 'terms', version: '2.0', accepted: true },
+      { type: 'terms', version: '2.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' },
       { type: 'offer', version: '3.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' },
     ], 'clinic')
     expect(s.allSatisfied).toBe(true)
