@@ -129,6 +129,7 @@ export async function createDraftDocumentsForPartner(
     commission?: unknown;
   },
   createdBy: string,
+  options: { onlyMissing?: boolean } = {},
 ) {
   const requiredTypes = requiredLegalDocumentTypes(partner.type);
   if (requiredTypes.length === 0) {
@@ -158,6 +159,16 @@ export async function createDraftDocumentsForPartner(
   const missingTypes = requiredTypes.filter((type) => !latestTemplateByType.has(type));
   if (missingTypes.length) {
     return { documents: [], missingTypes, unsupportedType: false as const };
+  }
+
+  let typesToCreate = requiredTypes;
+  if (options.onlyMissing) {
+    const existingDocuments = await prisma.legalDocument.findMany({
+      where: { partnerId: partner.id },
+      select: { template: { select: { type: true } } },
+    });
+    const existingTypes = new Set(existingDocuments.map((document) => String(document.template.type).toUpperCase()));
+    typesToCreate = requiredTypes.filter((requiredType) => !existingTypes.has(requiredType));
   }
 
   const type = String(partner.type || '').toUpperCase();
@@ -205,7 +216,7 @@ export async function createDraftDocumentsForPartner(
   };
 
   const documents = [];
-  for (const templateType of requiredTypes) {
+  for (const templateType of typesToCreate) {
     const template = latestTemplateByType.get(templateType)!;
     documents.push(
       await createDocumentFromTemplate(template.id, partner.id, variables, createdBy),
