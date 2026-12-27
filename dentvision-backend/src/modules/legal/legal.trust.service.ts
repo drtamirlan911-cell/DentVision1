@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { createDraftDocumentsForPartner, normalizePartnerLegalDetails, onboardPartner, requiredLegalDocumentTypes } from './legal.service.js';
 
@@ -136,7 +136,43 @@ export async function ensureLegalTrustPackage(input: {
  * qualified-signature provider. A DentVision click-wrap acknowledgement is
  * intentionally insufficient for EDS-based organisation verification.
  */
+export interface KazakhstanEdsSigningPayloadInput {
+  id: string;
+  documentNumber: string;
+  partnerId: string;
+  templateId: string;
+  version: number;
+  content: string;
+}
+
+/**
+ * Canonical, version-bound payload that an NCALayer/eGov adapter must ask the
+ * signer to sign. The tuple prevents a valid signature from being replayed
+ * against another partner, document or edited version.
+ */
+export function buildKazakhstanEdsSigningPayload(input: KazakhstanEdsSigningPayloadInput): string {
+  return JSON.stringify([
+    'DentVision-KZ-EDS-v1',
+    input.id,
+    input.documentNumber,
+    input.partnerId,
+    input.templateId,
+    input.version,
+    input.content,
+  ]);
+}
+
+export function hashKazakhstanEdsSigningPayload(input: KazakhstanEdsSigningPayloadInput): string {
+  return createHash('sha256').update(buildKazakhstanEdsSigningPayload(input), 'utf8').digest('hex');
+}
+
 export function hasVerifiedKazakhstanEds(document: {
+  id?: string | null;
+  documentNumber?: string | null;
+  partnerId?: string | null;
+  templateId?: string | null;
+  version?: number | null;
+  content?: string | null;
   status?: string | null;
   ecpStatus?: string | null;
   ecpProvider?: string | null;
@@ -158,9 +194,29 @@ export function hasVerifiedKazakhstanEds(document: {
   const sha256 = (value: string | null | undefined): boolean =>
     typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
 
+  const payloadFieldsPresent = Boolean(
+    String(document.id || '').trim()
+    && String(document.documentNumber || '').trim()
+    && String(document.partnerId || '').trim()
+    && String(document.templateId || '').trim()
+    && Number.isInteger(document.version)
+    && typeof document.content === 'string',
+  );
+  const currentPayloadHash = payloadFieldsPresent
+    ? hashKazakhstanEdsSigningPayload({
+        id: document.id!,
+        documentNumber: document.documentNumber!,
+        partnerId: document.partnerId!,
+        templateId: document.templateId!,
+        version: document.version!,
+        content: document.content!,
+      })
+    : null;
+
   // Metadata from a browser callback is not proof. Until the server-side
   // adapter validates the NCALayer/eGov certificate chain, signature and
-  // exact signed payload, these verification-only fields stay unset.
+  // exact signed payload, these verification-only fields stay unset. The
+  // stored hash must also match the current immutable document revision.
   return String(document.status || '').trim().toUpperCase() === 'PUBLISHED'
     && String(document.ecpStatus || '').trim().toLowerCase() === 'signed'
     && approvedProvider
@@ -170,9 +226,9 @@ export function hasVerifiedKazakhstanEds(document: {
     && String(document.ecpVerificationStatus || '').trim().toUpperCase() === 'VERIFIED'
     && parseableDate(document.ecpVerifiedAt)
     && sha256(document.ecpCertificateFingerprint)
-    && sha256(document.ecpSignedPayloadHash);
+    && sha256(document.ecpSignedPayloadHash)
+    && Boolean(currentPayloadHash && document.ecpSignedPayloadHash?.toLowerCase() === currentPayloadHash);
 }
-
 /**
  * Server-side capability gate. A generated document is not treated as a
  * signature. Protected partner capabilities can require every mandatory
