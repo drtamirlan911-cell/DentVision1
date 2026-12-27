@@ -33,4 +33,17 @@ describe('organization legal verification release contract', () => {
     expect(trust).toContain("reason: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED'");
     expect(trust).toContain("reason: 'LEGAL_DOCUMENTS_MISSING'");
   });
+  it('requires the complete partner document matrix and verified Kazakhstan EDS before platform approval', () => {
+    const route = read('dentvision-backend/src/modules/organizations/organizations.routes.ts');
+    const start = route.indexOf("organizationsRouter.post('/:id/verification'");
+    const end = route.indexOf("organizationsRouter.get('/',", start);
+    const block = route.slice(start, end);
+
+    expect(block).toContain('requiredLegalDocumentTypes(partner.type)');
+    expect(block).toContain('const missingTypes = expectedTypes.filter');
+    expect(block).toContain('requiredDocuments.filter((document) => !hasVerifiedKazakhstanEds(document))');
+    expect(block).toContain("code: 'KAZAKHSTAN_EDS_REQUIRED'");
+    expect(block).not.toContain("partner.documents.every((d) => String(d.status) === 'PUBLISHED')");
+  });
+
 });
