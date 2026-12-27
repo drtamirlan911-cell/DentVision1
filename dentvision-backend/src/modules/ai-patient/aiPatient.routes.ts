@@ -90,13 +90,25 @@ aiPatientRouter.post('/consent', async (req: AuthRequest, res) => {
     if (typeof req.body?.accepted !== 'boolean') {
       return res.status(400).json({ ok: false, error: 'accepted должен быть true или false' });
     }
-    if (audienceForRole({ role: req.user?.role }) !== 'patient') {
+    const accepted = req.body.accepted as boolean;
+    // Legacy patient accounts may still carry the safe public STUDENT role.
+    // A linked patient record is the evidence for the patient-specific audience.
+    const linkedPatient = await resolvePatientForUser(req.user);
+    const existingConsent = !accepted
+      ? await prisma.consent.findUnique({
+          where: { userId_type: { userId: req.user.id, type: AI_CONSENT_TYPE } },
+          select: { id: true },
+        })
+      : null;
+    const isPatientContext = audienceForRole({ role: req.user?.role }) === 'patient'
+      || Boolean(linkedPatient)
+      || Boolean(existingConsent);
+    if (!isPatientContext) {
       return res.status(403).json({ ok: false, error: 'Это действие доступно только пациенту' });
     }
-    const accepted = req.body.accepted as boolean;
     // Require a verified patient link before granting access; always allow revocation,
     // even if the clinic link was subsequently removed.
-    const patient = accepted ? await resolvePatientForUser(req.user) : null;
+    const patient = accepted ? linkedPatient : null;
     if (accepted && !patient) {
       return res.status(403).json({ ok: false, error: 'Сначала свяжите аккаунт с картой пациента через клинику' });
     }
