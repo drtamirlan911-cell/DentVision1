@@ -204,6 +204,7 @@ model User {
   developerApps                 DeveloperApp[]
   userSessions                  UserSession[]
   consents                      Consent[]
+  consentEvents                 ConsentEvent[]
   uploadedMedicalFiles          MedicalFileAccess[]          @relation("UploadedFiles")
   viewedMedicalFiles            MedicalFileAccess[]          @relation("ViewedFiles")
   downloadedMedicalFiles        MedicalFileAccess[]          @relation("DownloadedFiles")
@@ -3367,6 +3368,33 @@ model Consent {
 
   @@unique([userId, type])
   @@map("consents")
+}
+
+/// Append-only evidence for each explicit consent acceptance or revocation.
+/// This preserves the event history even though the current Consent row is upserted.
+model ConsentEvent {
+  id              String   @id @default(uuid())
+  userId          String?
+  type            String
+  version         String
+  accepted        Boolean
+  documentHash    String?
+  documentLocale  String?
+  documentStatus  String
+  purposeCode     String?
+  documentLink    String?
+  audience        String?
+  role            String?
+  organizationId  String?
+  sessionId       String?
+  ipAddress       String?
+  createdAt       DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, type, createdAt])
+  @@index([type, version, createdAt])
+  @@map("consent_events")
 }
 
 model MedicalFileAccess {
