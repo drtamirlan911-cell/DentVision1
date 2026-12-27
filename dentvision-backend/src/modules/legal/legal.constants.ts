@@ -1,5 +1,12 @@
 export const PLATFORM_INFO: Record<string, string> = {
   PlatformName: 'DentVision',
+  PlatformLegalName: '',
+  PlatformBIN: '',
+  PlatformAddress: '',
+  PlatformBankDetails: '',
+  PlatformAuthority: '',
+  ContractCity: '',
+  DisclosingParty: '',
   PlatformDirector: '',
 
   PLATFORM_BIN: '',
@@ -33,6 +40,7 @@ export function buildPlatformVars(): Record<string, any> {
   const fmt = (d: Date) => d.toLocaleDateString('ru-RZ', { day: '2-digit', month: '2-digit', year: 'numeric' });
   return {
     ...PLATFORM_INFO,
+    DisclosingParty: PLATFORM_INFO.PlatformLegalName,
     DocumentDate: fmt(now),
     ContractDate: fmt(now),
     ToSDate: fmt(now),
