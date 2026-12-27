@@ -25,7 +25,7 @@ export const publicRouter = Router();
 publicRouter.get('/legal-documents/:type', async (req, res) => {
   try {
     const type = String(req.params.type || '').trim();
-    const document = await getCurrentConsentDocument(type);
+    const document = await getCurrentConsentDocument(type, requestedVersion);
     if (!document) {
       return res.status(404).json({
         ok: false,
@@ -285,9 +285,9 @@ publicRouter.get('/commercial-documents', discoveryLimiter, async (req,res) => {
   }
 });
 
-async function servePublishedLegalText(type: 'privacy_policy' | 'terms_of_service', res: import('express').Response) {
+async function servePublishedLegalText(type: 'privacy_policy' | 'terms_of_service', res: import('express').Response, requestedVersion?: string) {
   try {
-    const document = await getCurrentConsentDocument(type);
+    const document = await getCurrentConsentDocument(type, typeof req.query.version === 'string' ? req.query.version : undefined);
     if (!document) {
       return res.status(404).json({
         ok: false,
@@ -310,5 +310,5 @@ async function servePublishedLegalText(type: 'privacy_policy' | 'terms_of_servic
   }
 }
 
-publicRouter.get('/privacy', (_req, res) => servePublishedLegalText('privacy_policy', res));
-publicRouter.get('/terms', (_req, res) => servePublishedLegalText('terms_of_service', res));
+publicRouter.get('/privacy', (req, res) => servePublishedLegalText('privacy_policy', res, typeof req.query.version === 'string' ? req.query.version : undefined));
+publicRouter.get('/terms', (req, res) => servePublishedLegalText('terms_of_service', res, typeof req.query.version === 'string' ? req.query.version : undefined));
