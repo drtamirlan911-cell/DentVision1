@@ -46,3 +46,38 @@ CI run: `51757234693` for the inspected HEAD.
 ## Release decision
 
 **NOT READY.** The exact-head CI is not green. No production change or dangerous main-branch operation was performed. Local uncommitted changes remain unverified because no workstation filesystem is available.
+
+
+## Continuation update — 2026-12-27
+
+- Exact candidate HEAD after this legal hardening cycle: `badea138974f21effe0edc4efb59965f736bb1f7`.
+- PR #372 remains OPEN / DRAFT against `main`. No merge, rebase, force-push, direct `main` write, production deployment, production database query/write, schema migration execution, patient-data access or live payment action was performed.
+- PR #355 and `backup/pr355-preserve-20261212` were not modified.
+
+### Implemented in this continuation cycle
+
+- Fixed over-escaped regular expressions in `inspectLegalTemplateApproval`. Published B2B templates with valid YAML front matter can now pass the existing approval parser; this affects template publication and partner document-pack creation.
+- Hardened platform organization approval: it now resolves the canonical `legal_partner_contexts` mapping, checks that the organization settings pointer matches that partner, requires the complete legal document type matrix, and checks server-verified Kazakhstan EDS evidence for every required document.
+- Bound EDS evidence to a canonical SHA-256 signing payload containing the document ID, number, partner ID, template ID, content revision and exact document content. A signature hash that does not match the current document revision is rejected.
+- Contract edits now run under a row lock and transaction, create a new DRAFT revision, clear previous approval and all EDS evidence fields, and require review/publication/signature again. Lifecycle status changes are serialized and written to the audit log without creating fake content revisions.
+- Removed known legacy demo operator-requisite values independently. Partially corrected old settings can no longer retain the remaining exact demo BIN/address/IBAN/bank/phone/signatory values for contract generation.
+- Added focused tests for parser readiness, organization/partner binding, EDS payload replay after content/version/owner changes, EDS invalidation after edits, partial demo-value cleanup, and document-version lifecycle contracts.
+- Corrected the legal route contract test's file path for the actual root Vitest invocation. Root Vitest explicitly includes `dentvision-backend/src/**/*.test.ts`.
+
+### Exact validation status
+
+- Quality Gate run `52139250601` passed TypeScript, frontend ESLint and `quality-scripts/release-gate.ts` on commit `977efde2b70ba0ac0b69ea1ea82d652cc6c3cec0`. This run is **not** an exact-HEAD pass for the later commits listed above.
+- RB-034 Context Diagnostic run `52139257266` passed on the same earlier commit `977efde2...`; not an exact-HEAD test result.
+- CI run `52139257175` on `977efde2...` was cancelled when newer commits arrived. Frontend lint completed successfully; the root lint/test and E2E jobs did not complete. Backend TypeScript step completed successfully before its job was cancelled; backend lint completion was not established.
+- The latest observed Vercel status was a build-rate-limit failure (`upgradeToPro=build-rate-limit`), not a source compilation diagnostic. Preview is therefore not confirmed for the current HEAD.
+- The newest exact HEAD `badea138...` has no completed exact-HEAD CI/Quality Gate/E2E result yet. Do not state that these new tests pass until the checks run against this exact SHA.
+
+### Remaining legal and release blockers
+
+- NCALayer/eGov provider integration and server-side certificate-chain/signature verification are still **not implemented**. UI correctly states this and explicitly says internal DentVision acknowledgement is not EDS. The EDS gates now fail closed; organization activation remains blocked until a real verified provider callback exists.
+- No independent legal opinion or sign-off is present for Kazakhstan contract wording, privacy, patient consent, localization, retention, erasure or cross-border transfer.
+- Patient consent readiness remains incomplete: child/guardian authorization, published patient-data and AI consent templates, and complete withdrawal/deletion workflows remain open.
+- Kazakhstan data-residency remains unproven. The previous audit observed Neon project metadata in `aws-us-east-2`; active production connection mapping and any separate storage/log/backup regions still require authorized verification. No database region was changed.
+- RLS, least-privilege production runtime role, PHI lifecycle/key rotation, encrypted backup/restore, staging API/database isolation, main branch protection and the wider RB-035/RB-041/RB-029/RB-033/RB-031 blockers remain open.
+
+**Release decision: NOT READY.** No function is marked complete solely because source code or a test contract was added; exact-HEAD CI, isolated runtime acceptance and qualified legal review remain required.
