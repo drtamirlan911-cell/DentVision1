@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { canExchangeClinicalReferralData } from './partnerReferralVerification.js';
+import { canExchangeClinicalReferralData, hasOrganizationVerificationLifecycle } from './partnerReferralVerification.js';
 
 describe('partner referral organization verification boundary', () => {
+  it('detects organizations that use the explicit verification lifecycle', () => {
+    expect(hasOrganizationVerificationLifecycle({ lifecycle: 'PENDING_VERIFICATION' })).toBe(true);
+    expect(hasOrganizationVerificationLifecycle({ verification: 'APPROVED' })).toBe(true);
+    expect(hasOrganizationVerificationLifecycle({ legacySetting: true })).toBe(false);
+    expect(hasOrganizationVerificationLifecycle(null)).toBe(false);
+  });
+
   it('keeps legacy organizations without lifecycle markers compatible', () => {
     expect(canExchangeClinicalReferralData(null)).toBe(true);
     expect(canExchangeClinicalReferralData({})).toBe(true);
