@@ -75,7 +75,7 @@ patientPortalRouter.post('/claim', async (req: AuthRequest, res) => {
 
 patientPortalRouter.post('/link', async (req: AuthRequest, res) => { try { const body = req.body || {}; const clinicId = body.clinicId as string; if (!clinicId) return res.status(400).json({ ok: false, error: 'clinicId обязателен' }); if (await isClinicOrganizationArchived(clinicId)) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const clinic = await (prisma as any).clinic.findUnique({ where: { id: clinicId }, select: { id: true, name: true } }); if (!clinic) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const match = await resolvePatientForUser(req.user!, { clinicId: clinic.id }); if (match) return res.json({ ok: true, data: { clinicName: clinic.name, alreadyLinked: match.via === 'userId', linkedExisting: match.via !== 'userId', matchedBy: match.via } }); return res.status(403).json({ ok: false, error: 'Аккаунт ещё не связан с картой. Попросите клинику выдать одноразовую ссылку для привязки' }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 
-patientPortalRouter.use(requireConsent());
+patientPortalRouter.use(requireConsent('patient'));
 
 async function getPatientRecord(user: { id: string; email?: string | null; phone?: string | null }) {
   const match = await resolvePatientForUser(user);
