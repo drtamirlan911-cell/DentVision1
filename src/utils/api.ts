@@ -187,7 +187,7 @@ export async function apiRequest(path: string, options: RequestInit = {}): Promi
       throw new Error('Session expired. Please log in again.');
     }
   }
-  if (!res.ok) { const err: any = new Error(data.error || data.message || `HTTP ${res.status}`); err.status = res.status; err.code = data.code; err.details = data.details; throw err; }
+  if (!res.ok) { const err: any = new Error(data.error || data.message || `HTTP ${res.status}`); err.status = res.status; err.code = data.code; err.details = data.details; err.missingTypes = Array.isArray(data.missingTypes) ? data.missingTypes : []; throw err; }
   if (data && typeof data === 'object' && 'ok' in data && data.data !== undefined) return data.data;
   return data;
 }
