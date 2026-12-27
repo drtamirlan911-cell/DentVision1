@@ -33,6 +33,10 @@ describe('clinic referral partner-network assignment contract', () => {
     expect(access).toContain("type: centerId ? 'DIAGNOSTIC_CENTER' : 'LABORATORY'");
     expect(access).toContain("originalType: centerId ? 'DiagnosticCenter' : 'Laboratory'");
     expect(access).toContain('Boolean(centerId) === Boolean(labId)');
+    expect(access).toContain('canExchangeClinicalReferralData(clinicOrganization.settings)');
+    expect(access).toContain('canExchangeClinicalReferralData(partnerOrganization.settings)');
+    expect(access).toContain('CLINIC_VERIFICATION_REQUIRED');
+    expect(access).toContain('PARTNER_VERIFICATION_REQUIRED');
   });
 
   it('requires explicit connection, published work location and selected service mapping', () => {
