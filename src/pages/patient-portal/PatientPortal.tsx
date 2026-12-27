@@ -101,8 +101,8 @@ export default function PatientPortal() {
   }
 
   return (
-    // Every portal route is behind `requireConsent()`, so the agreements come
-    // first or nothing below can load at all.
+    // Card linking and consent-status endpoints are deliberately available before
+    // consent and return no clinical data. The clinical routes remain gated.
     <PatientRecordGate>
     <ConsentGate>
     <main className="min-h-screen bg-surface-0">
