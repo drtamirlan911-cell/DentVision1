@@ -20,6 +20,13 @@ describe('consent gate policy', () => {
     expect(isConsentGateBypassPath('/api/partner-network')).toBe(false);
   });
 
+  it('allows only the patient status and no-record marker before consent', () => {
+    expect(isConsentGateBypassPath('/api/patient-portal/consents/required', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/patient-portal/me', 'GET')).toBe(true);
+    expect(isConsentGateBypassPath('/api/patient-portal/me', 'POST')).toBe(false);
+    expect(isConsentGateBypassPath('/api/patient-portal/medical-history', 'GET')).toBe(false);
+  });
+
   it('allows patient identity linking and organisation legal review without opening medical data', () => {
     expect(isConsentGateBypassPath('/api/patient-portal/claim', 'POST')).toBe(true);
     expect(isConsentGateBypassPath('/api/patient-portal/link', 'POST')).toBe(true);
