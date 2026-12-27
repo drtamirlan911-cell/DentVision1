@@ -147,7 +147,7 @@ export function RoleOnboarding() {
         try {
           await api.updateRoleOnboardingProgress(patchToSave);
         } catch {
-          const newer = pendingPatchRef.current || {};
+          const newer: api.RoleOnboardingProgressPatch = pendingPatchRef.current || {};
           const completedSteps = Array.from(new Set([
             ...(patchToSave.completedSteps || []),
             ...(newer.completedSteps || []),
