@@ -17,7 +17,7 @@ import { runPatientTurn } from './patientAgent.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../ai/lib/transcriptEncryption.js';
 import { consumePatientAi, patientAiRemaining, PATIENT_AI_DAILY_LIMIT } from '../../lib/patientAiQuota.js';
 import { getConsentAuditEvidence, getConsentCatalogItem, getRequiredConsents, upsertConsent } from '../compliance/compliance.service.js';
-import { audienceForRole, consentAuditDetails } from '../compliance/consent.catalog.js';
+import { audienceForRole } from '../compliance/consent.catalog.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import type { AuthRequest } from '../../types/index.js';
 
