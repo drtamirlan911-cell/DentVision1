@@ -104,7 +104,7 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     }),
     prisma.priceListItem.findMany({
       where: { clinicId, active: true },
-      select: { name: true, serviceCode: true },
+      select: { name: true, price: true },
       take: 200,
     }),
     // Состав клиники живёт в ClinicMember: у User поля clinicId нет —
@@ -114,33 +114,41 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
 
   // --- услуги: только названия из действующего прайса.
   // Произвольные значения из appointment.meta не передаём внешнему AI provider.
-  const approvedServiceNames = new Set(
-    priceList.map((item) => String(item.name || item.serviceCode || '').trim().toLowerCase()).filter(Boolean),
+  const priceByService = new Map<string, number>(
+    priceList
+      .filter((item) => Boolean(String(item.name || '').trim()))
+      .map((item) => [
+        String(item.name).trim().toLowerCase(),
+        Number(item.price) || 0,
+      ] as const),
   );
-  const byService = new Map<string, { count: number; total: number }>();
+  const approvedServiceNames = new Set(priceByService.keys());
+  const byService = new Map<string, number>();
 
   for (const row of closed) {
     const meta = parseMeta(row.meta);
     for (const line of meta.services || []) {
       const name = String((line as { name?: string }).name || '').trim();
       if (!name || name === 'Услуга' || !approvedServiceNames.has(name.toLowerCase())) continue;
-      const price = Number((line as { price?: number }).price) || 0;
-      const acc = byService.get(name) || { count: 0, total: 0 };
-      acc.count += 1;
-      acc.total += price;
-      byService.set(name, acc);
+      byService.set(name, (byService.get(name) || 0) + 1);
     }
   }
 
+  const observedServices = new Set([...byService.keys()].map((name) => name.toLowerCase()));
   const topServices: ServiceFact[] = [...byService.entries()]
-    .map(([name, a]) => ({ name, count: a.count, averagePrice: Math.round(a.total / a.count) }))
-    .filter((service) => service.count >= MIN_MARKETING_AGGREGATE_COUNT)
+    .filter(([, count]) => count >= MIN_MARKETING_AGGREGATE_COUNT)
+    .map(([name, count]) => ({
+      name,
+      count,
+      averagePrice: priceByService.get(name.toLowerCase()) || 0,
+    }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 10);
 
-  const performed = new Set(topServices.map((s) => s.name.toLowerCase()));
+  // 1–4 observed cases are suppressed, not misrepresented as zero usage.
+  const performed = observedServices;
   const neglectedServices = priceList
-    .map((p) => String(p.name || p.serviceCode))
+    .map((p) => String(p.name || '').trim())
     .filter((n) => n && !performed.has(n.toLowerCase()))
     .slice(0, 10);
 

@@ -62,8 +62,9 @@ describe('plural', () => {
 describe('buildMarketingContext', () => {
   it('считает только публичные услуги прайса и не раскрывает малые когорты', async () => {
     db.priceFindMany.mockResolvedValue([
-      { name: 'Профгигиена', serviceCode: 's1' },
-      { name: 'Лечение кариеса', serviceCode: 's2' },
+      { name: 'Профгигиена', price: 24500 },
+      { name: 'Лечение кариеса', price: 18000 },
+      { name: 'Отбеливание ZOOM 4', price: 90000 },
     ]);
     db.apptFindMany.mockResolvedValue([
       ...Array.from({ length: 5 }, (_, i) => appt([{ name: 'Профгигиена', price: i % 2 ? 22000 : 18000 }])),
@@ -71,7 +72,10 @@ describe('buildMarketingContext', () => {
       appt([{ name: 'Пациент Иванов Иван', price: 9000 }]),
     ]);
     const ctx = await buildMarketingContext('c1');
-    expect(ctx.topServices).toEqual([{ name: 'Профгигиена', count: 5, averagePrice: 20000 }]);
+    expect(ctx.topServices).toEqual([{ name: 'Профгигиена', count: 5, averagePrice: 24500 }]);
+    expect(ctx.neglectedServices).toEqual(['Отбеливание ZOOM 4']);
+    expect(ctx.doctorCount).toBe(0);
+    expect(describeContext(ctx)).not.toContain('Врачей в клинике');
   });
 
   it('не считает услугой заглушку «Услуга»', async () => {
@@ -85,8 +89,8 @@ describe('buildMarketingContext', () => {
   it('находит услуги прайса, которых не делали', async () => {
     db.apptFindMany.mockResolvedValue(Array.from({ length: 5 }, () => appt([{ name: 'Профгигиена', price: 18000 }])));
     db.priceFindMany.mockResolvedValue([
-      { name: 'Профгигиена', serviceCode: 's13' },
-      { name: 'Отбеливание ZOOM 4', serviceCode: 's138' },
+      { name: 'Профгигиена', price: 24500 },
+      { name: 'Отбеливание ZOOM 4', price: 90000 },
     ]);
 
     const ctx = await buildMarketingContext('c1');
@@ -95,7 +99,7 @@ describe('buildMarketingContext', () => {
   });
 
   it('не включает диагнозы и МКБ-10 в публичный маркетинговый контекст', async () => {
-    db.priceFindMany.mockResolvedValue([{ name: 'Профгигиена', serviceCode: 's1' }]);
+    db.priceFindMany.mockResolvedValue([{ name: 'Профгигиена', price: 24500 }]);
     db.apptFindMany.mockResolvedValue(Array.from({ length: 5 }, () =>
       appt([{ name: 'Профгигиена', price: 18000 }], 'K02.1 — Кариес дентина')));
     const ctx = await buildMarketingContext('c1');
@@ -131,7 +135,7 @@ describe('describeContext', () => {
 
 describe('generateContentPlan без ключа модели', () => {
   it('строит план из фактов, а не из воздуха', async () => {
-    db.priceFindMany.mockResolvedValue([{ name: 'Профгигиена', serviceCode: 's1' }]);
+    db.priceFindMany.mockResolvedValue([{ name: 'Профгигиена', price: 24500 }]);
     db.apptFindMany.mockResolvedValue(Array.from({ length: 5 }, () => appt([{ name: 'Профгигиена', price: 18000 }])));
 
     const plan = await generateContentPlan({ clinicId: 'c1', count: 3 });
@@ -163,7 +167,7 @@ describe('generateContentPlan без ключа модели', () => {
   });
 
   it('держит количество идей в разумных границах', async () => {
-    db.priceFindMany.mockResolvedValue([{ name: 'Профгигиена', serviceCode: 's1' }]);
+    db.priceFindMany.mockResolvedValue([{ name: 'Профгигиена', price: 24500 }]);
     db.apptFindMany.mockResolvedValue(Array.from({ length: 5 }, () => appt([{ name: 'Профгигиена', price: 18000 }])));
     const plan = await generateContentPlan({ clinicId: 'c1', count: 999 });
     expect(plan.ideas.length).toBeLessThanOrEqual(12);
