@@ -189,6 +189,26 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(statusRoute).not.toContain('DELETE FROM "medical_lab_order_assignments"');
   });
 
+  it('requires verified organizations and an active partner connection before sharing clinic patient data with a medical lab', () => {
+    const start = ROUTES.indexOf("medicalLabLifecycleRouter.post('/orders'");
+    const end = ROUTES.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
+    const route = ROUTES.slice(start, end);
+
+    expect(route).toContain('hasOrganizationVerificationLifecycle(clinicOrganization?.settings)');
+    expect(route).toContain('hasOrganizationVerificationLifecycle(partnerOrganization?.settings)');
+    expect(route).toContain('canExchangeClinicalReferralData(clinicOrganization.settings)');
+    expect(route).toContain('canExchangeClinicalReferralData(partnerOrganization.settings)');
+    expect(route).toContain("status: 'ACTIVE'");
+    expect(route).toContain('PARTNER_CONNECTION_REQUIRED');
+    expect(route).toContain('CLINIC_VERIFICATION_REQUIRED');
+    expect(route).toContain('MEDICAL_LAB_VERIFICATION_REQUIRED');
+    expect(route).toContain('active: true');
+
+    expect(PARTNER_VERIFICATION).toContain('ACTIVE_VERIFIED');
+    expect(PARTNER_VERIFICATION).toContain("verification === 'APPROVED'");
+    expect(PARTNER_VERIFICATION).toContain('ecosystemVisible === true');
+  });
+
   it('creates a distinct laboratory branch scope and a durable, single-active-role assignment history', () => {
     expect(migration).toContain('ADD COLUMN IF NOT EXISTS "laboratoryBranchId" TEXT');
     expect(migration).toContain('CREATE TABLE IF NOT EXISTS "medical_lab_order_assignments"');
