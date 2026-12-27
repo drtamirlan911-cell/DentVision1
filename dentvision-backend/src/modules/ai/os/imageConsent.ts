@@ -21,6 +21,7 @@ import prisma from '../../../lib/prisma.js';
 import { mergeClinicSettings } from '../../clinics/clinicSettings.js';
 import { REQUIRED_CONSENTS, isConsentDocumentPublishable } from '../../compliance/consent.catalog.js';
 import { isAdultPatient } from '../../patient-portal/patientAge.js';
+import { getRequiredConsents } from '../../compliance/compliance.service.js';
 
 export const IMAGE_CONSENT_TYPE = 'ai_image_analysis';
 
@@ -99,16 +100,23 @@ export async function checkImageAnalysisConsent(
     return { allowed: false, reason: 'CONSENT_DOCUMENT_NOT_PUBLISHED' };
   }
 
+  // Reuse the append-only evidence check. A legacy Consent row or matching
+  // version string without the exact accepted document hash must never authorise
+  // an external AI transfer.
+  const currentStatus = await getRequiredConsents(patient.userId, 'patient');
+  const currentEvidence = currentStatus.items.find((item) => item.type === IMAGE_CONSENT_TYPE);
+  if (currentEvidence?.status === 'accepted') {
+    return { allowed: true, patientRegistered: true };
+  }
+
+  // Preserve a clear refusal reason only when the subject declined the current
+  // revision. An older or evidence-less row is "not asked" for this revision.
   const consent = await prisma.consent.findUnique({
     where: { userId_type: { userId: patient.userId, type: IMAGE_CONSENT_TYPE } },
     select: { accepted: true, version: true },
   });
-  if (!consent) return { allowed: false, reason: 'PATIENT_NOT_ASKED' };
-  if (!consent.accepted) return { allowed: false, reason: 'PATIENT_DECLINED' };
-  // A consent given against an older wording is not consent to the new one.
-  if (consent.version !== requiredVersion()) {
-    return { allowed: false, reason: 'PATIENT_NOT_ASKED' };
+  if (consent?.accepted === false && consent.version === requiredVersion()) {
+    return { allowed: false, reason: 'PATIENT_DECLINED' };
   }
-
-  return { allowed: true, patientRegistered: true };
+  return { allowed: false, reason: 'PATIENT_NOT_ASKED' };
 }
