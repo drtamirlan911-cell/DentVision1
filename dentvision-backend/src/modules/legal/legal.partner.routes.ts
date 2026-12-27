@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { authenticate } from '../../middleware/auth.js';
 import prisma from '../../lib/prisma.js';
 import { writeAuditLog } from './legal.audit.js';
-import { createDraftDocumentsForPartner } from './legal.service.js';
+import { createDraftDocumentsForPartner, normalizePartnerLegalDetails } from './legal.service.js';
 import { normalizeKazakhstanLegalIdentifiers } from './kazakhstanLegalIdentifiers.js';
 import { ensureLegalTrustPackage, getLegalPartnerForContext } from './legal.trust.service.js';
 import { resolveAnyClinicMembership } from '../../lib/orgContext.js';
@@ -106,6 +106,7 @@ router.post('/onboard', async (req: any, res, next) => {
       bin: req.body?.bin,
       iban: req.body?.iban,
       email: req.body?.email || organization.email || req.user.email,
+      legalDetails: normalizePartnerLegalDetails(req.body?.legalDetails),
     });
     if (identifiers.ok === false) {
       return res.status(400).json({ ok: false, error: identifiers.error, code: identifiers.code });
@@ -354,9 +355,13 @@ router.put('/partner', async (req: any, res, next) => {
       iban: identifiers.iban,
       phone: phone || null,
       email: identifiers.email || null,
+      ...(body.legalDetails && typeof body.legalDetails === 'object' && !Array.isArray(body.legalDetails)
+        ? { legalDetails: { ...normalizePartnerLegalDetails(current.legalDetails), ...normalizePartnerLegalDetails(body.legalDetails) } }
+        : {}),
     };
-    const changedFields = Object.keys(updates).filter((key) =>
-      String((current as any)[key] ?? '') !== String((updates as any)[key] ?? ''),
+    const changedFields = Object.keys(updates).filter((key) => key === 'legalDetails'
+      ? JSON.stringify((current as any)[key] ?? {}) !== JSON.stringify((updates as any)[key] ?? {})
+      : String((current as any)[key] ?? '') !== String((updates as any)[key] ?? ''),
     );
 
     if (changedFields.length === 0) {
