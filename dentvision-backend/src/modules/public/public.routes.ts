@@ -25,6 +25,7 @@ export const publicRouter = Router();
 publicRouter.get('/legal-documents/:type', async (req, res) => {
   try {
     const type = String(req.params.type || '').trim();
+    const requestedVersion = typeof req.query.version === 'string' ? req.query.version : undefined;
     const document = await getCurrentConsentDocument(type, requestedVersion);
     if (!document) {
       return res.status(404).json({
@@ -287,7 +288,7 @@ publicRouter.get('/commercial-documents', discoveryLimiter, async (req,res) => {
 
 async function servePublishedLegalText(type: 'privacy_policy' | 'terms_of_service', res: import('express').Response, requestedVersion?: string) {
   try {
-    const document = await getCurrentConsentDocument(type, typeof req.query.version === 'string' ? req.query.version : undefined);
+    const document = await getCurrentConsentDocument(type, requestedVersion);
     if (!document) {
       return res.status(404).json({
         ok: false,
