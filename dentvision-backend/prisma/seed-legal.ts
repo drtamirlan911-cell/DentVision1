@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { neon } from '@neondatabase/serverless';
+import { getLegalTemplateType } from '../src/modules/legal/legalTemplateManifest.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,24 +14,6 @@ if (!DATABASE_URL) {
 }
 
 const sql = neon(DATABASE_URL);
-
-const FILE_TO_TYPE: Record<string, string> = {
-  'clinic-agreement.md': 'CLINIC_AGREEMENT',
-  'diagnostics-agreement.md': 'DIAGNOSTICS_AGREEMENT',
-  'laboratory-agreement.md': 'LABORATORY_AGREEMENT',
-  'supplier-agreement.md': 'SUPPLIER_AGREEMENT',
-  'lecturer-agreement.md': 'LECTURER_AGREEMENT',
-  'nda.md': 'NDA',
-  'dpa.md': 'DPA',
-  'sla.md': 'SLA',
-  'privacy-policy.md': 'PRIVACY_POLICY',
-  'terms-of-service.md': 'TERMS_OF_SERVICE',
-  'ai-policy.md': 'AI_POLICY',
-  'cookie-policy.md': 'COOKIE_POLICY',
-  'marketplace-offer.md': 'MARKETPLACE_AGREEMENT',
-  'patient-personal-data-consent.md': 'PRIVACY_POLICY',
-  'patient-ai-consent.md': 'AI_POLICY',
-};
 
 const DISPLAY_NAMES: Record<string, string> = {
   'clinic-agreement.md': 'Договор с клиникой (публичная оферта)',
@@ -103,7 +86,7 @@ async function main() {
       const filePath = path.join(dirPath, file);
       const content = fs.readFileSync(filePath, 'utf-8');
 
-      const templateType = FILE_TO_TYPE[file];
+      const templateType = getLegalTemplateType(file);
       if (!templateType) {
         console.log(`  [SKIP] ${file} — no mapping`);
         continue;
