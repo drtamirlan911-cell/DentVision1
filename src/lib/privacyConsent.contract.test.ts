@@ -95,6 +95,8 @@ describe('privacy and patient-consent release contracts', () => {
     const patientAi = read('dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts')
     const patientAiUi = read('src/pages/patient-portal/Assistant.tsx')
     const patientGate = read('src/pages/patient-portal/ConsentGate.tsx')
+    const register = read('src/pages/auth/Register.tsx')
+    const securityPage = read('src/pages/SecurityCompliance.tsx')
     const workspaceGate = read('src/components/auth/RequiredLegalConsentsGate.tsx')
     const api = read('src/utils/api.ts')
 
@@ -117,6 +119,14 @@ describe('privacy and patient-consent release contracts', () => {
     expect(patientGate).toContain('version: item.requiredVersion')
     expect(workspaceGate).toContain('api.updateConsent(type, true, version)')
     expect(workspaceGate).toContain('version: item.requiredVersion')
+    expect(register).toContain('getPublishedLegalConsentDocument(\'terms_of_service\')')
+    expect(register).toContain('getPublishedLegalConsentDocument(\'privacy_policy\')')
+    expect(register).toContain('await updateConsent(type, true, openedDocument.version)')
+    expect(register).toContain('/terms?version=')
+    expect(register).toContain('/privacy?version=')
+    expect(securityPage).toContain('api.updateConsent(type, true, version)')
+    expect(securityPage).toContain('api.updateConsent(type, false)')
+    expect(securityPage).toContain('item.documentStatus === \'PUBLISHED\'')
     expect(api).toContain('updateConsent(type: string, accepted: true, version: string)')
   })
 
