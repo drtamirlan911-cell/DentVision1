@@ -208,6 +208,23 @@ export default function OrganizationLegalPanel() {
   const org = organization.data.organization
   const partner = legalPartner.data
   const docs = documents.data || []
+  const supportedLegalOrganizationTypes = new Set([
+    'CLINIC', 'CORPORATE', 'DIAGNOSTIC_CENTER', 'LABORATORY',
+    'SUPPLIER', 'SUPPLIER_COMPANY', 'ACADEMY',
+  ])
+
+  if (!supportedLegalOrganizationTypes.has(String(org.type || '').toUpperCase())) {
+    return (
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><FileCheck2 size={17} /> Юридические документы организации</CardTitle></CardHeader>
+        <CardContent>
+          <p className="text-sm leading-6 text-txt-muted">
+            Для типа «{org.type}» пока нет утверждённого шаблона договора. DentVision не будет подменять его договором клиники или другого партнёра. Организация останется в статусе проверки до подготовки отдельного юридического пакета.
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <div className="space-y-4">
