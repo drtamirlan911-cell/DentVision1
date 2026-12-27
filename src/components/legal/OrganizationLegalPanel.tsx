@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Download, Eye, FileCheck2, FileText, RefreshCw, ShieldCheck } from 'lucide-react'
 
 import { Button } from '@/components/ui/ds/Button'
+import { ConfirmModal } from '@/components/ui/ds/Modal'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/ds/Card'
 import { useToast } from '@/components/ui/ds/Toast'
 import { useAuth } from '@/store/auth.store'
@@ -60,6 +61,7 @@ export default function OrganizationLegalPanel() {
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null)
   const [hydratedLegalProfileKey, setHydratedLegalProfileKey] = useState('')
   const [templateWarning, setTemplateWarning] = useState<string[]>([])
+  const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false)
   // Query caches survive logout and workspace changes. Include the authenticated
   // identity as well as the organization so one owner's legal profile or contract
   // cannot be rendered in another user's session.
@@ -310,11 +312,7 @@ export default function OrganizationLegalPanel() {
                   variant="secondary"
                   className="min-h-11"
                   loading={regenerateMutation.isPending}
-                  onClick={() => {
-                    if (window.confirm('Создать новые черновики для всех обязательных договоров? Существующие подписанные и опубликованные версии останутся неизменными.')) {
-                      regenerateMutation.mutate()
-                    }
-                  }}
+                  onClick={() => setShowRegenerateConfirm(true)}
                 >
                   <RefreshCw size={14} /> Создать новые черновики
                 </Button>
@@ -401,6 +399,15 @@ export default function OrganizationLegalPanel() {
           </CardContent>
         </Card>
       )}
+      <ConfirmModal
+        open={showRegenerateConfirm}
+        onClose={() => setShowRegenerateConfirm(false)}
+        onConfirm={() => regenerateMutation.mutate()}
+        title="Создать новые черновики?"
+        message="Для всех обязательных договоров будут созданы новые черновики. Уже опубликованные и подписанные версии, их содержание и история останутся неизменными."
+        confirmLabel="Создать черновики"
+        variant="warning"
+      />
     </div>
   )
 }
