@@ -15,13 +15,15 @@ describe('patient consent onboarding boundary', () => {
     const link = patientRoutes.indexOf("patientPortalRouter.post('/link'");
     const status = patientRoutes.indexOf("patientPortalRouter.get('/consents/required'");
     const me = patientRoutes.indexOf("patientPortalRouter.get('/me'");
+    const clinics = patientRoutes.indexOf("patientPortalRouter.get('/clinics'");
     const gate = patientRoutes.indexOf("patientPortalRouter.use(requireConsent('patient'))");
 
     expect(claim).toBeGreaterThan(-1);
     expect(link).toBeGreaterThan(claim);
     expect(status).toBeGreaterThan(link);
     expect(me).toBeGreaterThan(status);
-    expect(gate).toBeGreaterThan(me);
+    expect(clinics).toBeGreaterThan(me);
+    expect(gate).toBeGreaterThan(clinics);
   });
 
   it('returns only a no-record marker before linking and checks patient consent before selecting PHI', () => {
