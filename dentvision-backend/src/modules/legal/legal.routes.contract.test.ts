@@ -58,6 +58,10 @@ describe('legal administration route contracts', () => {
     const route = routeBlock("router.post('/documents/:id/version'", "router.get('/documents/:id/versions'");
     expect(route).toContain('prisma.$transaction');
     expect(route).toContain('FOR UPDATE');
+    expect(route).toContain("orderBy: { version: 'desc' }");
+    expect(route).toContain("status: 'DRAFT'");
+    expect(route).toContain('approvedBy: null');
+    expect(route).toContain("fromStatus: result.previousStatus");
     expect(route).toContain('ecpStatus: null');
     expect(route).toContain('ecpSignedAt: null');
     expect(route).toContain('ecpCertSerial: null');
