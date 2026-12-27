@@ -1,6 +1,6 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { apiRequest, getRequiredConsents, setTokens, updateConsent } from '@/utils/api';
+import { apiRequest, getPublishedLegalConsentDocument, getRequiredConsents, setTokens, updateConsent } from '@/utils/api';
 import { getRegistrationOrganizationHome, resolveRegistrationOrganizationType } from '@/lib/registrationIntent';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { Loader2, UserPlus, AlertTriangle } from 'lucide-react';
@@ -43,7 +43,23 @@ export default function Register({ onBack }: RegisterProps) {
   const [localError, setLocalError] = useState('');
   const [loading, setLoading] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [signupLegalDocs, setSignupLegalDocs] = useState<Partial<Record<'terms_of_service' | 'privacy_policy', { version: string }>>>({});
   const set = (k: keyof RegisterForm, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getPublishedLegalConsentDocument('terms_of_service').catch(() => null),
+      getPublishedLegalConsentDocument('privacy_policy').catch(() => null),
+    ]).then(([terms, privacy]) => {
+      if (!active) return;
+      setSignupLegalDocs({
+        ...(terms?.version ? { terms_of_service: { version: terms.version } } : {}),
+        ...(privacy?.version ? { privacy_policy: { version: privacy.version } } : {}),
+      });
+    });
+    return () => { active = false; };
+  }, []);
 
   if (role === 'admin') return <Navigate to="/onboarding?mode=join" replace />;
 
@@ -71,10 +87,18 @@ export default function Register({ onBack }: RegisterProps) {
     // The post-login legal gate will keep protected workspaces closed until the
     // approved version is published and the user explicitly accepts it.
     const status = await getRequiredConsents();
-    for (const type of ['terms_of_service', 'privacy_policy']) {
-      const document = status.items.find((item) => item.type === type);
-      if (!document || document.status === 'accepted' || document.status === 'unpublished' || document.documentStatus === 'DRAFT') continue;
-      await updateConsent(type, true);
+    for (const type of ['terms_of_service', 'privacy_policy'] as const) {
+      const openedDocument = signupLegalDocs[type];
+      const required = status.items.find((item) => item.type === type);
+      if (
+        !openedDocument
+        || !required
+        || required.status === 'accepted'
+        || required.status === 'unpublished'
+        || required.documentStatus !== 'PUBLISHED'
+        || required.requiredVersion !== openedDocument.version
+      ) continue;
+      await updateConsent(type, true, openedDocument.version);
     }
   };
 
@@ -161,7 +185,7 @@ export default function Register({ onBack }: RegisterProps) {
         </div>
         <label className="mt-5 flex items-start gap-3 text-xs text-txt-secondary">
           <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} className="mt-0.5" />
-          <span>Я ознакомился с <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">пользовательским соглашением</a> и <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">политикой конфиденциальности</a> и принимаю только утверждённые и опубликованные редакции. Предварительные версии не считаются принятым юридическим документом.</span>
+          <span>Я ознакомился с <a href={signupLegalDocs.terms_of_service ? `/terms?version=${encodeURIComponent(signupLegalDocs.terms_of_service.version)}` : '/terms'} target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">пользовательским соглашением</a>{signupLegalDocs.terms_of_service && <span className="text-txt-muted"> (редакция {signupLegalDocs.terms_of_service.version})</span>} и <a href={signupLegalDocs.privacy_policy ? `/privacy?version=${encodeURIComponent(signupLegalDocs.privacy_policy.version)}` : '/privacy'} target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">политикой конфиденциальности</a>{signupLegalDocs.privacy_policy && <span className="text-txt-muted"> (редакция {signupLegalDocs.privacy_policy.version})</span>} и принимаю только утверждённые и опубликованные редакции. Предварительные версии не считаются принятым юридическим документом.</span>
         </label>
         <button type="button" onClick={() => void handleSubmit()} disabled={loading} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-dv-gold px-4 text-sm font-semibold text-surface-0 disabled:opacity-60">{loading && <Loader2 size={16} className="animate-spin" />} {accountCreated ? 'Продолжить' : organizationType ? 'Создать аккаунт и рабочее пространство' : role === 'lecturer' ? 'Создать профиль лектора' : 'Создать аккаунт'}</button>
         {!accountCreated && <div className="mt-4"><GoogleSignInButton text="signup_with" onCredential={(idToken) => void finishGoogleSignup(idToken)} /></div>}
