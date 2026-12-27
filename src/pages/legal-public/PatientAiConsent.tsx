@@ -4,6 +4,7 @@ import LegalDocLayout from './LegalDocLayout';
 export default function PatientAiConsent() {
   return (
     <LegalDocLayout
+      consentType="ai_assistant"
       title="Согласие на использование ИИ-ассистента пациентом"
       updatedAt="27 декабря 2026 г. · проект, не опубликован для принятия"
       sections={[
