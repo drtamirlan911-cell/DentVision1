@@ -19,6 +19,29 @@ export interface LegalConsentDocumentReadiness {
 }
 
 /**
+ * Publication gate shared by all legal templates. Contract variables are
+ * intentionally allowed here; they are resolved when a partner-specific
+ * immutable document snapshot is generated.
+ */
+export function inspectLegalTemplateApproval(content: string): { ready: boolean; locale: 'ru' | 'kk' | null; reason: string | null } {
+  const frontMatter = content.match(/^---\\s*\\r?\\n([\\s\\S]*?)\\r?\\n---(?:\\s*\\r?\\n|$)/);
+  if (!frontMatter) return { ready: false, locale: null, reason: 'LEGAL_FRONT_MATTER_MISSING' };
+
+  const metadata = frontMatter[1];
+  const status = metadata.match(/^status:\\s*['"]?([A-Za-z_]+)['"]?\\s*$/im)?.[1]?.toUpperCase();
+  const reviewRequired = metadata.match(/^requires_legal_review:\\s*['"]?(true|false)['"]?\\s*$/im)?.[1]?.toLowerCase();
+  if (status !== 'PUBLISHED' || reviewRequired !== 'false') {
+    return { ready: false, locale: null, reason: 'LEGAL_APPROVAL_METADATA_INCOMPLETE' };
+  }
+
+  const rawLocale = metadata.match(/^language:\\s*['"]?([A-Za-z-]+)['"]?\\s*$/im)?.[1]?.toLowerCase();
+  const locale = rawLocale === 'ru' || rawLocale === 'kk' ? rawLocale : null;
+  if (!locale) return { ready: false, locale: null, reason: 'LEGAL_DOCUMENT_LOCALE_MISSING' };
+  if (content.trim().length < 300) return { ready: false, locale, reason: 'LEGAL_DOCUMENT_CONTENT_TOO_SHORT' };
+  return { ready: true, locale, reason: null };
+}
+
+/**
  * A database status alone is not enough to enable click-wrap. Require an
  * explicit approved front-matter state, a supported locale, and no remaining
  * template placeholders in the exact text shown to the user.
