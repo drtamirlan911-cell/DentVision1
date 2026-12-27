@@ -21,6 +21,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   'laboratory-agreement.md': 'Договор с зуботехической лабораторией',
   'supplier-agreement.md': 'Агентский договор с поставщиком',
   'lecturer-agreement.md': 'Договор с лектором',
+  'academy-agreement.md': 'Договор с образовательной организацией',
   'nda.md': 'Соглашение о конфиденциальности (NDA)',
   'dpa.md': 'Data Processing Agreement (DPA)',
   'sla.md': 'Service Level Agreement (SLA)',
@@ -40,6 +41,7 @@ const EXTRAS: Record<string, { description: string; category: string }> = {
   'laboratory-agreement.md': { description: 'Договор об оказании услуг зуботехнической лаборатории', category: 'core' },
   'supplier-agreement.md': { description: 'Агентский договор с поставщиками маркетплейса', category: 'core' },
   'lecturer-agreement.md': { description: 'Договор услуг + лицензионный договор с лектором Academy OS', category: 'core' },
+  'academy-agreement.md': { description: 'Договор с самостоятельной образовательной организацией / партнёром Academy OS', category: 'core' },
   'nda.md': { description: 'Двустороннее соглашение о конфиденциальности', category: 'legal' },
   'dpa.md': { description: 'Data Processing Agreement — обработка ПД по поручению клиники', category: 'compliance' },
   'sla.md': { description: 'Service Level Agreement — уровень доступности и время реакции', category: 'tech' },
@@ -50,6 +52,7 @@ const EXTRAS: Record<string, { description: string; category: string }> = {
   'marketplace-offer.md': { description: 'Оферта маркетплейса — агрегатор товаров и услуг', category: 'core' },
   'patient-personal-data-consent.md': { description: 'Согласие пациента на обработку персональных данных', category: 'consent' },
   'patient-ai-consent.md': { description: 'Согласие пациента на AI-обработку медицинских данных', category: 'consent' },
+  'patient-ai-image-consent.md': { description: 'Отдельное согласие пациента на AI-анализ медицинских изображений', category: 'consent' },
 };
 
 function extractVariables(content: string): string[] {
