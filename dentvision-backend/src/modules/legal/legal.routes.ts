@@ -322,15 +322,57 @@ router.put('/documents/:id/status', validate(updateDocumentStatusSchema), async 
 
 router.post('/documents/:id/version', validate(createDocumentVersionSchema), async (req, res, next) => {
   try {
-    const doc = await prisma.legalDocument.findUnique({ where: { id: req.params.id as string } });
-    if (!doc) return res.status(404).json({ ok: false, error: 'Document not found' });
-    const newVersion = doc.version + 1;
-    const version = await prisma.legalDocumentVersion.create({
-      data: { documentId: doc.id, version: newVersion, content: req.body.content, status: doc.status as any, changelog: req.body.changelog, createdBy: uid(req) },
+    const documentId = String(req.params.id);
+    const result = await prisma.$transaction(async (tx) => {
+      // Serialize version increments so parallel edits cannot create competing
+      // versions from the same previous revision.
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_documents" WHERE "id" = ${documentId} FOR UPDATE`;
+      const doc = await tx.legalDocument.findUnique({ where: { id: documentId } });
+      if (!doc) return null;
+
+      const newVersion = doc.version + 1;
+      const version = await tx.legalDocumentVersion.create({
+        data: {
+          documentId: doc.id,
+          version: newVersion,
+          content: req.body.content,
+          status: doc.status as any,
+          changelog: req.body.changelog,
+          createdBy: uid(req),
+        },
+      });
+
+      // A signature is valid only for the exact content and version it signed.
+      // Any edit invalidates every prior provider/certificate/signature field.
+      await tx.legalDocument.update({
+        where: { id: doc.id },
+        data: {
+          version: newVersion,
+          content: req.body.content,
+          ecpStatus: null,
+          ecpSignedAt: null,
+          ecpCertSerial: null,
+          ecpProvider: null,
+          ecpSignature: null,
+          ecpVerificationStatus: null,
+          ecpVerifiedAt: null,
+          ecpCertificateFingerprint: null,
+          ecpSignedPayloadHash: null,
+        },
+      });
+      return { version, previousVersion: doc.version };
     });
-    await prisma.legalDocument.update({ where: { id: doc.id }, data: { version: newVersion, content: req.body.content } });
-    await writeAuditLog({ documentId: doc.id, action: 'VERSION_ADDED', fromVersion: doc.version, toVersion: newVersion, diff: { changelog: req.body.changelog }, performedBy: uid(req) });
-    res.status(201).json({ ok: true, data: version });
+
+    if (!result) return res.status(404).json({ ok: false, error: 'Document not found' });
+    await writeAuditLog({
+      documentId: documentId,
+      action: 'VERSION_ADDED',
+      fromVersion: result.previousVersion,
+      toVersion: result.version.version,
+      diff: { changelog: req.body.changelog, edsEvidenceInvalidated: true },
+      performedBy: uid(req),
+    });
+    return res.status(201).json({ ok: true, data: result.version });
   } catch (err) { next(err); }
 });
 
