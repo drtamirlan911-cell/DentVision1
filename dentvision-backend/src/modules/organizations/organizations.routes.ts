@@ -14,6 +14,7 @@ import { resolveAuthContext, resolveOrganizationRoleKey } from '../../lib/authCo
 import { auditFromReq } from '../compliance/audit.service.js';
 import { createNotificationForMany, NOTIFICATION_TYPES } from '../../services/notification.service.js';
 import { ensureLegalTrustPackage, getLegalPartnerForContext, hasVerifiedKazakhstanEds } from '../legal/legal.trust.service.js';
+import { requiredLegalDocumentTypes } from '../legal/legal.service.js';
 import { TRIAL_DAYS } from '../billing/clinicSubscription.service.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 
