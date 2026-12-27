@@ -124,6 +124,17 @@ const PARTNER_LEGAL_DETAIL_KEYS = new Set([
   'ReceivingPartyBank', 'NDATerm', 'NDApenalty',
 ]);
 
+export function normalizePartnerLegalDetails(input: unknown): Record<string, string> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!PARTNER_LEGAL_DETAIL_KEYS.has(key) || typeof value !== 'string') continue;
+    const normalized = value.trim();
+    if (normalized.length > 1_000) continue;
+    result[key] = normalized;
+  }
+  return result;
+}
 /**
  * Build a type-correct variable map for partner-specific legal snapshots.
  * Extra legal details may only fill partner-owned placeholders; they cannot
@@ -139,9 +150,7 @@ function buildPartnerTemplateVariables(partner: any): Record<string, any> {
     : type === 'EDUCATION_CENTER' ? 'Academy'
     : 'Partner';
   const commission = partner.commission == null ? null : Number(partner.commission);
-  const legalDetails = partner.legalDetails && typeof partner.legalDetails === 'object' && !Array.isArray(partner.legalDetails)
-    ? partner.legalDetails as Record<string, unknown>
-    : {};
+  const legalDetails = normalizePartnerLegalDetails(partner.legalDetails);
 
   const legalName = partner.legalName || '';
   const bin = partner.bin || '';
@@ -171,7 +180,6 @@ function buildPartnerTemplateVariables(partner: any): Record<string, any> {
     AcademyBIN: type === 'EDUCATION_CENTER' ? bin : '',
     AcademyDirector: type === 'EDUCATION_CENTER' ? director : '',
     AcademyAddress: type === 'EDUCATION_CENTER' ? address : '',
-    DisclosingParty: '',
     ReceivingParty: legalName,
     ReceivingPartyAddress: address,
     ReceivingPartyBIN: bin,
@@ -187,11 +195,9 @@ function buildPartnerTemplateVariables(partner: any): Record<string, any> {
     DocumentNumber: '',
   };
 
-  for (const [key, value] of Object.entries(legalDetails)) {
-    if (PARTNER_LEGAL_DETAIL_KEYS.has(key) && value !== null && value !== undefined) {
-      variables[key] = String(value);
-    }
-  }
+  for (const [key, value] of Object.entries(legalDetails)) variables[key] = value;
+  const partnerBankKey = String(prefix) + 'Bank';
+  variables.ReceivingPartyBank = legalDetails[partnerBankKey] || legalDetails.AcademyBankDetails || '';
   return variables;
 }
 
