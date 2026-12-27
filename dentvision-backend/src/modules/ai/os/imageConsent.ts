@@ -19,9 +19,9 @@
 
 import prisma from '../../../lib/prisma.js';
 import { mergeClinicSettings } from '../../clinics/clinicSettings.js';
-import { REQUIRED_CONSENTS, isConsentDocumentPublishable } from '../../compliance/consent.catalog.js';
+import { isConsentDocumentPublishable } from '../../compliance/consent.catalog.js';
 import { isAdultPatient } from '../../patient-portal/patientAge.js';
-import { getRequiredConsents } from '../../compliance/compliance.service.js';
+import { getConsentCatalogItem, getRequiredConsents } from '../../compliance/compliance.service.js';
 
 export const IMAGE_CONSENT_TYPE = 'ai_image_analysis';
 
@@ -62,11 +62,6 @@ export const IMAGE_CONSENT_MESSAGE: Record<ImageConsentDenyReason, string> = {
   CONSENT_DOCUMENT_NOT_PUBLISHED: 'Согласие на анализ снимков ИИ ещё не утверждено. Передача изображения модели заблокирована',
 };
 
-/** Current catalogue version, so a bumped version re-asks instead of grandfathering. */
-function requiredVersion(): string {
-  return REQUIRED_CONSENTS.find((c) => c.type === IMAGE_CONSENT_TYPE)?.version ?? '1.0';
-}
-
 export async function checkImageAnalysisConsent(
   clinicId: string | null | undefined,
   patientId: string,
@@ -95,7 +90,11 @@ export async function checkImageAnalysisConsent(
   if (!patient.userId) return { allowed: false, reason: 'PATIENT_NOT_ASKED' };
   if (!isAdultPatient(patient.birthDate)) return { allowed: false, reason: 'PATIENT_AGE_UNVERIFIED_OR_MINOR' };
 
-  const consentDocument = REQUIRED_CONSENTS.find((item) => item.type === IMAGE_CONSENT_TYPE);
+  // Read the effective catalogue backed by the latest published database
+  // template. The static catalogue intentionally remains DRAFT until an
+  // operator publishes a reviewed edition; consulting it here would keep
+  // image analysis permanently disabled even after lawful publication.
+  const consentDocument = await getConsentCatalogItem(IMAGE_CONSENT_TYPE);
   if (!consentDocument || !isConsentDocumentPublishable(consentDocument)) {
     return { allowed: false, reason: 'CONSENT_DOCUMENT_NOT_PUBLISHED' };
   }
@@ -115,7 +114,7 @@ export async function checkImageAnalysisConsent(
     where: { userId_type: { userId: patient.userId, type: IMAGE_CONSENT_TYPE } },
     select: { accepted: true, version: true },
   });
-  if (consent?.accepted === false && consent.version === requiredVersion()) {
+  if (consent?.accepted === false && consent.version === consentDocument.version) {
     return { allowed: false, reason: 'PATIENT_DECLINED' };
   }
   return { allowed: false, reason: 'PATIENT_NOT_ASKED' };
