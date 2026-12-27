@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONSENT_LEGAL_TEMPLATE_TYPES, inspectLegalConsentDocument } from './consentDocuments.service.js';
+import { CONSENT_LEGAL_TEMPLATE_TYPES, inspectLegalConsentDocument, inspectLegalTemplateApproval } from './consentDocuments.service.js';
 
 const approved = `---
 document_id: CONSENT-01
@@ -13,6 +13,33 @@ requires_legal_review: false
 Полный утверждённый текст согласия. ${'Сведения и цели обработки должны быть прямо раскрыты субъекту. '.repeat(8)}
 `;
 
+describe('legal template approval readiness', () => {
+  const reviewedTemplate = `---
+document_id: CONTRACT-01
+type: clinic_agreement
+version: 1.0
+status: PUBLISHED
+language: ru
+requires_legal_review: false
+---
+
+Полная утверждённая версия договора с параметрами и условиями сторон. ${'Текст договора. '.repeat(30)} {{ClinicBIN}}
+`;
+
+  it('allows documented partner variables in a reviewed B2B template', () => {
+    const result = inspectLegalTemplateApproval(reviewedTemplate);
+    expect(result.ready).toBe(true);
+    expect(result.locale).toBe('ru');
+    expect(result.reason).toBeNull();
+  });
+
+  it('rejects B2B template if review is pending or locale is missing', () => {
+    expect(inspectLegalTemplateApproval(reviewedTemplate.replace('requires_legal_review: false', 'requires_legal_review: true')).ready)
+      .toBe(false);
+    expect(inspectLegalTemplateApproval(reviewedTemplate.replace('language: ru', 'language: en')).reason)
+      .toBe('LEGAL_DOCUMENT_LOCALE_MISSING');
+  });
+});
 describe('published consent document readiness', () => {
 
   it('keeps image analysis consent separate from text AI assistant consent', () => {
