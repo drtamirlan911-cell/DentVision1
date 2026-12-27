@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const source = readFileSync(
-  resolve(process.cwd(), 'src/modules/legal/legal.service.ts'),
+  resolve(process.cwd(), 'dentvision-backend/src/modules/legal/legal.service.ts'),
   'utf8',
 );
 
