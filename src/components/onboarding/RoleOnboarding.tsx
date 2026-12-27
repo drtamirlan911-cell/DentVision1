@@ -12,8 +12,8 @@ import {
   resolveRoleOnboardingScenario,
   resolveTourSteps,
   type RoleOnboardingTask,
-  type RoleOnboardingTourStep,
 } from "@/lib/roleOnboarding";
+import type { RoleOnboardingTourStep } from "@/lib/roleOnboardingTours";
 import * as api from "@/utils/api";
 
 type PanelMode = "closed" | "welcome" | "setup" | "tour";
