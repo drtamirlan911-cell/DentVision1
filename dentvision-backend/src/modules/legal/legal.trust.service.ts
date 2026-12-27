@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
-import { onboardPartner, requiredLegalDocumentTypes } from './legal.service.js';
+import { createDraftDocumentsForPartner, onboardPartner } from './legal.service.js';
 
 /**
  * Resolve the legal partner for the active DentVision organization.
@@ -58,7 +58,18 @@ export async function ensureLegalTrustPackage(input: {
 }) {
   const existing = await getLegalPartnerForContext(input.userId, input.organizationId);
   if (existing) {
-    return { created: false, partner: existing, documents: existing.documents, missingTypes: [], unsupportedType: false as const };
+    const completion = await createDraftDocumentsForPartner(existing, input.userId, { onlyMissing: true });
+    const refreshed = await prisma.legalPartner.findUnique({
+      where: { id: existing.id },
+      include: { documents: { select: { id: true, status: true, templateId: true, version: true } } },
+    });
+    return {
+      created: false,
+      partner: refreshed || existing,
+      documents: refreshed?.documents || existing.documents,
+      missingTypes: completion.missingTypes,
+      unsupportedType: completion.unsupportedType,
+    };
   }
 
   const result = await onboardPartner({
