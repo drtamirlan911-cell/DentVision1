@@ -64,10 +64,10 @@ export async function getRequiredConsents(userId: string, audience: ConsentAudie
 
   // Query the latest event per type independently. A fixed global take limit
   // could otherwise hide the latest event for a rarely-used consent type.
-  const latestEventByType = new Map(
-    latestEvents.filter((event): event is NonNullable<typeof event> => Boolean(event))
-      .map((event) => [event.type, event]),
-  );
+  const latestEventByType = new Map<string, NonNullable<(typeof latestEvents)[number]>>();
+  for (const event of latestEvents) {
+    if (event) latestEventByType.set(event.type, event);
+  }
   const evidence = existing.map((consent) => {
     const event = latestEventByType.get(consent.type);
     const matchesCurrentRecord = Boolean(
