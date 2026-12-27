@@ -77,7 +77,7 @@ async function resolveRequestPartner(req: any) {
 
 router.post('/onboard', async (req: any, res, next) => {
   try {
-    const { partner: existing, organizationId } = await resolveRequestPartner(req);
+    const { organizationId } = await resolveRequestPartner(req);
     if (!organizationId) {
       return res.status(400).json({ ok: false, error: 'Выберите рабочую организацию перед оформлением юридического пакета.' });
     }
