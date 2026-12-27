@@ -114,7 +114,12 @@ complianceRouter.get('/consents/required', async (req: AuthRequest, res) => {
       if (linkedPatient) audience = 'patient';
     }
     const status = await getRequiredConsents(req.user!.id, audience);
-    return res.json({ ok: true, data: { audience, ...status } } satisfies ApiResponse);
+    return res.json({ ok: true, data: {
+      audience,
+      organizationId: req.user!.organizationId || null,
+      organizationType: (req.user as any)?.organizationType || null,
+      ...status,
+    } } satisfies ApiResponse);
   } catch (error) {
     return res.status(500).json({ ok: false, error: 'Ошибка загрузки требуемых согласий' } satisfies ApiResponse);
   }
