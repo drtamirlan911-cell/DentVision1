@@ -87,8 +87,6 @@ router.post('/onboard', async (req: any, res, next) => {
     if (!(await hasOrganizationLegalOwnerAuthority(req.user.id, organization.id, organization.type))) {
       return res.status(403).json({ ok: false, error: 'Юридический пакет может просматривать и создавать только уполномоченный владелец организации', code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED' });
     }
-    if (existing) return res.json({ ok: true, data: existing });
-
     const clinic = organization.originalType === 'Clinic' && organization.originalId
       ? await prisma.clinic.findUnique({ where: { id: organization.originalId } })
       : null;
