@@ -4,16 +4,16 @@
 
 ## Summary
 
-- Mounted routers: **73**
-- Unique route declarations reachable from the backend entrypoint: **882**
-- Mounted route occurrences after router prefixes: **900**
-- Extracted client request contracts: **952** across **56** source files
-- Routes with static client path and HTTP-method matches: **400**
+- Mounted routers: **74**
+- Unique route declarations reachable from the backend entrypoint: **884**
+- Mounted route occurrences after router prefixes: **902**
+- Extracted client request contracts: **954** across **56** source files
+- Routes with static client path and HTTP-method matches: **402**
 - Routes with dynamic/template client and HTTP-method matches: **356**
 - Routes with a path match but incompatible client HTTP method: **0**
 - Routes without a detected client path/method contract: **144**
 - Routes whose server path is dynamic or unsupported: **0**
-- Prisma models: **193**
+- Prisma models: **194**
 - Compiled role keys in ROLE_PERMISSIONS: **12**
 
 ## Mounted API routers
@@ -23,6 +23,7 @@
 | /api | compatRouter | dentvision-backend/src/compat/compatRouter.ts | 4 | 3 | 0 | 0 | 1 |
 | /api/auth | authRouter | dentvision-backend/src/modules/auth/auth.routes.ts | 12 | 11 | 1 | 0 | 0 |
 | /api/iam | iamRouter | dentvision-backend/src/modules/iam/iam.routes.ts | 17 | 9 | 7 | 0 | 1 |
+| /api/onboarding | onboardingRouter | dentvision-backend/src/modules/onboarding/onboarding.routes.ts | 2 | 2 | 0 | 0 | 0 |
 | /api/clinics | clinicsRouter | dentvision-backend/src/modules/clinics/clinics.routes.ts | 10 | 1 | 8 | 0 | 1 |
 | /api/patients | patientsRouter | dentvision-backend/src/modules/patients/patients.routes.ts | 17 | 3 | 10 | 0 | 4 |
 | /api/appointments | appointmentsRouter | dentvision-backend/src/modules/appointments/appointments.routes.ts | 6 | 3 | 2 | 0 | 1 |
