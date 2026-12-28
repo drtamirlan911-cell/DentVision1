@@ -6,6 +6,10 @@ const routes = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/lab/medicalLab.routes.ts'),
   'utf8',
 );
+const partnerVerification = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/partner-network/partnerReferralVerification.ts'),
+  'utf8',
+);
 const migration = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/prisma/migrations/20261204100000_medical_lab_order_assignments/migration.sql'),
   'utf8',
@@ -190,8 +194,8 @@ describe('medical laboratory assigned-work authorization contract', () => {
   });
 
   it('requires verified organizations and an active partner connection before sharing clinic patient data with a medical lab', () => {
-    const start = ROUTES.indexOf("medicalLabLifecycleRouter.post('/orders'");
-    const end = ROUTES.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
     const route = ROUTES.slice(start, end);
 
     expect(route).toContain('hasOrganizationVerificationLifecycle(clinicOrganization?.settings)');
@@ -204,9 +208,9 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain('MEDICAL_LAB_VERIFICATION_REQUIRED');
     expect(route).toContain('active: true');
 
-    expect(PARTNER_VERIFICATION).toContain('ACTIVE_VERIFIED');
-    expect(PARTNER_VERIFICATION).toContain("verification === 'APPROVED'");
-    expect(PARTNER_VERIFICATION).toContain('ecosystemVisible === true');
+    expect(partnerVerification).toContain('ACTIVE_VERIFIED');
+    expect(partnerVerification).toContain("verification === 'APPROVED'");
+    expect(partnerVerification).toContain('ecosystemVisible === true');
   });
 
   it('creates a distinct laboratory branch scope and a durable, single-active-role assignment history', () => {

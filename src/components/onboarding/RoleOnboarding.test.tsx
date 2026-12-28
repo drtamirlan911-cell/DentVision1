@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }));
 vi.mock("framer-motion", () => ({
-  motion: { div: "div", section: "section", aside: "aside" },
+  motion: { div: "div", section: "section", aside: "aside", button: "button" },
   AnimatePresence: ({ children }: { children: ReactNode }) => children,
   useReducedMotion: () => true,
 }));

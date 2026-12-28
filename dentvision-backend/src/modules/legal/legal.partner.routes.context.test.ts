@@ -30,10 +30,14 @@ vi.mock('../../middleware/auth.js', () => ({
 }));
 
 vi.mock('./legal.audit.js', () => ({ writeAuditLog: vi.fn() }));
-vi.mock('./legal.service.js', () => ({
-  onboardPartner: vi.fn(),
-  buildDocumentContent: vi.fn(),
-}));
+vi.mock('./legal.service.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./legal.service.js')>();
+  return {
+    ...actual,
+    onboardPartner: vi.fn(),
+    buildDocumentContent: vi.fn(),
+  };
+});
 vi.mock('./legal.trust.service.js', () => ({
   ensureLegalTrustPackage: mocks.ensureLegalTrustPackage,
   getLegalPartnerForContext: mocks.getLegalPartnerForContext,
