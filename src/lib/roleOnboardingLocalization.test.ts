@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import en from "../locales/en.json";
+import kz from "../locales/kz.json";
 import type { RoleOnboardingScenario } from "./roleOnboarding";
 import { localizeRoleOnboardingScenario, type OnboardingTranslate } from "./roleOnboardingLocalization";
 
@@ -29,6 +31,17 @@ function translator(values: Record<string, string>): OnboardingTranslate {
   return (key, options) => {
     const value = values[key] || options?.defaultValue || key;
     return value.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? ""));
+  };
+}
+
+function localeTranslator(resource: unknown): OnboardingTranslate {
+  return (key, options) => {
+    const value = key.split(".").reduce<unknown>((current, part) => {
+      if (!current || typeof current !== "object") return undefined;
+      return (current as Record<string, unknown>)[part];
+    }, resource);
+    const message = typeof value === "string" ? value : options?.defaultValue || key;
+    return message.replace(/\\{\\{(\\w+)\\}\\}/g, (_match, name: string) => String(options?.[name] ?? ""));
   };
 }
 
@@ -77,6 +90,19 @@ describe("role onboarding localization", () => {
     expect(localized.description).toBe("Work within your current clinic permissions.");
     expect(localized.benefits[0]).toBe("A clear route into daily work");
     expect(localized.setupIntro).toBe("Confirm the active branch.");
+  });
+
+  it.each([
+    ["English", en, "Clinic owner", "Run your clinic as one business", "Review clinic profile", "Your workspace context"],
+    ["Kazakh", kz, "Клиника иесі", "Клиниканы біртұтас бизнес ретінде басқарыңыз", "Клиника профилін тексеріңіз", "Жұмыс контекстіңіз"],
+  ])("loads complete %s scenario, checklist and tour copy from the locale resources", (_language, resources, roleLabel, title, taskTitle, tourTitle) => {
+    const localized = localizeRoleOnboardingScenario(scenario, localeTranslator(resources));
+    expect(localized.roleLabel).toBe(roleLabel);
+    expect(localized.title).toBe(title);
+    expect(localized.tasks[0].title).toBe(taskTitle);
+    expect(localized.tour[0].title).toBe(tourTitle);
+    expect(localized.benefits).toHaveLength(3);
+    expect(localized.setupIntro).not.toBe("Russian setup");
   });
 
   it("preserves the source language when no locale entry exists", () => {
