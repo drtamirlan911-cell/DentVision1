@@ -173,7 +173,9 @@ export function BusinessProcessGuide({
                   </div>
                   <div className="space-y-3">
                     {activeProcess.steps.map((item, index) => {
-                      const task = item.taskId ? activeTaskById.get(item.taskId) : undefined;
+                      const task = item.taskId
+                        ? activeTaskById.get(item.taskId) || (scenario.roleKey === "verified" ? activeTaskById.get(item.taskId.replace("personal.user.", "personal.verified.")) : undefined)
+                        : undefined;
                       return (
                         <motion.article
                           key={item.title}
