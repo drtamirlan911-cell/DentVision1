@@ -113,12 +113,19 @@ export function buildOnboardingContextKey(input: {
   scopeType: string;
   scopeId: string;
   roleKey: string;
+  branchId?: string | null;
 }): string {
-  return [
+  const base = [
     String(input.scopeType || "PERSONAL").trim().toUpperCase(),
     String(input.scopeId || "PERSONAL").trim(),
     String(input.roleKey || "UNKNOWN").trim().toUpperCase(),
-  ].join(":").slice(0, 240);
+  ];
+  const branchId = String(input.branchId || "").trim();
+
+  // Preserve the original key for non-branch workspaces so existing progress
+  // remains available. A real branch gets its own immutable progress context.
+  if (branchId) base.push("BRANCH", branchId);
+  return base.join(":").slice(0, 240);
 }
 
 export function mergeCompletedOnboardingSteps(existing: unknown, addition?: string, additions: readonly string[] = []): string[] {
@@ -163,7 +170,7 @@ async function resolveOnboardingIdentity(req: AuthRequest): Promise<OnboardingId
     organizationId,
     branchId: String(user.branchId || "").trim() || null,
     roleKey,
-    contextKey: buildOnboardingContextKey({ scopeType, scopeId, roleKey }),
+    contextKey: buildOnboardingContextKey({ scopeType, scopeId, roleKey, branchId: String(user.branchId || "").trim() || null }),
   };
 }
 
