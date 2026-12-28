@@ -2,6 +2,9 @@ import { expect, type Page } from "@playwright/test";
 
 /** The cookie notice is an informational UI banner, not a consent manager. */
 export async function dismissCookieNotice(page: Page) {
+  // CookieNotice reveals itself from a React effect after initial paint.
+  // Wait briefly so WebKit cannot click through before the fixed banner mounts.
+  await page.waitForTimeout(250);
   const notice = page.getByTestId("cookie-notice");
   if (await notice.isVisible().catch(() => false)) {
     await notice.getByRole("button", { name: "Понятно" }).click();
