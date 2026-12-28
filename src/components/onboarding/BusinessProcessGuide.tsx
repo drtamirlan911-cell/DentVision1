@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, BookOpenCheck, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock3, ExternalLink, Layers3, ShieldCheck, Target, X } from "lucide-react";
+import { BookOpenCheck, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, ExternalLink, Layers3, ShieldCheck, Target, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -57,7 +57,6 @@ export function BusinessProcessGuide({
   }
 
   const isComplete = completed.has(activeProcess.id);
-  const linkedTasks = activeProcess.steps.map((item) => item.taskId ? activeTaskById.get(item.taskId) : undefined);
   const goToProcess = (direction: -1 | 1) => {
     const next = Math.max(0, Math.min(processes.length - 1, currentIndex + direction));
     setSelectedId(processes[next]?.id || activeProcess.id);
