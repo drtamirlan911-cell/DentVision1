@@ -31,6 +31,18 @@ describe("onboarding progress identity", () => {
     expect(clinicOwner).not.toBe(otherClinicOwner);
   });
 
+  it("isolates progress between branches without changing legacy non-branch keys", () => {
+    const base = { scopeType: "CLINIC", scopeId: "org-clinic-a", roleKey: "OWNER" };
+    const branchA = buildOnboardingContextKey({ ...base, branchId: "branch-a" });
+    const branchB = buildOnboardingContextKey({ ...base, branchId: "branch-b" });
+    const noBranch = buildOnboardingContextKey(base);
+
+    expect(branchA).not.toBe(branchB);
+    expect(branchA).not.toBe(noBranch);
+    expect(noBranch).toBe("CLINIC:org-clinic-a:OWNER");
+    expect(branchA).toBe("CLINIC:org-clinic-a:OWNER:BRANCH:branch-a");
+  });
+
   it("does not merge progress across platform owner and superadmin contexts", () => {
     expect(buildOnboardingContextKey({ scopeType: "PERSONAL", scopeId: "PERSONAL", roleKey: "PLATFORM_OWNER" }))
       .not.toBe(buildOnboardingContextKey({ scopeType: "PERSONAL", scopeId: "PERSONAL", roleKey: "SUPERADMIN" }));
