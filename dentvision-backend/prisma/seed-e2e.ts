@@ -18,6 +18,8 @@ interface E2EUser {
 
 export const E2E_USERS: E2EUser[] = [
   { email: 'owner-a@test.com', firstName: 'Owner', lastName: 'ClinicA', role: 'OWNER', clinic: 'A' },
+  // Isolated identity for first-run onboarding browser acceptance.
+  { email: 'onboarding-owner@test.com', firstName: 'Onboarding', lastName: 'Owner', role: 'OWNER', clinic: 'A' },
   { email: 'admin-a@test.com', firstName: 'Admin', lastName: 'ClinicA', role: 'ADMIN', clinic: 'A' },
   { email: 'doctor-a@test.com', firstName: 'Doctor', lastName: 'ClinicA', role: 'DOCTOR', clinic: 'A' },
   { email: 'assistant-a@test.com', firstName: 'Assistant', lastName: 'ClinicA', role: 'ASSISTANT', clinic: 'A' },
