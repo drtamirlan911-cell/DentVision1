@@ -90,7 +90,7 @@ export function BusinessProcessGuide({
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-dv-gold/25 bg-dv-gold/10 text-dv-gold"><BookOpenCheck size={20} /></span>
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-dv-gold">{t("onboarding.guide.eyebrow", { defaultValue: "ОБУЧЕНИЕ ПО РОЛИ" })}</p>
-              <h1 id="dv-business-guide-title" className="mt-0.5 truncate text-base font-semibold sm:text-lg">{t("onboarding.guide.title", { defaultValue: "Как работает ваш бизнес в DentVision" })}</h1>
+              <h1 id="dv-business-guide-title" className="mt-0.5 truncate text-base font-semibold sm:text-lg">{t("onboarding.guide.title", { defaultValue: "Бизнес-процессы DentVision" })}</h1>
               <p className="mt-0.5 truncate text-xs text-txt-muted">{scenario.roleLabel}{scenario.key ? " · " + scenario.key : ""}</p>
             </div>
           </div>
