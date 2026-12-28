@@ -196,7 +196,7 @@ describe('medical laboratory assigned-work authorization contract', () => {
   it('requires verified organizations and an active partner connection before sharing clinic patient data with a medical lab', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
     const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
-    const route = ROUTES.slice(start, end);
+    const route = routes.slice(start, end);
 
     expect(route).toContain('hasOrganizationVerificationLifecycle(clinicOrganization?.settings)');
     expect(route).toContain('hasOrganizationVerificationLifecycle(partnerOrganization?.settings)');
