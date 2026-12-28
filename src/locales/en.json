@@ -1780,7 +1780,11 @@
       "buyer": "Buyer",
       "job_seeker": "Job seeker",
       "user": "Member",
-      "verified": "Verified member"
+      "verified": "Verified member",
+      "platform_owner": "Platform owner",
+      "superadmin": "Super administrator",
+      "support": "Support specialist",
+      "platform_developer": "Platform developer"
     },
     "scenarioDefaults": {
       "clinic": {
@@ -1915,135 +1919,151 @@
       }
     },
     "scenarios": {
-      "clinic.owner": {
-        "title": "Run your clinic as one business",
-        "description": "Set up the organisation, team and core workflows. Financial and clinical actions appear only when your account has the required permissions.",
-        "benefits": [
-          "Clinic and branch operations in one view",
-          "Team and access in the right context",
-          "Performance and finance when permitted"
-        ],
-        "setup": "Start with the clinic profile and team, then review the schedule and first operational workflow."
+      "clinic": {
+        "owner": {
+          "title": "Run your clinic as one business",
+          "description": "Set up the organisation, team and core workflows. Financial and clinical actions appear only when your account has the required permissions.",
+          "benefits": [
+            "Clinic and branch operations in one view",
+            "Team and access in the right context",
+            "Performance and finance when permitted"
+          ],
+          "setup": "Start with the clinic profile and team, then review the schedule and first operational workflow."
+        },
+        "doctor": {
+          "title": "Start with clinical work",
+          "description": "Your workspace supports appointments, clinical records and coordination with diagnostics and laboratories within your permissions.",
+          "benefits": [
+            "Schedule and assigned patients",
+            "Clinical records and treatment plans",
+            "Referrals and study results"
+          ],
+          "setup": "Review your profile, schedule and the sections you need for patient care."
+        },
+        "cashier": {
+          "title": "Handle payments and cashier operations",
+          "description": "Your workspace focuses on payments and invoices. Clinical functions are not part of the cashier role.",
+          "benefits": [
+            "Receive and verify payments",
+            "Invoices and outstanding balances",
+            "Operations within your assigned access"
+          ],
+          "setup": "Open the cashier workspace and review the available operations before recording the first payment."
+        }
       },
-      "clinic.doctor": {
-        "title": "Start with clinical work",
-        "description": "Your workspace supports appointments, clinical records and coordination with diagnostics and laboratories within your permissions.",
-        "benefits": [
-          "Schedule and assigned patients",
-          "Clinical records and treatment plans",
-          "Referrals and study results"
-        ],
-        "setup": "Review your profile, schedule and the sections you need for patient care."
+      "diagnostic": {
+        "diagnostic_owner": {
+          "title": "Grow your diagnostic centre as an independent business",
+          "description": "Set up services, branches and public visibility. DentVision can bring requests from clinic referrals and independent customers.",
+          "benefits": [
+            "Your own services and service locations",
+            "Clinic orders and direct customer requests",
+            "Operations, team and finance within your permissions"
+          ],
+          "setup": "Review the centre profile and services, then open incoming orders and your direct customer channel."
+        }
       },
-      "clinic.cashier": {
-        "title": "Handle payments and cashier operations",
-        "description": "Your workspace focuses on payments and invoices. Clinical functions are not part of the cashier role.",
-        "benefits": [
-          "Receive and verify payments",
-          "Invoices and outstanding balances",
-          "Operations within your assigned access"
-        ],
-        "setup": "Open the cashier workspace and review the available operations before recording the first payment."
+      "medical_lab": {
+        "medical_lab_owner": {
+          "title": "Grow your medical laboratory independently",
+          "description": "Set up services, production locations and order channels. Your laboratory can work with clinics and independent customers through supported workflows.",
+          "benefits": [
+            "Your own services and collection locations",
+            "Orders from multiple channels",
+            "Team, deadlines and finance within your permissions"
+          ],
+          "setup": "Review the laboratory profile, services and order queue, then configure the first production workflow."
+        }
       },
-      "diagnostic.diagnostic_owner": {
-        "title": "Grow your diagnostic centre as an independent business",
-        "description": "Set up services, branches and public visibility. DentVision can bring requests from clinic referrals and independent customers.",
-        "benefits": [
-          "Your own services and service locations",
-          "Clinic orders and direct customer requests",
-          "Operations, team and finance within your permissions"
-        ],
-        "setup": "Review the centre profile and services, then open incoming orders and your direct customer channel."
+      "dental_lab": {
+        "dental_lab_owner": {
+          "title": "Build an independent dental laboratory business",
+          "description": "Show clinics and direct customers your actual production capabilities, terms and locations. Receive and manage cases in one workspace.",
+          "benefits": [
+            "Your own services and production locations",
+            "Clinic orders and direct customer requests",
+            "Production, deadlines, quality and finance within access"
+          ],
+          "setup": "Review the laboratory profile and services, then open direct requests and the production queue."
+        }
       },
-      "medical_lab.medical_lab_owner": {
-        "title": "Grow your medical laboratory independently",
-        "description": "Set up services, production locations and order channels. Your laboratory can work with clinics and independent customers through supported workflows.",
-        "benefits": [
-          "Your own services and collection locations",
-          "Orders from multiple channels",
-          "Team, deadlines and finance within your permissions"
-        ],
-        "setup": "Review the laboratory profile, services and order queue, then configure the first production workflow."
+      "supplier": {
+        "supplier_owner": {
+          "title": "Manage an independent supplier business",
+          "description": "Set up your company, catalogue, terms and sales channels. Manage orders and staff rather than relying only on clinic referrals.",
+          "benefits": [
+            "Attract buyers directly",
+            "Catalogue and order management",
+            "Team and financial tools within your access"
+          ],
+          "setup": "Review the company profile, catalogue and order fulfilment workflow."
+        }
       },
-      "dental_lab.dental_lab_owner": {
-        "title": "Build an independent dental laboratory business",
-        "description": "Show clinics and direct customers your actual production capabilities, terms and locations. Receive and manage cases in one workspace.",
-        "benefits": [
-          "Your own services and production locations",
-          "Clinic orders and direct customer requests",
-          "Production, deadlines, quality and finance within access"
-        ],
-        "setup": "Review the laboratory profile and services, then open direct requests and the production queue."
+      "employer": {
+        "employer_owner": {
+          "title": "Build your team and hire specialists",
+          "description": "Set up your employer profile, publish vacancies and manage recruitment in one workspace.",
+          "benefits": [
+            "Company profile",
+            "Vacancies and candidates",
+            "Recruitment team within permissions"
+          ],
+          "setup": "Review your employer profile and open the vacancy workspace."
+        }
       },
-      "supplier.supplier_owner": {
-        "title": "Manage an independent supplier business",
-        "description": "Set up your company, catalogue, terms and sales channels. Manage orders and staff rather than relying only on clinic referrals.",
-        "benefits": [
-          "Attract buyers directly",
-          "Catalogue and order management",
-          "Team and financial tools within your access"
-        ],
-        "setup": "Review the company profile, catalogue and order fulfilment workflow."
+      "academy": {
+        "academy_owner": {
+          "title": "Manage your education organisation",
+          "description": "Set up the academy, learning programmes and team within your permissions.",
+          "benefits": [
+            "Education organisation profile",
+            "Courses and learners",
+            "Lecturers and analytics within access"
+          ],
+          "setup": "Review the academy profile and available learning programmes."
+        }
       },
-      "employer.employer_owner": {
-        "title": "Build your team and hire specialists",
-        "description": "Set up your employer profile, publish vacancies and manage recruitment in one workspace.",
-        "benefits": [
-          "Company profile",
-          "Vacancies and candidates",
-          "Recruitment team within permissions"
-        ],
-        "setup": "Review your employer profile and open the vacancy workspace."
-      },
-      "academy.academy_owner": {
-        "title": "Manage your education organisation",
-        "description": "Set up the academy, learning programmes and team within your permissions.",
-        "benefits": [
-          "Education organisation profile",
-          "Courses and learners",
-          "Lecturers and analytics within access"
-        ],
-        "setup": "Review the academy profile and available learning programmes."
-      },
-      "personal.patient": {
-        "title": "Your personal patient account",
-        "description": "Find your available appointments, documents and information shared by connected organisations.",
-        "benefits": [
-          "Clinic appointment requests",
-          "Available documents and results",
-          "Personal profile management"
-        ],
-        "setup": "Review your contact details and open your patient portal."
-      },
-      "personal.student": {
-        "title": "Your learning workspace",
-        "description": "Continue your assigned courses and track your own learning progress.",
-        "benefits": [
-          "Available courses",
-          "Learning progress",
-          "Certificates when available"
-        ],
-        "setup": "Review your profile and open the available courses."
-      },
-      "personal.buyer": {
-        "title": "Your buyer account",
-        "description": "Discover products, compare supplier offers and track your own orders.",
-        "benefits": [
-          "Supplier catalogue",
-          "Purchases and orders",
-          "Personal profile"
-        ],
-        "setup": "Review your buyer profile and explore the product catalogue."
-      },
-      "personal.job_seeker": {
-        "title": "Your professional workspace",
-        "description": "Explore vacancies and manage your own applications.",
-        "benefits": [
-          "Job opportunities",
-          "Professional profile",
-          "Application status"
-        ],
-        "setup": "Review your profile and available vacancies."
+      "personal": {
+        "patient": {
+          "title": "Your personal patient account",
+          "description": "Find your available appointments, documents and information shared by connected organisations.",
+          "benefits": [
+            "Clinic appointment requests",
+            "Available documents and results",
+            "Personal profile management"
+          ],
+          "setup": "Review your contact details and open your patient portal."
+        },
+        "student": {
+          "title": "Your learning workspace",
+          "description": "Continue your assigned courses and track your own learning progress.",
+          "benefits": [
+            "Available courses",
+            "Learning progress",
+            "Certificates when available"
+          ],
+          "setup": "Review your profile and open the available courses."
+        },
+        "buyer": {
+          "title": "Your buyer account",
+          "description": "Discover products, compare supplier offers and track your own orders.",
+          "benefits": [
+            "Supplier catalogue",
+            "Purchases and orders",
+            "Personal profile"
+          ],
+          "setup": "Review your buyer profile and explore the product catalogue."
+        },
+        "job_seeker": {
+          "title": "Your professional workspace",
+          "description": "Explore vacancies and manage your own applications.",
+          "benefits": [
+            "Job opportunities",
+            "Professional profile",
+            "Application status"
+          ],
+          "setup": "Review your profile and available vacancies."
+        }
       }
     },
     "tasks": {
