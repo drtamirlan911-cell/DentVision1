@@ -41,7 +41,7 @@ function localeTranslator(resource: unknown): OnboardingTranslate {
       return (current as Record<string, unknown>)[part];
     }, resource);
     const message = typeof value === "string" ? value : options?.defaultValue || key;
-    return message.replace(/\\{\\{(\\w+)\\}\\}/g, (_match, name: string) => String(options?.[name] ?? ""));
+    return message.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? ""));
   };
 }
 
