@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, Compass, X } from "lucide-react";
+import { ArrowRight, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Compass, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -357,39 +357,177 @@ export function RoleOnboarding() {
               role="dialog"
               aria-modal="false"
               aria-labelledby="dv-onboarding-welcome-title"
-              className="pointer-events-auto my-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-bdr bg-surface-1 text-txt-primary shadow-2xl"
-              initial={prefersReducedMotion ? false : { y: 16, opacity: 0, scale: 0.99 }}
+              className="pointer-events-auto my-auto max-h-[min(92dvh,860px)] w-full max-w-5xl overflow-y-auto rounded-[30px] border border-bdr bg-surface-1 text-txt-primary shadow-[0_32px_100px_rgba(2,6,23,0.32)]"
+              initial={prefersReducedMotion ? false : { y: 22, opacity: 0, scale: 0.985 }}
               animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { y: 8, opacity: 0 }}
-              transition={motionTransition}
+              exit={prefersReducedMotion ? { opacity: 0 } : { y: 12, opacity: 0, scale: 0.99 }}
+              transition={{ ...motionTransition, duration: prefersReducedMotion ? 0 : 0.34 }}
             >
-              <div className="border-b border-bdr-subtle px-5 py-5 sm:px-8 sm:py-7">
-                <div className="mb-5 flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-dv-gold">
-                    <Compass size={15} aria-hidden="true" />
-                    {t("onboarding.brand")}
-                  </span>
-                  <button type="button" onClick={skipWelcome} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2 hover:text-txt-primary" aria-label={t("onboarding.welcome.close")}>
-                    <X size={18} />
-                  </button>
-                </div>
-                <p className="text-xs font-medium text-txt-muted">{scenario.roleLabel}{activeWorkspace?.name ? " · " + activeWorkspace.name : ""}</p>
-                <h1 id="dv-onboarding-welcome-title" className="mt-2 max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
-                  {scenario.title}
-                </h1>
-                <p className="mt-3 max-w-xl text-sm leading-6 text-txt-secondary">{scenario.description}</p>
-              </div>
-              <div className="grid gap-3 px-5 py-5 sm:grid-cols-3 sm:px-8">
-                {scenario.benefits.map((benefit) => (
-                  <div key={benefit} className="flex items-start gap-2 rounded-xl border border-bdr-subtle bg-surface-2/60 p-3">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-dv-gold/10 text-dv-gold"><Check size={12} /></span>
-                    <p className="text-xs leading-5 text-txt-secondary">{benefit}</p>
+              <div className="grid lg:grid-cols-[1.08fr_0.92fr]">
+                <div className="flex min-w-0 flex-col p-5 sm:p-8 lg:p-10">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-dv-gold/20 bg-dv-gold/5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-dv-gold">
+                      <Sparkles size={14} aria-hidden="true" />
+                      {t("onboarding.brand")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={skipWelcome}
+                      className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
+                      aria-label={t("onboarding.welcome.close")}
+                    >
+                      <X size={18} />
+                    </button>
                   </div>
-                ))}
-              </div>
-              <div className="flex flex-col-reverse gap-2 border-t border-bdr-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-                <Button type="button" variant="ghost" className="min-h-11" onClick={skipWelcome}>{t("onboarding.welcome.skip")}</Button>
-                <Button type="button" className="min-h-11" onClick={startSetup}>{t("onboarding.welcome.start")} <ArrowRight size={15} /></Button>
+
+                  <div className="mt-8 inline-flex w-fit max-w-full items-center gap-2 rounded-full border border-bdr-subtle bg-surface-2/70 px-3 py-2 text-xs">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]" />
+                    <span className="truncate font-semibold text-txt-primary">{scenario.roleLabel}</span>
+                    {activeWorkspace?.name && (
+                      <>
+                        <span className="text-txt-muted">/</span>
+                        <span className="truncate text-txt-muted">{activeWorkspace.name}</span>
+                      </>
+                    )}
+                  </div>
+
+                  <h1 id="dv-onboarding-welcome-title" className="mt-5 max-w-2xl text-[clamp(1.8rem,4vw,2.7rem)] font-semibold leading-[1.08] tracking-[-0.045em] text-txt-primary">
+                    {scenario.title}
+                  </h1>
+                  <p className="mt-4 max-w-2xl text-sm leading-7 text-txt-secondary sm:text-base sm:leading-7">
+                    {scenario.description}
+                  </p>
+
+                  <div className="mt-7 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+                    {scenario.benefits.map((benefit, index) => (
+                      <motion.div
+                        key={benefit}
+                        initial={prefersReducedMotion ? false : { y: 10, opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        transition={{ ...motionTransition, delay: prefersReducedMotion ? 0 : 0.08 + index * 0.07 }}
+                        className="flex min-w-0 items-start gap-2.5 rounded-2xl border border-bdr-subtle bg-surface-2/55 p-3.5 transition-colors hover:border-dv-gold/30 hover:bg-surface-2"
+                      >
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-dv-gold/10 text-dv-gold">
+                          <Check size={13} strokeWidth={2.6} aria-hidden="true" />
+                        </span>
+                        <p className="text-xs leading-5 text-txt-secondary">{benefit}</p>
+                      </motion.div>
+                    ))}
+                  </div>
+
+                  <div className="mt-auto flex flex-col-reverse gap-2.5 pt-8 sm:flex-row sm:items-center sm:justify-between">
+                    <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={skipWelcome}>
+                      {t("onboarding.welcome.skip")}
+                    </Button>
+                    <Button type="button" size="lg" className="min-h-12 shadow-[0_10px_26px_rgba(190,145,55,0.18)]" onClick={startSetup}>
+                      {t("onboarding.welcome.start")}
+                      <ArrowRight size={16} />
+                    </Button>
+                  </div>
+                </div>
+
+                <motion.div
+                  className="relative isolate flex min-h-[360px] items-center justify-center overflow-hidden bg-slate-950 px-5 py-8 text-white sm:min-h-[430px] sm:px-8 lg:min-h-full"
+                  initial={prefersReducedMotion ? false : { opacity: 0.7 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.55 }}
+                >
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_16%,rgba(197,157,79,0.27),transparent_35%),radial-gradient(circle_at_84%_78%,rgba(56,189,248,0.17),transparent_38%),linear-gradient(145deg,#0f172a,#111827_52%,#172033)]" />
+                  <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,0.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.12)_1px,transparent_1px)] [background-size:34px_34px] [mask-image:linear-gradient(to_bottom,black,transparent_88%)]" />
+                  <motion.div
+                    aria-hidden="true"
+                    className="absolute -left-16 -top-16 h-64 w-64 rounded-full border border-amber-200/15"
+                    animate={prefersReducedMotion ? undefined : { rotate: 360, scale: [1, 1.045, 1] }}
+                    transition={{ rotate: { duration: 34, repeat: Infinity, ease: "linear" }, scale: { duration: 7, repeat: Infinity, ease: "easeInOut" } }}
+                  />
+                  <motion.div
+                    aria-hidden="true"
+                    className="absolute -bottom-24 -right-16 h-72 w-72 rounded-full border border-sky-200/15"
+                    animate={prefersReducedMotion ? undefined : { rotate: -360, scale: [1, 1.06, 1] }}
+                    transition={{ rotate: { duration: 42, repeat: Infinity, ease: "linear" }, scale: { duration: 8, repeat: Infinity, ease: "easeInOut" } }}
+                  />
+
+                  <div className="relative z-10 w-full max-w-md">
+                    <div className="mb-4 flex items-center justify-between gap-3">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/80">DENTVISION / WORKSPACE</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-100">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                        {t("onboarding.ready", "Готово к настройке")}
+                      </span>
+                    </div>
+
+                    <motion.div
+                      className="rounded-[26px] border border-white/10 bg-white/[0.075] p-4 shadow-[0_28px_80px_rgba(0,0,0,0.32)] backdrop-blur-2xl sm:p-5"
+                      initial={prefersReducedMotion ? false : { y: 18, opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      transition={{ ...motionTransition, duration: prefersReducedMotion ? 0 : 0.48, delay: prefersReducedMotion ? 0 : 0.12 }}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-amber-200/20 bg-amber-200/10 text-amber-100">
+                            <Building2 size={20} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300/70">АКТИВНЫЙ КОНТЕКСТ</p>
+                            <p className="mt-1 truncate text-sm font-semibold text-white">{activeWorkspace?.name || scenario.roleLabel}</p>
+                            <p className="mt-0.5 truncate text-xs text-slate-300/75">{scenario.roleLabel}</p>
+                          </div>
+                        </div>
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-300/10 text-emerald-200">
+                          <CheckCircle2 size={17} />
+                        </span>
+                      </div>
+
+                      <div className="mt-5 flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/35 px-3.5 py-3">
+                        <ShieldCheck size={17} className="shrink-0 text-sky-200" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white">Доступ настроен по вашей роли</p>
+                          <p className="mt-0.5 text-[11px] leading-4 text-slate-300/70">Разделы и действия учитывают текущие разрешения IAM.</p>
+                        </div>
+                      </div>
+
+                      <div className="mt-5">
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-slate-300/75">ПЕРВЫЕ ШАГИ</p>
+                          <span className="text-[10px] font-medium text-slate-300/60">{scenario.tasks.length} · {t("onboarding.checklist.title")}</span>
+                        </div>
+                        <div className="space-y-2">
+                          {scenario.tasks.slice(0, 3).map((item, index) => (
+                            <motion.div
+                              key={item.id}
+                              initial={prefersReducedMotion ? false : { x: 12, opacity: 0 }}
+                              animate={{ x: 0, opacity: 1 }}
+                              transition={{ ...motionTransition, delay: prefersReducedMotion ? 0 : 0.2 + index * 0.08 }}
+                              className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.045] px-3 py-2.5"
+                            >
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 text-[11px] font-semibold text-amber-100">{index + 1}</span>
+                              <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-100/90">{item.title}</span>
+                              <Check size={13} className="shrink-0 text-emerald-200/80" aria-hidden="true" />
+                            </motion.div>
+                          ))}
+                          {scenario.tasks.length === 0 && (
+                            <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs text-slate-200/75">Ваши рабочие разделы будут доступны в зависимости от роли.</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-[10px] text-slate-300/65">
+                        <span className="inline-flex items-center gap-1.5"><ShieldCheck size={12} /> Без изменения ваших прав</span>
+                        <span>Персональный маршрут</span>
+                      </div>
+                    </motion.div>
+
+                    <motion.div
+                      className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full border border-white/10 bg-slate-900/75 px-3 py-2 text-[11px] text-slate-200/80 shadow-xl backdrop-blur-xl"
+                      initial={prefersReducedMotion ? false : { y: 8, opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      transition={{ ...motionTransition, delay: prefersReducedMotion ? 0 : 0.28 }}
+                    >
+                      <Sparkles size={13} className="text-amber-200" />
+                      Ваш рабочий маршрут уже подготовлен
+                    </motion.div>
+                  </div>
+                </motion.div>
               </div>
             </motion.section>
           </motion.div>
@@ -410,7 +548,7 @@ export function RoleOnboarding() {
               role="dialog"
               aria-modal="false"
               aria-labelledby="dv-onboarding-setup-title"
-              className="pointer-events-auto my-auto w-full max-w-xl overflow-hidden rounded-3xl border border-bdr bg-surface-1 text-txt-primary shadow-2xl"
+              className="pointer-events-auto my-auto max-h-[min(90dvh,760px)] w-full max-w-2xl overflow-y-auto rounded-[28px] border border-bdr bg-surface-1 text-txt-primary shadow-[0_28px_90px_rgba(2,6,23,0.3)]"
               initial={prefersReducedMotion ? false : { y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -421,9 +559,9 @@ export function RoleOnboarding() {
                   <p className="text-xs font-semibold uppercase tracking-[0.12em] text-dv-gold">{t("onboarding.setup.label")}</p>
                   <button type="button" onClick={closeForLater} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" aria-label={t("onboarding.setup.later")}><X size={18} /></button>
                 </div>
-                <div className="mt-4 flex items-center gap-2" aria-label={t("onboarding.setup.step", { current: currentWizardStep + 1, total: 3 })}>
+                <div className="mt-5 flex items-center gap-2" role="group" aria-label={t("onboarding.setup.step", { current: currentWizardStep + 1, total: 3 })}>
                   {[0, 1, 2].map((stepIndex) => (
-                    <span key={stepIndex} className={"h-1.5 flex-1 rounded-full transition-colors duration-200 " + (stepIndex <= currentWizardStep ? "bg-dv-gold" : "bg-surface-3")} />
+                    <span key={stepIndex} className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3"><motion.span className="absolute inset-y-0 left-0 rounded-full bg-dv-gold" initial={false} animate={{ width: stepIndex <= currentWizardStep ? "100%" : "0%" }} transition={motionTransition} /></span>
                   ))}
                 </div>
                 <p className="mt-4 text-xs text-txt-muted">{t("onboarding.setup.step", { current: currentWizardStep + 1, total: 3 })}</p>
@@ -482,9 +620,11 @@ export function RoleOnboarding() {
             transition={motionTransition}
           >
             {targetRect && (
-              <div
+              <motion.div
                 aria-hidden="true"
                 className="fixed rounded-xl border-2 border-dv-gold shadow-[0_0_0_9999px_rgba(2,6,23,0.48)]"
+                animate={prefersReducedMotion ? undefined : { boxShadow: ["0 0 0 9999px rgba(2,6,23,0.48), 0 0 0 0 rgba(197,157,79,0.32)", "0 0 0 9999px rgba(2,6,23,0.48), 0 0 0 8px rgba(197,157,79,0.04)"] }}
+                transition={{ duration: 1.8, repeat: prefersReducedMotion ? 0 : Infinity, ease: "easeInOut" }}
                 style={{
                   left: Math.max(3, targetRect.left - 4),
                   top: Math.max(3, targetRect.top - 4),
@@ -541,8 +681,8 @@ export function RoleOnboarding() {
                 <span className="block text-sm font-semibold">{t("onboarding.checklist.title")}</span>
                 <span className="mt-0.5 block text-xs text-txt-muted">{t("onboarding.checklist.progress", { completed: completedCount, total: taskCount, percent: percentage })}</span>
               </button>
-              <button type="button" onClick={() => setExpanded((value) => !value)} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" aria-label={expanded ? t("onboarding.checklist.collapse") : t("onboarding.checklist.expand")}>
-                {expanded ? <X size={16} /> : <ChevronLeft size={16} className="rotate-90" />}
+              <button type="button" onClick={() => setExpanded((value) => !value)} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold" aria-label={expanded ? t("onboarding.checklist.collapse") : t("onboarding.checklist.expand")}>
+                <motion.span animate={{ rotate: expanded ? 180 : 0 }} transition={motionTransition}><ChevronDown size={17} /></motion.span>
               </button>
             </div>
             <div className="h-1 bg-surface-3"><motion.div className="h-full bg-dv-gold" initial={false} animate={{ width: percentage + "%" }} transition={motionTransition} /></div>
