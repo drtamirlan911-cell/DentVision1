@@ -111,8 +111,8 @@ describe("RoleOnboarding", () => {
     expect(screen.getByText(/Запись не равна состоявшемуся приёму|Созданная запись не равна состоявшемуся приёму/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /отметить как изученное/i }));
     await waitFor(() => expect(updateProgressMock).toHaveBeenCalledWith(expect.objectContaining({
-      completedStep: "guide.clinic.patient-journey",
-      currentStep: "setup",
+      completedSteps: ["guide.clinic.patient-journey"],
+      currentStep: "checklist",
     })));
     expect(screen.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeInTheDocument();
   });
