@@ -44,7 +44,7 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }));
 vi.mock("framer-motion", () => ({
-  motion: { div: "div", section: "section", aside: "aside", button: "button", span: "span" },
+  motion: { div: "div", section: "section", article: "article", aside: "aside", button: "button", span: "span" },
   AnimatePresence: ({ children }: { children: ReactNode }) => children,
   useReducedMotion: () => true,
 }));
@@ -101,6 +101,20 @@ describe("RoleOnboarding", () => {
     expect(screen.getByText(/показатели и финансы/i)).toBeInTheDocument();
     expect(screen.getByText("DENTVISION / WORKSPACE")).toBeInTheDocument();
     expect(screen.getByText("ПЕРВЫЕ ШАГИ")).toBeInTheDocument();
+  });
+
+  it("opens the role business guide and persists a learned process", async () => {
+    render(<RoleOnboarding />);
+    fireEvent.click(await screen.findByRole("button", { name: /изучить бизнес-процессы/i }));
+    expect(await screen.findByRole("heading", { name: "Как работает ваш бизнес в DentVision" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "От первого обращения до повторного визита" })).toBeInTheDocument();
+    expect(screen.getByText(/Запись не равна состоявшемуся приёму|Созданная запись не равна состоявшемуся приёму/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /отметить как изученное/i }));
+    await waitFor(() => expect(updateProgressMock).toHaveBeenCalledWith(expect.objectContaining({
+      completedStep: "guide.clinic.patient-journey",
+      currentStep: "checklist",
+    })));
+    expect(screen.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeInTheDocument();
   });
 
   it("opens the role-specific three-step setup from the premium welcome screen", async () => {
