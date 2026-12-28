@@ -134,7 +134,7 @@ export function RoleOnboarding() {
     } else {
       setMode("closed");
     }
-  }, [contextIdentity, isFetched, isAuthenticated, location.pathname, progress.currentStep, progress.welcomeDismissed, progress.tourStep, scenario]);
+  }, [contextIdentity, isFetched, isAuthenticated, location.pathname, progress.currentStep, progress.welcomeDismissed, progress.tourStep, localizedScenario]);
 
   const flushPending = useCallback(async () => {
     if (savingRef.current) return;
@@ -308,6 +308,19 @@ export function RoleOnboarding() {
       window.removeEventListener("scroll", update, true);
     };
   }, [mode, tourSteps, tourIndex]);
+
+  useEffect(() => {
+    if (mode !== "tour") return;
+    const currentTarget = tourSteps[tourIndex]?.target;
+    const available = resolveTourSteps(localizedScenario, (selector) => Boolean(findVisibleTourTarget(selector)));
+    if (!available.length) {
+      finishTour();
+      return;
+    }
+    const nextIndex = Math.max(0, available.findIndex((step) => step.target === currentTarget));
+    setTourSteps(available);
+    setTourIndex(nextIndex);
+  }, [localizedScenario, mode]);
 
   const advanceTour = () => {
     const next = tourIndex + 1;
@@ -598,7 +611,7 @@ export function RoleOnboarding() {
                   <Button type="button" size="sm" variant="secondary" loading={retrying} onClick={retrySave}>{t("onboarding.retrySave")}</Button>
                 </div>
               )}
-              <div className="mt-6 flex flex-col-reverse gap-2 border-t border-bdr-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+              <div className="sticky bottom-0 z-20 mt-6 flex flex-col-reverse gap-2 border-t border-bdr-subtle bg-surface-1/95 px-5 py-4 shadow-[0_-8px_24px_rgba(2,6,23,0.10)] backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:px-7">
                 <div className="flex items-center gap-2">
                   <Button type="button" variant="ghost" className="min-h-11" onClick={closeForLater}>{t("onboarding.setup.later")}</Button>
                   {currentWizardStep > 0 && <Button type="button" variant="secondary" className="min-h-11" onClick={() => persist({ currentStep: "setup", wizardStep: currentWizardStep - 1 })}><ChevronLeft size={15} /> {t("onboarding.back")}</Button>}
@@ -700,7 +713,7 @@ export function RoleOnboarding() {
                 <motion.span animate={{ rotate: expanded ? 180 : 0 }} transition={motionTransition}><ChevronDown size={17} /></motion.span>
               </button>
             </div>
-            <div className="h-1 bg-surface-3"><motion.div className="h-full bg-dv-gold" initial={false} animate={{ width: percentage + "%" }} transition={motionTransition} /></div>
+            <div role="progressbar" aria-label={t("onboarding.checklist.progress", { completed: completedCount, total: taskCount, percent: percentage })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} className="h-1 bg-surface-3"><motion.div className="h-full bg-dv-gold" initial={false} animate={{ width: percentage + "%" }} transition={motionTransition} /></div>
             {expanded && (
               <div className="max-h-[min(52vh,430px)] overflow-y-auto overscroll-contain p-3.5">
                 <p className="mb-3 text-xs leading-5 text-txt-secondary">{localizedScenario.setupIntro}</p>
