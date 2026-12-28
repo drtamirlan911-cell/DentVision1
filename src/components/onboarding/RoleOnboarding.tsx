@@ -358,7 +358,8 @@ export function RoleOnboarding() {
 
   const markBusinessProcessLearned = (processId: string) => {
     const progressId = "guide." + processId;
-    if (!completed.includes(progressId)) persist({ completedStep: progressId, currentStep: "checklist" });
+    const currentStep = progress.currentStep === "setup" ? "setup" : "checklist";
+    if (!completed.includes(progressId)) persist({ completedStep: progressId, currentStep });
   };
 
   const isAuthEntryRoute = /^\/(?:login|register|forgot-password|reset-password|onboarding)(?:\/|$)/i.test(location.pathname);
