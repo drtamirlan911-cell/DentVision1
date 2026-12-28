@@ -463,7 +463,7 @@ export function RoleOnboarding() {
                 </div>
 
                 <motion.div
-                  className="relative isolate flex min-h-[360px] items-center justify-center overflow-hidden bg-surface-0 px-5 py-8 text-txt-primary sm:min-h-[430px] sm:px-8 lg:min-h-full"
+                  data-testid="onboarding-welcome-preview" className="relative isolate hidden min-h-[360px] items-center justify-center overflow-hidden bg-surface-0 px-5 py-8 text-txt-primary sm:min-h-[430px] sm:px-8 lg:flex lg:min-h-full"
                   initial={prefersReducedMotion ? false : { opacity: 0.7 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: prefersReducedMotion ? 0 : 0.55 }}
