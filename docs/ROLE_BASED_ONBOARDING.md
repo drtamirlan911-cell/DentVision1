@@ -45,7 +45,7 @@ The server derives identity from the authenticated request:
 - active organization / legacy workspace scope;
 - active role resolved from the existing organization-scoped PersonRole graph where applicable.
 
-Rows are unique by user and onboarding context key. Organization, branch and role are stored with the progress record. Checklist updates merge monotonically in a serializable transaction and retry known serialization/unique conflicts.
+Rows are unique by user and onboarding context key. Organization and role are part of that key; branch-scoped workspaces include the verified active branch in the key as well. Existing non-branch keys remain stable, while each branch receives separate progress. Organization, branch and role are stored with the progress record. Checklist updates merge monotonically in a serializable transaction and retry known serialization/unique conflicts.
 
 Only state-machine fields and a fixed allowlist of task identifiers are accepted. Task identifiers are not free-form text. No patient name, IIN, medical history, diagnosis, appointment details, or other PHI is part of the onboarding payload or analytics. The backend has no onboarding analytics event that carries business or clinical data.
 
