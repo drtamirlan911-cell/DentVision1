@@ -148,6 +148,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Создать аккаунт и рабочее пространство' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=medical-lab/, { timeout: 30000 });
+    await acceptRequiredLegalConsents(page);
     await expectNoNotFoundPage(page);
   });
 
