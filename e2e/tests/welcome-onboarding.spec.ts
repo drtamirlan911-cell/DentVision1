@@ -12,6 +12,7 @@ async function login(page: Page) {
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await expect(page).toHaveURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
+  await acceptRequiredLegalConsents(page);
 }
 
 async function expectNoNotFoundPage(page: Page) {
@@ -91,6 +92,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByLabel('Город *').fill('Тараз');
     await page.getByRole('button', { name: 'Создать и открыть workspace' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=medical-lab/, { timeout: 20000 });
+    await acceptRequiredLegalConsents(page);
     await expectNoNotFoundPage(page);
   });
 
@@ -129,6 +131,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Создать аккаунт и рабочее пространство' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=dental-lab/, { timeout: 30000 });
+    await acceptRequiredLegalConsents(page);
     await expectNoNotFoundPage(page);
   });
 
