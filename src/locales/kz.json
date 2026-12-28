@@ -2053,6 +2053,464 @@
         ],
         "setup": "Профильді және қолжетімді бос орындарды тексеріңіз."
       }
+    },
+    "tasks": {
+      "clinic": {
+        "profile": {
+          "title": "Review clinic profile",
+          "description": "Make sure the organisation name, contact details and settings match the real clinic."
+        },
+        "team": {
+          "title": "Connect your team",
+          "description": "Invite staff and assign only the roles and branches they need."
+        },
+        "services": {
+          "title": "Review the price list",
+          "description": "Current services and prices are the basis for appointments and calculations."
+        },
+        "schedule": {
+          "title": "Configure the schedule",
+          "description": "Check working hours and specialist availability."
+        },
+        "patients": {
+          "title": "Open the patient directory",
+          "description": "Work with patient records only within the access granted to your role."
+        },
+        "lab": {
+          "title": "Open the laboratory queue",
+          "description": "Review available orders and clinic laboratory-work statuses."
+        },
+        "partners": {
+          "title": "Connect partner services",
+          "description": "Set up cooperation with diagnostic centres and laboratories."
+        },
+        "finance": {
+          "title": "Review the finance section",
+          "description": "Receipts, invoices and financial summaries appear only when permitted."
+        },
+        "first-appointment": {
+          "title": "Open the first appointment",
+          "description": "Start with a real appointment or open today's schedule."
+        }
+      },
+      "diagnostic": {
+        "profile": {
+          "title": "Review centre profile",
+          "description": "Keep contact details and the description aligned with the active organisation."
+        },
+        "services": {
+          "title": "Review services and equipment",
+          "description": "List only the services and resources that are actually available."
+        },
+        "branches": {
+          "title": "Review branches and locations",
+          "description": "Make sure the workspace reflects the real service locations."
+        },
+        "team": {
+          "title": "Review team and roles",
+          "description": "Staff should receive only the clinical and operational information they need."
+        },
+        "inbox": {
+          "title": "Open study queue",
+          "description": "Process orders and statuses available to this centre."
+        },
+        "calendar": {
+          "title": "Review study calendar",
+          "description": "Use the calendar to plan available operations."
+        },
+        "results": {
+          "title": "Review result handoff",
+          "description": "Check how results move through the current workflow."
+        },
+        "public-channel": {
+          "title": "Review direct customer channel",
+          "description": "Open the public catalogue to see how customers can find the centre without a clinic referral."
+        },
+        "finance": {
+          "title": "Review settlements",
+          "description": "Financial operations are available only with the required permissions."
+        }
+      },
+      "lab": {
+        "profile": {
+          "title": "Review laboratory profile",
+          "description": "Current contacts and service areas help customers submit correct orders."
+        },
+        "services": {
+          "title": "Review services and terms",
+          "description": "List the actual services, turnaround times and terms supported by your workflow."
+        },
+        "branches": {
+          "title": "Review production locations",
+          "description": "Confirm branches and the actual locations where orders are fulfilled."
+        },
+        "team": {
+          "title": "Review team and specialists",
+          "description": "Staff access should match production and clinical responsibilities."
+        },
+        "orders": {
+          "title": "Open order queue",
+          "description": "This is where incoming work starts."
+        },
+        "production": {
+          "title": "Review production stages and deadlines",
+          "description": "Use the current order statuses and assignment workflow."
+        },
+        "results": {
+          "title": "Review finished-work handoff",
+          "description": "Confirm how an order is completed and how the result is delivered."
+        },
+        "direct-channel": {
+          "title": "Review direct customer channel",
+          "description": "See the public laboratory catalogue and your service profile."
+        },
+        "finance": {
+          "title": "Review laboratory settlements",
+          "description": "Financial tools appear only when your role has the required permissions."
+        }
+      },
+      "supplier": {
+        "profile": {
+          "title": "Review company profile",
+          "description": "Check the details and contacts buyers can see."
+        },
+        "catalog": {
+          "title": "Review product catalogue",
+          "description": "Publish current products and real delivery terms only."
+        },
+        "orders": {
+          "title": "Open orders",
+          "description": "Review the flow from incoming order to fulfilment."
+        },
+        "team": {
+          "title": "Review staff access",
+          "description": "Team management is limited to the owner or an authorised manager."
+        },
+        "finance": {
+          "title": "Review payouts and analytics",
+          "description": "Financial sections are available only with the required permissions."
+        }
+      },
+      "employer": {
+        "profile": {
+          "title": "Review employer profile",
+          "description": "Company details help candidates evaluate the opportunity."
+        },
+        "vacancy": {
+          "title": "Open vacancies",
+          "description": "Review published and draft vacancies."
+        },
+        "candidates": {
+          "title": "Open candidate list",
+          "description": "Manage recruitment and candidate applications here."
+        }
+      },
+      "academy": {
+        "profile": {
+          "title": "Review academy profile",
+          "description": "Keep the education organisation information accurate."
+        },
+        "courses": {
+          "title": "Open learning programmes",
+          "description": "Review published courses and their content."
+        },
+        "team": {
+          "title": "Review lecturers and team",
+          "description": "Participant management depends on role and permissions."
+        },
+        "students": {
+          "title": "Review learners",
+          "description": "Open the learning groups and enrolments available to you."
+        }
+      },
+      "developer": {
+        "console": {
+          "title": "Open platform tools",
+          "description": "Use only the operational tools granted to your account."
+        },
+        "quality": {
+          "title": "Review quality monitoring",
+          "description": "Check quality signals and control results within your access."
+        },
+        "audit": {
+          "title": "Review system event log",
+          "description": "System changes must remain traceable."
+        },
+        "security": {
+          "title": "Review security tools",
+          "description": "Use available security tools without changing another user's permissions."
+        }
+      },
+      "personal": {
+        "user": {
+          "profile": {
+            "title": "Review personal profile",
+            "description": "Add current contact details."
+          },
+          "market": {
+            "title": "Open catalogue",
+            "description": "Explore supplier offers in the dental ecosystem."
+          },
+          "learning": {
+            "title": "View learning materials",
+            "description": "Open the courses and materials available to you."
+          },
+          "diagnostics": {
+            "title": "Find a diagnostic centre",
+            "description": "Explore available centres and direct customer options."
+          }
+        },
+        "verified": {
+          "profile": {
+            "title": "Review professional profile",
+            "description": "Keep your profile information current."
+          },
+          "market": {
+            "title": "Explore marketplace offers",
+            "description": "Browse the offers and catalogue available to you."
+          },
+          "learning": {
+            "title": "Continue learning",
+            "description": "Open courses and professional materials."
+          },
+          "diagnostics": {
+            "title": "Find a diagnostic centre",
+            "description": "Review available centres and how to contact them."
+          }
+        },
+        "patient": {
+          "profile": {
+            "title": "Review personal profile",
+            "description": "Current contact details help you receive notifications."
+          },
+          "portal": {
+            "title": "Open patient portal",
+            "description": "Your available appointments and documents are shown here."
+          },
+          "booking": {
+            "title": "Review appointment options",
+            "description": "Choose a clinic and a suitable time."
+          }
+        },
+        "student": {
+          "profile": {
+            "title": "Review profile",
+            "description": "Keep the details in your learning profile current."
+          },
+          "learning": {
+            "title": "Open learning",
+            "description": "Continue your available courses and track progress."
+          }
+        },
+        "buyer": {
+          "profile": {
+            "title": "Review buyer profile",
+            "description": "Keep contact and delivery details current."
+          },
+          "catalog": {
+            "title": "Open catalogue",
+            "description": "Compare available products and supplier terms."
+          },
+          "orders": {
+            "title": "Review your orders",
+            "description": "Track your purchases and their current statuses."
+          }
+        },
+        "career": {
+          "profile": {
+            "title": "Review professional profile",
+            "description": "A current profile helps employers understand your experience."
+          },
+          "jobs": {
+            "title": "Open vacancies",
+            "description": "Explore available opportunities and save relevant ones."
+          },
+          "applications": {
+            "title": "Review applications",
+            "description": "Track the stages of applications you have submitted."
+          }
+        }
+      },
+      "platform": {
+        "owner": {
+          "bi": {
+            "title": "Open platform metrics",
+            "description": "Use aggregated platform analytics without accessing individual clinic records."
+          },
+          "security": {
+            "title": "Review security settings",
+            "description": "Review the platform security information available to the owner."
+          },
+          "audit": {
+            "title": "Review audit events",
+            "description": "Review system events within your access."
+          }
+        },
+        "admin": {
+          "console": {
+            "title": "Open super admin console",
+            "description": "Review available system areas and organisation tools."
+          },
+          "security": {
+            "title": "Review security",
+            "description": "Check available system settings and alerts."
+          },
+          "audit": {
+            "title": "Open audit log",
+            "description": "Sensitive administrative actions must remain traceable."
+          },
+          "support": {
+            "title": "Open customer requests",
+            "description": "Review the available support workflow."
+          }
+        }
+      },
+      "support": {
+        "inbox": {
+          "title": "Open customer inbox",
+          "description": "Handle requests and replies within your assigned queue."
+        },
+        "profile": {
+          "title": "Review work profile",
+          "description": "Make sure your contact details and settings are current."
+        }
+      },
+      "common": {
+        "profile": {
+          "title": "Review profile",
+          "description": "Make sure your work contact details are current."
+        },
+        "help": {
+          "title": "Open help centre",
+          "description": "Find instructions and contact support."
+        }
+      }
+    },
+    "tours": {
+      "patient-overview": {
+        "title": "Your patient workspace",
+        "description": "Find the key information and shortcuts available to you as a patient."
+      },
+      "patient-navigation": {
+        "title": "Patient sections",
+        "description": "Move between appointments, documents, results and access settings. The available sections depend on your account."
+      },
+      "patient-content": {
+        "title": "Selected section",
+        "description": "Only information available to your account appears here. If your clinic has not shared information yet, the page explains what to do next."
+      },
+      "workspace-switcher": {
+        "title": "Your workspace context",
+        "description": "See the active organisation, role and workspace. When you have more than one workspace, switch to the one you need."
+      },
+      "workspace-navigation": {
+        "title": "Available navigation",
+        "description": "Sections depend on the active context and assigned permissions. A missing item is not part of your current access."
+      },
+      "workspace-main": {
+        "title": "Work area",
+        "description": "Your main tasks happen here. Start with the next item in your personal checklist."
+      },
+      "workspace-context": {
+        "title": "Context and AI assistance",
+        "description": "Open the context panel for additional information and tools available to your role."
+      },
+      "clinic-schedule": {
+        "title": "Clinic schedule",
+        "description": "The team coordinates appointments, specialist availability and daily bookings here."
+      },
+      "clinic-schedule-navigation": {
+        "title": "Schedule views",
+        "description": "Switch between the schedule and other appointment queues available to you."
+      },
+      "clinic-schedule-controls": {
+        "title": "Date and filters",
+        "description": "Choose a date, period and clinician to find the required appointment."
+      },
+      "clinic-patient-directory": {
+        "title": "Patient directory",
+        "description": "Open patient records only within your assigned access and responsibilities."
+      },
+      "clinic-cashier": {
+        "title": "Finance workspace",
+        "description": "Permitted cashier and financial operations are performed here."
+      },
+      "clinic-cashier-navigation": {
+        "title": "Cashier sections",
+        "description": "Move between the financial queues and operations available to your role."
+      },
+      "clinic-cashier-ledger": {
+        "title": "Payments and balances",
+        "description": "Before recording an operation, verify the amount, reason and current payment status."
+      },
+      "diagnostic-workspace": {
+        "title": "Diagnostic centre workspace",
+        "description": "The workspace brings together studies, services and available organisation workflows."
+      },
+      "diagnostic-navigation": {
+        "title": "Diagnostic sections",
+        "description": "Sections depend on the role: operators see queues, clinical specialists see assigned studies, and finance staff see settlements."
+      },
+      "diagnostic-operations": {
+        "title": "Operations area",
+        "description": "Complete permitted actions for orders, studies and result handoff here."
+      },
+      "medical-lab-workspace": {
+        "title": "Medical laboratory workspace",
+        "description": "Manage test orders, samples, analysis work and result handoff for validation here."
+      },
+      "medical-lab-direct-intakes": {
+        "title": "Direct customer requests",
+        "description": "Where supported and permitted, the laboratory can receive requests without a clinic referral."
+      },
+      "medical-lab-orders": {
+        "title": "Test queue",
+        "description": "Orders and their processing statuses appear in the active workspace."
+      },
+      "dental-lab-workspace": {
+        "title": "Production workspace",
+        "description": "Manage dental cases, technicians, deadlines and delivery of completed work here."
+      },
+      "dental-lab-production-navigation": {
+        "title": "Production stages",
+        "description": "Move between order stages and statuses that apply to your specialty."
+      },
+      "dental-lab-production": {
+        "title": "Production board",
+        "description": "Track work across stages and identify the next production action."
+      },
+      "supplier-workspace": {
+        "title": "Independent supplier workspace",
+        "description": "Manage your own catalogue, stock and sales. Your business is not limited to clinic purchasing."
+      },
+      "supplier-catalog": {
+        "title": "Product catalogue",
+        "description": "Keep product cards and availability current so buyers can discover your offers."
+      },
+      "supplier-sales": {
+        "title": "Sales and orders",
+        "description": "Review orders received from clinics and buyers through the available channels."
+      },
+      "employer-workspace": {
+        "title": "Employer workspace",
+        "description": "Manage vacancies and specialist recruitment for your organisation here."
+      },
+      "employer-vacancies": {
+        "title": "Company vacancies",
+        "description": "Review active vacancies and manage publications within your permissions."
+      },
+      "employer-candidate-pipeline": {
+        "title": "Candidate pipeline",
+        "description": "Track applications and hiring stages for the selected vacancy."
+      },
+      "academy-workspace": {
+        "title": "Academy workspace",
+        "description": "Manage education programmes, publications and the learning process here."
+      },
+      "academy-courses-and-learners": {
+        "title": "Courses and learners",
+        "description": "Open the course catalogue and enrolments. Available actions depend on your role and permissions."
+      }
     }
   }
 }
