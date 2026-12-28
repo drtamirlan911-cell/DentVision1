@@ -399,7 +399,7 @@ function e2eLegalFixtureContent(title: string): string {
 async function ensureE2ELegalConsentFixtures(
   users: Array<{ id: string; email: string; role: UserRole; clinicId: string | null; consentPending?: boolean }>,
 ) {
-  if (process.env.DENTVISION_E2E_FIXTURES !== '1' || process.env.NODE_ENV === 'production') {
+  if (!(process.env.DENTVISION_E2E_FIXTURES === '1' || process.env.SEED_E2E_FIXTURES === 'true') || process.env.NODE_ENV === 'production') {
     throw new Error('[SEED:E2E] Refusing synthetic legal fixtures outside explicit non-production E2E mode');
   }
 
@@ -536,8 +536,8 @@ async function ensureE2ELegalConsentFixtures(
 }
 
 export async function seedE2E() {
-  if (process.env.DENTVISION_E2E_FIXTURES !== '1' || process.env.NODE_ENV === 'production') {
-    throw new Error('[SEED:E2E] Set DENTVISION_E2E_FIXTURES=1 in a disposable non-production database');
+  if (!(process.env.DENTVISION_E2E_FIXTURES === '1' || process.env.SEED_E2E_FIXTURES === 'true') || process.env.NODE_ENV === 'production') {
+    throw new Error('[SEED:E2E] Set SEED_E2E_FIXTURES=true in a disposable non-production database');
   }
   await ensureAiEmployeeSchema();
   const password = await bcrypt.hash(E2E_PASSWORD, 10);
