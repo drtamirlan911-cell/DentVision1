@@ -58,6 +58,11 @@ describe("onboarding progress identity", () => {
   it("persists only allowlisted business guide learning identifiers", () => {
     expect(mergeCompletedOnboardingSteps([], undefined, [
       "guide.clinic.patient-journey",
+      "guide.academy.lecturer-delivery",
+      "guide.employer.viewer-pipeline",
+      "guide.medical-lab.validation-release",
+      "guide.platform.developer-operations",
+      "guide.personal.general-ecosystem",
       "guide.medical-lab.order-to-verified-result",
       "guide.dental-lab.technician-workflow",
       "guide.supplier.order-to-delivery",
