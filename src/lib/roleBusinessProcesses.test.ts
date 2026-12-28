@@ -104,6 +104,27 @@ describe("role business process learning paths", () => {
     expect(resolveRoleBusinessProcesses(scenario("PERSONAL", "superadmin"))[0].id).toBe("platform.admin-safe-operations");
   });
 
+  it("gives validator, lecturer and recruiter observer roles their own boundaries", () => {
+    const diagnosticOperator = resolveRoleBusinessProcesses(scenario("DIAGNOSTIC_CENTER", "diagnostic_operator"));
+    const labValidator = resolveRoleBusinessProcesses(scenario("LABORATORY", "medical_lab_validator"));
+    const lecturer = resolveRoleBusinessProcesses(scenario("ACADEMY", "lecturer"));
+    const employerViewer = resolveRoleBusinessProcesses(scenario("EMPLOYER", "employer_viewer"));
+    expect(diagnosticOperator.map((item) => item.id)).toEqual(["diagnostic.referral-lifecycle"]);
+    expect(labValidator.map((item) => item.id)).toEqual(["medical-lab.validation-release"]);
+    expect(lecturer.map((item) => item.id)).toEqual(["academy.lecturer-delivery"]);
+    expect(employerViewer.map((item) => item.id)).toEqual(["employer.viewer-pipeline"]);
+    expect(employerViewer[0].pitfalls.join(" ")).toContain("не должна выполнять действия рекрутера");
+  });
+
+  it("provides business guidance for regular users, verified users and platform developers", () => {
+    const user = resolveRoleBusinessProcesses(scenario("PERSONAL", "user"));
+    const verified = resolveRoleBusinessProcesses(scenario("PERSONAL", "verified"));
+    const developer = resolveRoleBusinessProcesses(scenario("PERSONAL", "developer"));
+    expect(user[0].id).toBe("personal.general-ecosystem");
+    expect(verified[0].id).toBe("personal.general-ecosystem");
+    expect(developer[0].id).toBe("platform.developer-operations");
+  });
+
   it("uses unique stable identifiers for every learning route and process", () => {
     const roles = [
       scenario("CLINIC", "clinic.owner"),
