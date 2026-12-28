@@ -2523,6 +2523,27 @@
         "title": "Courses and learners",
         "description": "Open the course catalogue and enrolments. Available actions depend on your role and permissions."
       }
+    },
+    "guide": {
+      "title": "DentVision business processes",
+      "open": "Learn business processes",
+      "close": "Close",
+      "empty": "There is no separate business route for this role yet. Use the available workspace sections and help.",
+      "back": "Back to workspace",
+      "learned": "routes learned",
+      "stages": "stages",
+      "progress": "Learning progress",
+      "process": "BUSINESS PROCESS",
+      "markedLearned": "Learned",
+      "result": "What a correct outcome looks like",
+      "sequence": "Workflow sequence",
+      "checkpoint": "Checkpoint",
+      "pitfalls": "Common mistakes",
+      "learnedButton": "Learned",
+      "markLearned": "Mark as learned",
+      "nextProcess": "Next process",
+      "routes": "Workflows",
+      "eyebrow": "ROLE-BASED LEARNING"
     }
   }
 }
