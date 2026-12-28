@@ -4,7 +4,6 @@ import { ArrowRight, BookOpenCheck, Building2, Check, CheckCircle2, ChevronDown,
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-
 import { Button } from "@/components/ui/ds/Button";
 import BusinessProcessGuide from "@/components/onboarding/BusinessProcessGuide";
 import { resolveRoleBusinessProcesses } from "@/lib/roleBusinessProcesses";
@@ -32,7 +31,6 @@ const DEFAULT_PROGRESS: api.RoleOnboardingProgress = {
   tourCompleted: false,
   updatedAt: null,
 };
-
 function taskAt(tasks: readonly RoleOnboardingTask[], index: number): RoleOnboardingTask | null {
   if (!tasks.length) return null;
   if (index === 0) return tasks[0];
