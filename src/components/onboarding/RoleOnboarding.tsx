@@ -278,11 +278,11 @@ export function RoleOnboarding() {
     setMode("tour");
   }, [localizedScenario, progress.tourStep, persist]);
 
-  const finishTour = () => {
+  const finishTour = useCallback(() => {
     persist({ currentStep: "checklist", tourCompleted: true, tourStep: 0 });
     setMode("closed");
     setTargetRect(null);
-  };
+  }, [persist]);
 
   useEffect(() => {
     const replayTour = () => startTour();
@@ -317,10 +317,15 @@ export function RoleOnboarding() {
       finishTour();
       return;
     }
-    const nextIndex = Math.max(0, available.findIndex((step) => step.target === currentTarget));
-    setTourSteps(available);
-    setTourIndex(nextIndex);
-  }, [localizedScenario, mode]);
+    const matchedIndex = available.findIndex((step) => step.target === currentTarget);
+    const nextIndex = matchedIndex >= 0 ? matchedIndex : Math.min(tourIndex, available.length - 1);
+    const unchanged = available.length === tourSteps.length
+      && available.every((step, index) => step.target === tourSteps[index]?.target
+        && step.title === tourSteps[index]?.title
+        && step.description === tourSteps[index]?.description);
+    if (!unchanged) setTourSteps(available);
+    if (nextIndex !== tourIndex) setTourIndex(nextIndex);
+  }, [localizedScenario, mode, tourSteps, tourIndex, finishTour]);
 
   const advanceTour = () => {
     const next = tourIndex + 1;
