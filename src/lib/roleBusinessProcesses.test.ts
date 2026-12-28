@@ -35,6 +35,17 @@ describe("role business process learning paths", () => {
     expect(cashier[0].id).toBe("clinic.payment-control");
   });
 
+  it("separates accountant reconciliation and intern supervised practice from cashier and doctor work", () => {
+    const accountant = resolveRoleBusinessProcesses(scenario("CLINIC", "clinic.accountant"));
+    const intern = resolveRoleBusinessProcesses(scenario("CLINIC", "clinic.intern"));
+    const cashier = resolveRoleBusinessProcesses(scenario("CLINIC", "clinic.cashier"));
+    expect(accountant.map((item) => item.id)).toEqual(["clinic.accounting-reconciliation"]);
+    expect(intern.map((item) => item.id)).toEqual(["clinic.intern-supervised-practice"]);
+    expect(cashier.map((item) => item.id)).toEqual(["clinic.payment-control"]);
+    expect(accountant[0].pitfalls.join(" ")).toContain("QR-счёт");
+    expect(intern[0].pitfalls.join(" ")).toContain("Не ставьте диагноз");
+  });
+
   it("explains diagnostic referral states and direct commercial demand separately", () => {
     const owner = resolveRoleBusinessProcesses(scenario("DIAGNOSTIC_CENTER", "diagnostic_owner"));
     const operator = resolveRoleBusinessProcesses(scenario("DIAGNOSTIC_CENTER", "diagnostic_operator"));
