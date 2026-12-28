@@ -106,7 +106,7 @@ describe("RoleOnboarding", () => {
   it("opens the role business guide and persists a learned process", async () => {
     render(<RoleOnboarding />);
     fireEvent.click(await screen.findByRole("button", { name: /изучить бизнес-процессы/i }));
-    expect(await screen.findByRole("heading", { name: "Как работает ваш бизнес в DentVision" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "От первого обращения до повторного визита" })).toBeInTheDocument();
     expect(screen.getByText(/Запись не равна состоявшемуся приёму|Созданная запись не равна состоявшемуся приёму/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /отметить как изученное/i }));
