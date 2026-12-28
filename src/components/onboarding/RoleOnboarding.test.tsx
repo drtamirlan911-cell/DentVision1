@@ -127,7 +127,7 @@ describe("RoleOnboarding", () => {
   it("allows a user to skip the introduction without losing access to the workspace", async () => {
     render(<RoleOnboarding />);
     await waitFor(() => expect(screen.getByRole("button", { name: /закрыть знакомство/i })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /пропустить знакомство/i }));
+    fireEvent.click(screen.getByRole("button", { name: /закрыть знакомство/i }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });
