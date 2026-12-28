@@ -58,6 +58,7 @@ vi.mock("react-i18next", async (importOriginal) => {
         "onboarding.welcome.skip": "Пропустить знакомство",
         "onboarding.welcome.close": "Закрыть знакомство",
         "onboarding.welcome.firstSteps": "ПЕРВЫЕ ШАГИ",
+        "onboarding.next": "Далее",
         "onboarding.setup.steps.workspace": "Рабочий контекст",
         "onboarding.setup.steps.cabinet": "Подготовка кабинета",
         "onboarding.setup.steps.firstAction": "Первое полезное действие",
