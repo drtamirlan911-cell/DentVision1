@@ -73,6 +73,7 @@ export function RoleOnboarding() {
     user?.id || "anonymous",
     activeWorkspace?.scopeType || "PERSONAL",
     activeWorkspace?.organizationId || activeWorkspace?.scopeId || "PERSONAL",
+    activeWorkspace?.branchId || "NO_BRANCH",
     activeWorkspace?.roleKey || effectiveRole || role || "UNKNOWN",
   ].join(":");
   const queryKey = useMemo(() => ["role-onboarding-progress", contextIdentity], [contextIdentity]);
