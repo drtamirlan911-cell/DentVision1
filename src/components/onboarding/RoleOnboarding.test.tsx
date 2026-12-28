@@ -8,6 +8,23 @@ const { useAuthMock, getProgressMock, updateProgressMock } = vi.hoisted(() => ({
   updateProgressMock: vi.fn(),
 }));
 
+vi.mock("@/components/ui/ds/Button", () => ({
+  Button: ({
+    children,
+    className,
+    disabled,
+    onClick,
+    type,
+    "aria-label": ariaLabel,
+  }: {
+    children?: ReactNode;
+    className?: string;
+    disabled?: boolean;
+    onClick?: () => void;
+    type?: "button" | "submit" | "reset";
+    "aria-label"?: string;
+  }) => <button type={type} className={className} disabled={disabled} onClick={onClick} aria-label={ariaLabel}>{children}</button>,
+}));
 vi.mock("@/store/auth.store", () => ({ useAuth: useAuthMock }));
 vi.mock("@/iam", () => ({ useIam: () => ({ pages: ["schedule", "patients", "staff", "clinic-settings", "pricelist", "partners", "finance", "cashier", "diagnostics", "supplier", "shop", "school", "profile", "help", "employer", "admin", "security", "audit", "bi"] }) }));
 vi.mock("@/utils/api", () => ({
@@ -27,7 +44,7 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }));
 vi.mock("framer-motion", () => ({
-  motion: { div: "div", section: "section", aside: "aside", button: "button" },
+  motion: { div: "div", section: "section", aside: "aside", button: "button", span: "span" },
   AnimatePresence: ({ children }: { children: ReactNode }) => children,
   useReducedMotion: () => true,
 }));
@@ -74,6 +91,15 @@ describe("RoleOnboarding", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: /управляйте клиникой/i })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: /начать настройку/i })).toBeInTheDocument();
     expect(screen.getByText(/показатели и финансы/i)).toBeInTheDocument();
+    expect(screen.getByText("DENTVISION / WORKSPACE")).toBeInTheDocument();
+    expect(screen.getByText("ПЕРВЫЕ ШАГИ")).toBeInTheDocument();
+  });
+
+  it("opens the role-specific three-step setup from the premium welcome screen", async () => {
+    render(<RoleOnboarding />);
+    fireEvent.click(await screen.findByRole("button", { name: /начать настройку/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Рабочий контекст" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /далее/i })).toBeInTheDocument();
   });
 
   it("allows a user to skip the introduction without losing access to the workspace", async () => {
