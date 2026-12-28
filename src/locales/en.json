@@ -1672,7 +1672,15 @@
     "welcome": {
       "close": "Close introduction",
       "skip": "Skip introduction",
-      "start": "Start setup"
+      "start": "Start setup",
+      "ready": "READY TO SET UP",
+      "workspaceLabel": "ACTIVE WORKSPACE",
+      "firstSteps": "FIRST STEPS",
+      "accessTitle": "Access tailored to your role",
+      "accessDescription": "Sections and actions reflect your current IAM permissions.",
+      "noPermissionsChanged": "Your permissions stay unchanged",
+      "personalRoute": "Your personal route",
+      "routePrepared": "Your workspace route is ready"
     },
     "setup": {
       "label": "Initial setup",
