@@ -525,7 +525,7 @@ export function RoleOnboarding() {
                             >
                               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-[11px] font-semibold text-dv-gold-light">{index + 1}</span>
                               <span className="min-w-0 flex-1 truncate text-xs font-medium text-txt-secondary">{item.title}</span>
-                              <Check size={13} className="shrink-0 text-success" aria-hidden="true" />
+                              <ChevronRight size={15} className="shrink-0 text-txt-muted" aria-hidden="true" />
                             </motion.div>
                           ))}
                           {localizedScenario.tasks.length === 0 && (
