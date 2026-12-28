@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/ds/Button";
 import { useAuth } from "@/store/auth.store";
 import { useIam } from "@/iam";
+import { localizeRoleOnboardingScenario } from "@/lib/roleOnboardingLocalization";
 import {
   resolveRoleOnboardingScenario,
   resolveTourSteps,
@@ -87,6 +88,10 @@ export function RoleOnboarding() {
     permissions: Array.isArray(permissions) ? permissions : [],
     pages: iam.pages,
   }), [activeWorkspace, effectiveRole, role, roleInfo?.label, permissions, iam.pages]);
+  const localizedScenario = useMemo(
+    () => localizeRoleOnboardingScenario(scenario, t as unknown as Parameters<typeof localizeRoleOnboardingScenario>[1]),
+    [scenario, t],
+  );
 
   const [mode, setMode] = useState<PanelMode>("closed");
   const [expanded, setExpanded] = useState(true);
@@ -116,7 +121,7 @@ export function RoleOnboarding() {
     if (progress.currentStep === "setup") {
       setMode("setup");
     } else if (progress.currentStep === "tour") {
-      const available = resolveTourSteps(scenario, (selector) => Boolean(findVisibleTourTarget(selector)));
+      const available = resolveTourSteps(localizedScenario, (selector) => Boolean(findVisibleTourTarget(selector)));
       if (available.length) {
         setTourSteps(available);
         setTourIndex(Math.min(progress.tourStep || 0, available.length - 1));
@@ -247,20 +252,20 @@ export function RoleOnboarding() {
   };
 
   const currentWizardStep = Math.max(0, Math.min(2, progress.wizardStep || 0));
-  const wizardTask = taskAt(scenario.tasks, currentWizardStep);
+  const wizardTask = taskAt(localizedScenario.tasks, currentWizardStep);
   const wizardTitle = [
     t("onboarding.setup.steps.workspace"),
     t("onboarding.setup.steps.cabinet"),
     t("onboarding.setup.steps.firstAction"),
   ][currentWizardStep];
   const wizardDescription = currentWizardStep === 0
-    ? scenario.setupIntro
+    ? localizedScenario.setupIntro
     : currentWizardStep === 1
       ? t("onboarding.setup.descriptions.cabinet")
       : t("onboarding.setup.descriptions.firstAction");
 
   const startTour = useCallback(() => {
-    const available = resolveTourSteps(scenario, (selector) => Boolean(findVisibleTourTarget(selector)));
+    const available = resolveTourSteps(localizedScenario, (selector) => Boolean(findVisibleTourTarget(selector)));
     if (!available.length) {
       persist({ currentStep: "checklist" });
       setMode("closed");
@@ -271,7 +276,7 @@ export function RoleOnboarding() {
     setTourIndex(nextIndex);
     persist({ currentStep: "tour", tourStep: nextIndex });
     setMode("tour");
-  }, [scenario, progress.tourStep, persist]);
+  }, [localizedScenario, progress.tourStep, persist]);
 
   const finishTour = () => {
     persist({ currentStep: "checklist", tourCompleted: true, tourStep: 0 });
@@ -315,10 +320,10 @@ export function RoleOnboarding() {
   };
 
   const completed = progress.completedSteps || [];
-  const completedCount = scenario.tasks.filter((item) => completed.includes(item.id)).length;
-  const taskCount = scenario.tasks.length;
+  const completedCount = localizedScenario.tasks.filter((item) => completed.includes(item.id)).length;
+  const taskCount = localizedScenario.tasks.length;
   const percentage = taskCount ? Math.round((completedCount / taskCount) * 100) : 100;
-  const nextTask = scenario.tasks.find((item) => !completed.includes(item.id));
+  const nextTask = localizedScenario.tasks.find((item) => !completed.includes(item.id));
 
   const markTaskComplete = (item: RoleOnboardingTask) => {
     if (!completed.includes(item.id)) persist({ completedStep: item.id, currentStep: "checklist" });
@@ -382,7 +387,7 @@ export function RoleOnboarding() {
 
                   <div className="mt-8 inline-flex w-fit max-w-full items-center gap-2 rounded-full border border-bdr-subtle bg-surface-2/70 px-3 py-2 text-xs">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]" />
-                    <span className="truncate font-semibold text-txt-primary">{scenario.roleLabel}</span>
+                    <span className="truncate font-semibold text-txt-primary">{localizedScenario.roleLabel}</span>
                     {activeWorkspace?.name && (
                       <>
                         <span className="text-txt-muted">/</span>
@@ -392,14 +397,14 @@ export function RoleOnboarding() {
                   </div>
 
                   <h1 id="dv-onboarding-welcome-title" className="mt-5 max-w-2xl text-[clamp(1.8rem,4vw,2.7rem)] font-semibold leading-[1.08] tracking-[-0.045em] text-txt-primary">
-                    {scenario.title}
+                    {localizedScenario.title}
                   </h1>
                   <p className="mt-4 max-w-2xl text-sm leading-7 text-txt-secondary sm:text-base sm:leading-7">
-                    {scenario.description}
+                    {localizedScenario.description}
                   </p>
 
                   <div className="mt-7 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-                    {scenario.benefits.map((benefit, index) => (
+                    {localizedScenario.benefits.map((benefit, index) => (
                       <motion.div
                         key={benefit}
                         initial={prefersReducedMotion ? false : { y: 10, opacity: 0 }}
@@ -469,8 +474,8 @@ export function RoleOnboarding() {
                           </span>
                           <div className="min-w-0">
                             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-txt-secondary">{t("onboarding.welcome.workspaceLabel")}</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-txt-primary">{activeWorkspace?.name || scenario.roleLabel}</p>
-                            <p className="mt-0.5 truncate text-xs text-txt-secondary">{scenario.roleLabel}</p>
+                            <p className="mt-1 truncate text-sm font-semibold text-txt-primary">{activeWorkspace?.name || localizedScenario.roleLabel}</p>
+                            <p className="mt-0.5 truncate text-xs text-txt-secondary">{localizedScenario.roleLabel}</p>
                           </div>
                         </div>
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
@@ -489,10 +494,10 @@ export function RoleOnboarding() {
                       <div className="mt-5">
                         <div className="mb-3 flex items-center justify-between gap-3">
                           <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-txt-secondary">{t("onboarding.welcome.firstSteps")}</p>
-                          <span className="text-[10px] font-medium text-txt-muted">{scenario.tasks.length} · {t("onboarding.checklist.title")}</span>
+                          <span className="text-[10px] font-medium text-txt-muted">{localizedScenario.tasks.length} · {t("onboarding.checklist.title")}</span>
                         </div>
                         <div className="space-y-2">
-                          {scenario.tasks.slice(0, 3).map((item, index) => (
+                          {localizedScenario.tasks.slice(0, 3).map((item, index) => (
                             <motion.div
                               key={item.id}
                               initial={prefersReducedMotion ? false : { x: 12, opacity: 0 }}
@@ -505,8 +510,8 @@ export function RoleOnboarding() {
                               <Check size={13} className="shrink-0 text-success" aria-hidden="true" />
                             </motion.div>
                           ))}
-                          {scenario.tasks.length === 0 && (
-                            <p className="rounded-xl border border-bdr-subtle bg-surface-2/70 px-3 py-3 text-xs text-txt-secondary">Ваши рабочие разделы будут доступны в зависимости от роли.</p>
+                          {localizedScenario.tasks.length === 0 && (
+                            <p className="rounded-xl border border-bdr-subtle bg-surface-2/70 px-3 py-3 text-xs text-txt-secondary">{t("onboarding.welcome.roleSectionsFallback")}</p>
                           )}
                         </div>
                       </div>
@@ -670,7 +675,7 @@ export function RoleOnboarding() {
                   <Button type="button" size="sm" onClick={advanceTour}>{tourIndex === tourSteps.length - 1 ? t("onboarding.tour.finish") : t("onboarding.next")} <ChevronRight size={14} /></Button>
                 </div>
               </div>
-              {!targetRect && <p className="mt-2 text-[11px] text-txt-muted">Элемент временно вне экрана. Перейдите к следующей подсказке.</p>}
+              {!targetRect && <p className="mt-2 text-[11px] text-txt-muted">{t("onboarding.tour.targetOffscreen")}</p>}
             </motion.section>
           </motion.div>
         )}
@@ -698,15 +703,15 @@ export function RoleOnboarding() {
             <div className="h-1 bg-surface-3"><motion.div className="h-full bg-dv-gold" initial={false} animate={{ width: percentage + "%" }} transition={motionTransition} /></div>
             {expanded && (
               <div className="max-h-[min(52vh,430px)] overflow-y-auto overscroll-contain p-3.5">
-                <p className="mb-3 text-xs leading-5 text-txt-secondary">{scenario.setupIntro}</p>
-                {scenario.tasks.map((item) => {
+                <p className="mb-3 text-xs leading-5 text-txt-secondary">{localizedScenario.setupIntro}</p>
+                {localizedScenario.tasks.map((item) => {
                   const done = completed.includes(item.id);
                   return (
                     <div key={item.id} className="flex items-start gap-2.5 border-t border-bdr-subtle py-3 first:border-t-0 first:pt-0">
                       <button
                         type="button"
                         onClick={() => markTaskComplete(item)}
-                        aria-label={done ? "Выполнено: " + item.title : "Отметить выполненным: " + item.title}
+                        aria-label={done ? t("onboarding.checklist.completedLabel", { task: item.title }) : t("onboarding.checklist.markCompleteLabel", { task: item.title })}
                         aria-pressed={done}
                         className={"mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors " + (done ? "border-dv-gold bg-dv-gold text-dv-gold-on" : "border-bdr-strong text-transparent hover:border-dv-gold")}
                       >
