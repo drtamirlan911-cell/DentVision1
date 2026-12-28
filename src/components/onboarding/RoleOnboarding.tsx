@@ -415,7 +415,7 @@ export function RoleOnboarding() {
                     ))}
                   </div>
 
-                  <div className="mt-auto flex flex-col-reverse gap-2.5 pt-8 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="sticky bottom-0 z-20 -mx-5 -mb-5 mt-6 flex flex-col-reverse gap-2.5 border-t border-bdr-subtle bg-surface-1/95 px-5 py-4 shadow-[0_-8px_26px_rgba(2,6,23,0.12)] backdrop-blur-xl sm:-mx-8 sm:-mb-8 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:static lg:mx-0 lg:mb-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:pt-8 lg:shadow-none lg:backdrop-blur-none">
                     <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={skipWelcome}>
                       {t("onboarding.welcome.skip")}
                     </Button>
@@ -452,7 +452,7 @@ export function RoleOnboarding() {
                       <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/80">DENTVISION / WORKSPACE</span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-100">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                        {"НАСТРОЙКА ДОСТУПНА"}
+                        {t("onboarding.welcome.ready")}
                       </span>
                     </div>
 
@@ -468,7 +468,7 @@ export function RoleOnboarding() {
                             <Building2 size={20} aria-hidden="true" />
                           </span>
                           <div className="min-w-0">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300/70">АКТИВНЫЙ КОНТЕКСТ</p>
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300/70">{t("onboarding.welcome.workspaceLabel")}</p>
                             <p className="mt-1 truncate text-sm font-semibold text-white">{activeWorkspace?.name || scenario.roleLabel}</p>
                             <p className="mt-0.5 truncate text-xs text-slate-300/75">{scenario.roleLabel}</p>
                           </div>
@@ -481,14 +481,14 @@ export function RoleOnboarding() {
                       <div className="mt-5 flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/35 px-3.5 py-3">
                         <ShieldCheck size={17} className="shrink-0 text-sky-200" />
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white">Доступ настроен по вашей роли</p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-slate-300/70">Разделы и действия учитывают текущие разрешения IAM.</p>
+                          <p className="text-xs font-semibold text-white">{t("onboarding.welcome.accessTitle")}</p>
+                          <p className="mt-0.5 text-[11px] leading-4 text-slate-300/70">{t("onboarding.welcome.accessDescription")}</p>
                         </div>
                       </div>
 
                       <div className="mt-5">
                         <div className="mb-3 flex items-center justify-between gap-3">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-slate-300/75">ПЕРВЫЕ ШАГИ</p>
+                          <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-slate-300/75">{t("onboarding.welcome.firstSteps")}</p>
                           <span className="text-[10px] font-medium text-slate-300/60">{scenario.tasks.length} · {t("onboarding.checklist.title")}</span>
                         </div>
                         <div className="space-y-2">
@@ -512,8 +512,8 @@ export function RoleOnboarding() {
                       </div>
 
                       <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-[10px] text-slate-300/65">
-                        <span className="inline-flex items-center gap-1.5"><ShieldCheck size={12} /> Без изменения ваших прав</span>
-                        <span>Персональный маршрут</span>
+                        <span className="inline-flex items-center gap-1.5"><ShieldCheck size={12} /> {t("onboarding.welcome.noPermissionsChanged")}</span>
+                        <span>{t("onboarding.welcome.personalRoute")}</span>
                       </div>
                     </motion.div>
 
@@ -524,7 +524,7 @@ export function RoleOnboarding() {
                       transition={{ ...motionTransition, delay: prefersReducedMotion ? 0 : 0.28 }}
                     >
                       <Sparkles size={13} className="text-amber-200" />
-                      Ваш рабочий маршрут уже подготовлен
+                      {t("onboarding.welcome.routePrepared")}
                     </motion.div>
                   </div>
                 </motion.div>
