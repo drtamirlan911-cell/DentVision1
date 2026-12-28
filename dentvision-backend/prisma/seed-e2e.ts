@@ -1,7 +1,7 @@
 /** E2E identities and deterministic fixtures. Test-only. */
 import { PrismaClient, type UserRole } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { CONSENT_LEGAL_TEMPLATE_TYPES, inspectLegalConsentDocument } from '../src/modules/compliance/consentDocuments.service.js';
 
 const prisma = new PrismaClient();
