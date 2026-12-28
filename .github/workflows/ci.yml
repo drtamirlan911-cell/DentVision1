@@ -261,6 +261,8 @@ jobs:
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20260929140000_postgres_daily_counters/migration.sql
         working-directory: dentvision-backend
       - name: Seed E2E fixtures
+        env:
+          DENTVISION_E2E_FIXTURES: "1"
         run: npm run db:seed:e2e
         working-directory: dentvision-backend
       - name: Apply dental-lab branch ownership migration to E2E database
