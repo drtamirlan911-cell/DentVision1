@@ -17,7 +17,7 @@ async function loginAsSupplierOwner(page: Page) {
   await page.locator('input[autocomplete="email"]').fill("supplier-owner@test.com");
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Войти в DentVision" }).click();
-  await expect(page).toHaveURL(/\\/supplier(?:$|[?#])/, { timeout: 20000 });
+  await expect(page).toHaveURL(/\/supplier(?:$|[?#])/, { timeout: 20000 });
 }
 
 function waitForProgressSave(page: Page) {
