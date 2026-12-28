@@ -352,7 +352,8 @@ export function RoleOnboarding() {
   };
 
   const openBusinessGuide = () => {
-    persist({ welcomeDismissed: true, currentStep: "checklist" });
+    const nextStep = mode === "welcome" || progress.currentStep === "setup" ? "setup" : "checklist";
+    persist({ welcomeDismissed: true, currentStep: nextStep, wizardStep: progress.wizardStep || 0 });
     setMode("guide");
   };
 
