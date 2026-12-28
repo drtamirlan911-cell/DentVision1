@@ -24,6 +24,8 @@ const ONBOARDING_STEP_IDS: ReadonlySet<string> = new Set([
   "guide.academy.course-lifecycle",
   "guide.academy.lecturer-delivery",
   "guide.clinic.capacity-and-pricing",
+  "guide.clinic.accounting-reconciliation",
+  "guide.clinic.intern-supervised-practice",
   "guide.clinic.doctor-visit",
   "guide.clinic.assistant-workflow",
   "guide.clinic.lab-coordination",
