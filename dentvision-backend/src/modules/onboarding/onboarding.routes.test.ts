@@ -75,6 +75,13 @@ describe("onboarding progress identity", () => {
       "guide.not-a-real-process",
     ])).toEqual([
       "guide.clinic.patient-journey",
+      "guide.clinic.accounting-reconciliation",
+      "guide.clinic.intern-supervised-practice",
+      "guide.academy.lecturer-delivery",
+      "guide.employer.viewer-pipeline",
+      "guide.medical-lab.validation-release",
+      "guide.platform.developer-operations",
+      "guide.personal.general-ecosystem",
       "guide.medical-lab.order-to-verified-result",
       "guide.dental-lab.technician-workflow",
       "guide.supplier.order-to-delivery",
