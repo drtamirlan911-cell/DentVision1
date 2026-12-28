@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import en from "../locales/en.json";
 import kz from "../locales/kz.json";
+import ru from "../locales/ru.json";
 import type { RoleOnboardingScenario } from "./roleOnboarding";
 import { localizeRoleOnboardingScenario, type OnboardingTranslate } from "./roleOnboardingLocalization";
 
@@ -103,6 +104,25 @@ describe("role onboarding localization", () => {
     expect(localized.tour[0].title).toBe(tourTitle);
     expect(localized.benefits).toHaveLength(3);
     expect(localized.setupIntro).not.toBe("Russian setup");
+  });
+
+  it("provides every translated accessibility label at the nested paths used by the component", () => {
+    const paths = [
+      "onboarding.welcome.roleSectionsFallback",
+      "onboarding.tour.targetOffscreen",
+      "onboarding.checklist.completedLabel",
+      "onboarding.checklist.markCompleteLabel",
+    ];
+    for (const resources of [ru, en, kz]) {
+      for (const key of paths) {
+        const value = key.split(".").reduce<unknown>((current, part) => {
+          if (!current || typeof current !== "object") return undefined;
+          return (current as Record<string, unknown>)[part];
+        }, resources);
+        expect(value, key).toEqual(expect.any(String));
+        expect(value).not.toBe(key);
+      }
+    }
   });
 
   it("preserves the source language when no locale entry exists", () => {
