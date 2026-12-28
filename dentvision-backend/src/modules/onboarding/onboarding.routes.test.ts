@@ -55,6 +55,27 @@ describe("onboarding progress identity", () => {
       .toEqual([]);
   });
 
+  it("persists only allowlisted business guide learning identifiers", () => {
+    expect(mergeCompletedOnboardingSteps([], undefined, [
+      "guide.clinic.patient-journey",
+      "guide.medical-lab.order-to-verified-result",
+      "guide.dental-lab.technician-workflow",
+      "guide.supplier.order-to-delivery",
+      "guide.employer.hiring-pipeline",
+      "guide.academy.course-lifecycle",
+      "guide.clinic.patient-journey",
+      "guide.clinic.patient-journey?iin=123",
+      "guide.not-a-real-process",
+    ])).toEqual([
+      "guide.clinic.patient-journey",
+      "guide.medical-lab.order-to-verified-result",
+      "guide.dental-lab.technician-workflow",
+      "guide.supplier.order-to-delivery",
+      "guide.employer.hiring-pipeline",
+      "guide.academy.course-lifecycle",
+    ]);
+  });
+
   it("keeps only valid step ids from persisted JSON", () => {
     expect(mergeCompletedOnboardingSteps(["clinic.profile", 42, null, "not-a-real-step", "x".repeat(120)]))
       .toEqual(["clinic.profile"]);
