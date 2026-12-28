@@ -1680,7 +1680,8 @@
       "accessDescription": "Sections and actions reflect your current IAM permissions.",
       "noPermissionsChanged": "Your permissions stay unchanged",
       "personalRoute": "Your personal route",
-      "routePrepared": "Your workspace route is ready"
+      "routePrepared": "Your workspace route is ready",
+      "roleSectionsFallback": "Your available workspace sections are determined by your role."
     },
     "setup": {
       "label": "Initial setup",
@@ -1700,7 +1701,8 @@
     "tour": {
       "counter": "Quick tour · {{current}}/{{total}}",
       "skip": "Skip tour",
-      "finish": "Finish"
+      "finish": "Finish",
+      "targetOffscreen": "This item is temporarily outside the viewport. Continue to the next tip."
     },
     "checklist": {
       "title": "Workspace launch",
@@ -1712,14 +1714,12 @@
       "repeatTour": "Replay tour",
       "showTour": "Show tour",
       "nextStep": "Next step",
-      "finished": "Core steps are marked"
+      "finished": "Core steps are marked",
+      "completedLabel": "Completed: {{task}}",
+      "markCompleteLabel": "Mark as complete: {{task}}"
     },
     "saveError": "Progress could not be saved. Try again when the connection is available.",
     "retrySave": "Retry save",
-    "roleSectionsFallback": "Your available workspace sections are determined by your role.",
-    "targetOffscreen": "This item is temporarily outside the viewport. Continue to the next tip.",
-    "completedLabel": "Completed: {{task}}",
-    "markCompleteLabel": "Mark as complete: {{task}}",
     "roles": {
       "owner": "Clinic owner",
       "director": "Clinic director",
