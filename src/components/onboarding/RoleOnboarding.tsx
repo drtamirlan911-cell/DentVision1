@@ -452,7 +452,7 @@ export function RoleOnboarding() {
                       <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/80">DENTVISION / WORKSPACE</span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-100">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                        {t("onboarding.ready", "Готово к настройке")}
+                        {"НАСТРОЙКА ДОСТУПНА"}
                       </span>
                     </div>
 
