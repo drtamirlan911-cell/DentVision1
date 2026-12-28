@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const PASSWORD = 'Test1234!';
@@ -6,6 +7,7 @@ const OWNER_EMAIL = 'owner-a@test.com';
 
 async function login(page: Page) {
   await page.goto(BASE + '/login?role=owner');
+  await dismissCookieNotice(page);
   await page.locator('input[autocomplete="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
@@ -36,6 +38,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
 
     for (const [label, target] of homeButtons) {
       await page.goto(BASE + '/');
+      await dismissCookieNotice(page);
       await page.getByRole('button').filter({ hasText: label }).first().click();
       const currentUrl = new URL(page.url());
       const currentPath = currentUrl.pathname + currentUrl.search;
@@ -60,6 +63,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
 
     for (const [label, expectedRole, expectedReturn] of roles) {
       await page.goto(BASE + '/');
+      await dismissCookieNotice(page);
       await page.getByRole('button', { name: new RegExp(label) }).click();
       await expect(page).toHaveURL(/\/login\?/);
       const params = new URL(page.url()).searchParams;
