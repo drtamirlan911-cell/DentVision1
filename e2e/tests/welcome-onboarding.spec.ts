@@ -152,6 +152,23 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await expectNoNotFoundPage(page);
   });
 
+  test('WELCOME-011: unpublished or missing legal acceptance blocks workspace until explicit click-wrap', async ({ page }) => {
+    await page.goto(BASE + '/login?role=student');
+    await dismissCookieNotice(page);
+    await page.locator('input[autocomplete="email"]').fill('legal-pending@test.com');
+    await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Войти в DentVision' }).click();
+    await expect(page).toHaveURL(/\\/ai(?:$|[?#])/, { timeout: 20000 });
+
+    const legalHeading = page.getByRole('heading', { name: 'Юридические документы рабочего пространства' });
+    await expect(legalHeading).toBeVisible({ timeout: 15000 });
+    const acceptanceButtons = page.getByRole('button', { name: /Прочитал и принимаю|Принимаю новую версию/ });
+    await expect(acceptanceButtons).toHaveCount(2);
+    await acceptRequiredLegalConsents(page);
+    await expect(legalHeading).toBeHidden();
+    await expect(page.locator('[data-onboarding="workspace-main"]')).toBeVisible({ timeout: 15000 });
+  });
+
   test('WELCOME-009: clinic employees are sent to invitation acceptance, not organization registration', async ({ page }) => {
     await page.goto(BASE + '/login?role=admin');
     await page.getByRole('button', { name: 'Присоединиться по приглашению' }).click();
