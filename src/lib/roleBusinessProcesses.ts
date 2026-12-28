@@ -727,7 +727,7 @@ function byRole(
     if (key === "accountant") return CLINIC_ACCOUNTING;
     if (key === "doctor") return [CLINIC_CLINICAL[0]];
     if (key === "intern") return CLINIC_INTERN;
-    if (key === "assistant") return [CLINIC_ASSISTANT];
+    if (key === "assistant") return CLINIC_ASSISTANT;
     if (key === "lab") return CLINIC_LAB_HANDOFF;
     if (["reception", "receptionist"].includes(key)) return [CLINIC_CLINICAL[1]];
     return CLINIC_MANAGEMENT;
