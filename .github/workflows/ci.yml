@@ -353,6 +353,17 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/core
           E2E_GATE_LOG_PATH: e2e-core.log
         run: bash quality-scripts/run-e2e-gate.sh e2e-core npx playwright test $(ls e2e/tests/*.spec.ts | grep -v browser-e2e | grep -v ux-coverage | grep -v business-owner-journeys | grep -v organization-owner-lifecycle | grep -v mobile-design-gate | grep -v role-design-gate | grep -v visual-agent)
+      - name: Upload role onboarding visual evidence
+        if: always() && steps.browser_gates_ready.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: onboarding-visual-evidence-${{ github.run_id }}
+          path: |
+            e2e/test-results/core/**/welcome-*.png
+            e2e/test-results/core/**/setup-phone.png
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 1
       - name: Preserve backend log for core E2E diagnosis
         if: ${{ always() && steps.e2e_core.outcome == 'failure' }}
         run: |
