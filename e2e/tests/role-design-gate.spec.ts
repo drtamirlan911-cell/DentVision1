@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isExpectedOptionalReadNavigationCancellation, isNonBlockingOptionalAiRead } from '../helpers/expected-navigation-cancellation';
+import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -475,6 +476,7 @@ async function login(page: Page, email: string) {
   };
   page.on('request', captureGuestSession);
   await navigateWithDocumentBoundary(page, BASE_URL + '/login?role=owner', {waitUntil:'domcontentloaded',timeout:30000});
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button',{name:'Войти в DentVision'}).click();
@@ -489,6 +491,7 @@ async function login(page: Page, email: string) {
     timeout: 10000,
     message: email + ': authenticated workspace did not render',
   }).toMatch(/.{20,}/s);
+  await acceptRequiredLegalConsents(page);
   await waitForRouteActivity(page, email, 'post-login');
   page.off('request', captureGuestSession);
   expect(guestSessionRequests, email + ': guest session must not race authenticated login').toEqual([]);
