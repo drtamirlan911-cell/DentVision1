@@ -68,7 +68,7 @@ describe("role business process learning paths", () => {
     expect(receptionist.map((item) => item.id)).toEqual(["medical-lab-direct-intake"]);
     expect(technician.map((item) => item.id)).toEqual(["medical-lab.technician-workflow"]);
     expect(finance.map((item) => item.id)).toEqual(["lab.finance-reconciliation"]);
-    expect(technician[0].pitfalls.join(" ")).toContain("QC");
+    expect(technician[0].pitfalls.join(" ")).toContain("контроль качества");
   });
 
   it("separates dental lab production staff from owners and QC specialists", () => {
