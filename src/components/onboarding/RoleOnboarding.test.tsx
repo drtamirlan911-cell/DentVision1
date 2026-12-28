@@ -57,6 +57,7 @@ vi.mock("react-i18next", async (importOriginal) => {
         "onboarding.welcome.start": "Начать настройку",
         "onboarding.welcome.skip": "Пропустить знакомство",
         "onboarding.welcome.close": "Закрыть знакомство",
+        "onboarding.welcome.firstSteps": "ПЕРВЫЕ ШАГИ",
       }[key] || key),
     }),
   };
