@@ -33,7 +33,7 @@ export default function CookieNotice() {
           <p className="text-sm font-semibold text-txt-primary">Cookie и технологии хранения</p>
           <p className="mt-1 text-xs leading-5 text-txt-secondary">
             DentVision использует необходимые cookie и хранилища браузера для входа, защиты запросов и настроек. Google Fonts, Google Identity Services (при включённом входе) и Sentry (при заданной конфигурации) могут обращаться к внешним сервисам. Это информационное уведомление, а не панель управления согласием.{' '}
-            <a href="/cookies" className="font-medium text-dv-gold underline underline-offset-2">Подробнее</a>
+            <a href="/cookies" className="mx-[-0.5rem] mt-1 inline-flex min-h-9 items-center rounded-lg px-2 font-semibold text-dv-gold underline underline-offset-2 transition-colors hover:bg-dv-gold/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold">Подробнее</a>
           </p>
         </div>
         <button type="button" onClick={dismiss} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-bdr-subtle px-4 text-sm font-semibold text-txt-primary hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold">
