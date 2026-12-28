@@ -32,7 +32,7 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await page.getByRole("button", { name: /изучить бизнес-процессы/i }).click();
     await guideSave;
     const businessGuide = page.getByRole("dialog");
-    await expect(businessGuide.getByRole("heading", { name: "Как работает ваш бизнес в DentVision" })).toBeVisible();
+    await expect(businessGuide.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeVisible();
     await expect(businessGuide.getByRole("heading", { name: "От первого обращения до повторного визита" })).toBeVisible();
     await expect(businessGuide.getByText(/Созданная запись не равна состоявшемуся приёму/)).toBeVisible();
     guideSave = waitForProgressSave(page);
