@@ -10,7 +10,7 @@ import { uid } from "../../lib/helpers.js";
 
 const progressPatchSchema = z.object({
   completedStep: z.string().refine(isAllowedOnboardingStep).optional(),
-  completedSteps: z.array(z.string().refine(isAllowedOnboardingStep)).max(100).optional(),
+  completedSteps: z.array(z.string().refine(isAllowedOnboardingStep)).max(160).optional(),
   currentStep: z.enum(["welcome", "setup", "tour", "checklist"]).optional(),
   wizardStep: z.number().int().min(0).max(20).optional(),
   tourStep: z.number().int().min(0).max(20).optional(),
@@ -173,7 +173,7 @@ export function mergeCompletedOnboardingSteps(existing: unknown, addition?: stri
   for (const value of additions) {
     if (isAllowedOnboardingStep(value)) values.push(value);
   }
-  return Array.from(new Set(values)).slice(0, 100);
+  return Array.from(new Set(values)).slice(0, 160);
 }
 
 async function resolveOnboardingIdentity(req: AuthRequest): Promise<OnboardingIdentity> {
