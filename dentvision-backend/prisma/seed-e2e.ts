@@ -387,7 +387,7 @@ function e2eLegalFixtureContent(title: string): string {
     'No real person, clinic, supplier, patient, payment, or medical record is covered by it.',
     'The test runner records a synthetic acceptance event for seeded E2E identities only.',
     '',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /**
