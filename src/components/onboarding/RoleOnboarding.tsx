@@ -31,12 +31,6 @@ const DEFAULT_PROGRESS: api.RoleOnboardingProgress = {
   updatedAt: null,
 };
 
-const WIZARD_TITLES = [
-  "Рабочий контекст",
-  "Подготовка кабинета",
-  "Первое полезное действие",
-] as const;
-
 function taskAt(tasks: readonly RoleOnboardingTask[], index: number): RoleOnboardingTask | null {
   if (!tasks.length) return null;
   if (index === 0) return tasks[0];
@@ -254,11 +248,16 @@ export function RoleOnboarding() {
 
   const currentWizardStep = Math.max(0, Math.min(2, progress.wizardStep || 0));
   const wizardTask = taskAt(scenario.tasks, currentWizardStep);
+  const wizardTitle = [
+    t("onboarding.setup.steps.workspace"),
+    t("onboarding.setup.steps.cabinet"),
+    t("onboarding.setup.steps.firstAction"),
+  ][currentWizardStep];
   const wizardDescription = currentWizardStep === 0
     ? scenario.setupIntro
     : currentWizardStep === 1
-      ? "Откройте нужный раздел и выполните только те настройки, которые относятся к вашей роли. Существующие рабочие формы сохраняют и проверяют данные."
-      : "Выберите первое действие из своей ежедневной работы. Чек-лист останется доступен, пока вы не отметите нужные пункты.";
+      ? t("onboarding.setup.descriptions.cabinet")
+      : t("onboarding.setup.descriptions.firstAction");
 
   const startTour = useCallback(() => {
     const available = resolveTourSteps(scenario, (selector) => Boolean(findVisibleTourTarget(selector)));
@@ -566,7 +565,7 @@ export function RoleOnboarding() {
                   ))}
                 </div>
                 <p className="mt-4 text-xs text-txt-muted">{t("onboarding.setup.step", { current: currentWizardStep + 1, total: 3 })}</p>
-                <h2 id="dv-onboarding-setup-title" className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{WIZARD_TITLES[currentWizardStep]}</h2>
+                <h2 id="dv-onboarding-setup-title" className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{wizardTitle}</h2>
                 <p className="mt-2 text-sm leading-6 text-txt-secondary">{wizardDescription}</p>
               </div>
               {wizardTask && (
