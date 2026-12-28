@@ -36,6 +36,37 @@ The introduction is non-blocking: the backdrop does not intercept workspace inte
 
 Tours are role-family specific rather than a single generic shell walkthrough: clinical clinic roles, cashier/accounting roles, diagnostic-center operators/clinicians, medical-lab staff, dental-lab production staff, supplier teams, employers, and academy administrators each receive distinct steps. The patient portal uses its own navigation and content anchors.
 
+## Business process guide
+
+The onboarding now includes an interactive business-process guide, available from the welcome screen and the persistent checklist. It is a learning layer; it does not perform business actions, change permissions, or mark an operation as completed in the underlying business system.
+
+Each route explains:
+- the business outcome and the end-to-end operating sequence;
+- the person/role responsible for each stage;
+- the operational checkpoint that must be true before the next stage;
+- common failure modes and statuses that must not be treated as equivalent;
+- links only to checklist tasks already visible in the active IAM context.
+
+The process catalog is role-specific rather than one universal workflow. It covers clinic owners/managers, doctors, receptionists, assistants, cashiers/accountants and clinic-lab coordinators; diagnostic-center owners, operators, clinicians and finance; medical-lab owners, reception, technicians and finance; dental-lab owners, production staff and QC; supplier owners and sellers; employers; academy owners; patients, students, buyers and job seekers; support, PLATFORM_OWNER and SUPERADMIN.
+
+The guide deliberately teaches real process boundaries found in the workspace implementation:
+- Clinic: appointment, actual visit, clinical record, payment confirmation and follow-up are different stages.
+- Diagnostics: SENT, ACCEPTED, IN_PROGRESS, COMPLETED, REVIEWED and DELIVERED are not interchangeable.
+- Medical lab: direct intake does not itself authorize a test; prescription policy, specimen traceability, QC and validator release remain separate checks.
+- Dental lab: technical assignment, try-in/correction, QC, remake, ready status and proof of delivery are distinct.
+- Supplier: order/payment, packing, shipment, proof of delivery, return/dispute response and payout are distinct.
+- Employer: organization verification, vacancy publication, application stages, interview response and job offer are distinct; an accepted offer is not an employment contract.
+- Academy: draft requirements, course publication, enrollment, access suspension, archive behavior and protected learning history are explained.
+
+A user can mark a route as learned. These acknowledgements are stored as allowlisted `guide.*` progress IDs in the same server-verified user/workspace/role/branch context. They are not evidence that the underlying business operation has been performed. The server rejects arbitrary IDs.
+
+## Additional tests
+
+- `src/lib/roleBusinessProcesses.test.ts`: role-specific process coverage, including clinic role splits, medical/dental lab distinctions, seller-vs-owner guidance, and operational pitfalls.
+- `src/components/onboarding/RoleOnboarding.test.tsx`: opens the business guide from welcome and checks that learned progress is persisted.
+- `dentvision-backend/src/modules/onboarding/onboarding.routes.test.ts`: guide process IDs are accepted only through the fixed server allowlist.
+- `e2e/tests/role-onboarding.spec.ts`: opening the guide, learning a clinic process, returning to the unfinished setup and resuming it is part of the responsive E2E journey.
+
 ## Persistence and privacy
 
 The backend exposes authenticated \`GET /api/onboarding/progress\` and \`PATCH /api/onboarding/progress\` routes.
