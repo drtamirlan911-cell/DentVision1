@@ -53,16 +53,19 @@ vi.mock("react-i18next", async (importOriginal) => {
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string, options?: { defaultValue?: string }) => ({
-        "onboarding.welcome.start": "Начать настройку",
-        "onboarding.welcome.skip": "Пропустить знакомство",
-        "onboarding.welcome.close": "Закрыть знакомство",
-        "onboarding.welcome.firstSteps": "ПЕРВЫЕ ШАГИ",
-        "onboarding.next": "Далее",
-        "onboarding.setup.steps.workspace": "Рабочий контекст",
-        "onboarding.setup.steps.cabinet": "Подготовка кабинета",
-        "onboarding.setup.steps.firstAction": "Первое полезное действие",
-      }[key] || options?.defaultValue || key),
+      t: (key: string, options?: { defaultValue?: string }) => {
+        const value = ({
+          "onboarding.welcome.start": "Начать настройку",
+          "onboarding.welcome.skip": "Пропустить знакомство",
+          "onboarding.welcome.close": "Закрыть знакомство",
+          "onboarding.welcome.firstSteps": "ПЕРВЫЕ ШАГИ",
+          "onboarding.next": "Далее",
+          "onboarding.setup.steps.workspace": "Рабочий контекст",
+          "onboarding.setup.steps.cabinet": "Подготовка кабинета",
+          "onboarding.setup.steps.firstAction": "Первое полезное действие",
+        } as Record<string, string>)[key] || options?.defaultValue || key;
+        return value.replace(/\\{\\{(\\w+)\\}\\}/g, (_match, name: string) => String((options as Record<string, unknown> | undefined)?.[name] ?? ""));
+      },
     }),
   };
 });
