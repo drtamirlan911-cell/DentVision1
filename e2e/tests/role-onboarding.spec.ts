@@ -28,20 +28,6 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await expect(page.getByRole("heading", { name: /управляйте клиникой как единым бизнесом/i }))
       .toBeVisible({ timeout: 20000 });
 
-    let guideSave = waitForProgressSave(page);
-    await page.getByRole("button", { name: /изучить бизнес-процессы/i }).click();
-    await guideSave;
-    const businessGuide = page.getByRole("dialog");
-    await expect(businessGuide.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeVisible();
-    await expect(businessGuide.getByRole("heading", { name: "От первого обращения до повторного визита" })).toBeVisible();
-    await expect(businessGuide.getByText(/Созданная запись не равна состоявшемуся приёму/)).toBeVisible();
-    guideSave = waitForProgressSave(page);
-    await businessGuide.getByRole("button", { name: /отметить как изученное/i }).click();
-    await guideSave;
-    await expect(businessGuide.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeVisible();
-    await businessGuide.getByRole("button", { name: "Вернуться в кабинет" }).click();
-    await page.getByRole("button", { name: "Продолжить настройку" }).click();
-
     const viewports = [
       { name: "phone", width: 390, height: 844 },
       { name: "tablet", width: 768, height: 1024 },
@@ -74,8 +60,18 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     let saved = waitForProgressSave(page);
-    await page.getByRole("button", { name: "Начать настройку" }).click();
+    await page.getByRole("button", { name: /изучить бизнес-процессы/i }).click();
     await saved;
+    const businessGuide = page.getByRole("dialog");
+    await expect(businessGuide.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeVisible();
+    await expect(businessGuide.getByRole("heading", { name: "От первого обращения до повторного визита" })).toBeVisible();
+    await expect(businessGuide.getByText(/Созданная запись не равна состоявшемуся приёму/)).toBeVisible();
+    saved = waitForProgressSave(page);
+    await businessGuide.getByRole("button", { name: /отметить как изученное/i }).click();
+    await saved;
+    await expect(businessGuide.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeVisible();
+    await businessGuide.getByRole("button", { name: "Вернуться в кабинет" }).click();
+    await page.getByRole("button", { name: "Продолжить настройку" }).click();
     const setupDialog = page.getByRole("dialog");
     await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
     await expect(setupDialog.locator("div.sticky").first()).toBeVisible();
