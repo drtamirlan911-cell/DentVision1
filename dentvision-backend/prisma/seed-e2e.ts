@@ -15,6 +15,7 @@ interface E2EUser {
   lastName: string;
   role: UserRole;
   clinic: 'A' | 'B' | null;
+  consentPending?: boolean;
 }
 
 export const E2E_USERS: E2EUser[] = [
@@ -31,6 +32,7 @@ export const E2E_USERS: E2EUser[] = [
   { email: 'owner-b@test.com', firstName: 'Owner', lastName: 'ClinicB', role: 'OWNER', clinic: 'B' },
   { email: 'doctor-b@test.com', firstName: 'Doctor', lastName: 'ClinicB', role: 'DOCTOR', clinic: 'B' },
   { email: 'regular@test.com', firstName: 'Regular', lastName: 'User', role: 'STUDENT', clinic: null },
+  { email: 'legal-pending@test.com', firstName: 'Legal', lastName: 'Pending', role: 'STUDENT', clinic: null, consentPending: true },
   { email: 'patient@dentvision.kz', firstName: 'Иван', lastName: 'Петров', role: 'PATIENT', clinic: null },
   { email: 'diagnostic-owner@test.com', firstName: 'Диагностический', lastName: 'Владелец', role: 'STUDENT', clinic: null },
   { email: 'diagnostic-operator@test.com', firstName: 'Диагностический', lastName: 'Оператор', role: 'STUDENT', clinic: null },
@@ -395,7 +397,7 @@ function e2eLegalFixtureContent(title: string): string {
  * Production legal files and real-user consent state are never modified here.
  */
 async function ensureE2ELegalConsentFixtures(
-  users: Array<{ id: string; email: string; role: UserRole; clinicId: string | null }>,
+  users: Array<{ id: string; email: string; role: UserRole; clinicId: string | null; consentPending?: boolean }>,
 ) {
   if (process.env.DENTVISION_E2E_FIXTURES !== '1' || process.env.NODE_ENV === 'production') {
     throw new Error('[SEED:E2E] Refusing synthetic legal fixtures outside explicit non-production E2E mode');
@@ -474,6 +476,7 @@ async function ensureE2ELegalConsentFixtures(
   }
 
   for (const user of users) {
+    if (user.consentPending) continue;
     for (const fixture of E2E_REQUIRED_CONSENTS) {
       if ('patientOnly' in fixture && fixture.patientOnly && user.role !== 'PATIENT') continue;
       const edition = editions.get(fixture.type);
@@ -545,7 +548,7 @@ export async function seedE2E() {
   await upsertProducts();
   await upsertAcademyFixtures();
 
-  const seededUsers: Array<{ id: string; email: string; role: UserRole; clinicId: string | null }> = [];
+  const seededUsers: Array<{ id: string; email: string; role: UserRole; clinicId: string | null; consentPending?: boolean }> = [];
   for (const spec of E2E_USERS) {
     const user = await prisma.user.upsert({
       where: { email: spec.email },
@@ -553,7 +556,7 @@ export async function seedE2E() {
       update: { password, role: spec.role, isActive: true },
     });
     const clinicId = spec.clinic ? (spec.clinic === 'A' ? clinicA.id : clinicB.id) : null;
-    seededUsers.push({ id: user.id, email: spec.email, role: spec.role, clinicId });
+    seededUsers.push({ id: user.id, email: spec.email, role: spec.role, clinicId, consentPending: spec.consentPending });
     if (!clinicId) continue;
     const member = await prisma.clinicMember.findFirst({ where: { clinicId, userId: user.id } });
     if (!member) await prisma.clinicMember.create({ data: { id: randomUUID(), clinicId, userId: user.id, role: spec.role } });
