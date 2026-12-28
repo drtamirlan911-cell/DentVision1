@@ -347,7 +347,7 @@ export function RoleOnboarding() {
         {mode === "welcome" && (
           <motion.div
             key="role-onboarding-welcome"
-            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/35 p-3 backdrop-blur-[2px] sm:p-6"
+            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-surface-2/70 p-3 backdrop-blur-[2px] sm:p-6"
             initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -427,69 +427,69 @@ export function RoleOnboarding() {
                 </div>
 
                 <motion.div
-                  className="relative isolate flex min-h-[360px] items-center justify-center overflow-hidden bg-slate-950 px-5 py-8 text-white sm:min-h-[430px] sm:px-8 lg:min-h-full"
+                  className="relative isolate flex min-h-[360px] items-center justify-center overflow-hidden bg-surface-0 px-5 py-8 text-txt-primary sm:min-h-[430px] sm:px-8 lg:min-h-full"
                   initial={prefersReducedMotion ? false : { opacity: 0.7 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: prefersReducedMotion ? 0 : 0.55 }}
                 >
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_16%,rgba(197,157,79,0.27),transparent_35%),radial-gradient(circle_at_84%_78%,rgba(56,189,248,0.17),transparent_38%),linear-gradient(145deg,#0f172a,#111827_52%,#172033)]" />
-                  <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,0.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.12)_1px,transparent_1px)] [background-size:34px_34px] [mask-image:linear-gradient(to_bottom,black,transparent_88%)]" />
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_16%,color-mix(in_srgb,var(--dv-gold)_27%,transparent),transparent_35%),radial-gradient(circle_at_84%_78%,color-mix(in_srgb,var(--dv-info)_17%,transparent),transparent_38%),linear-gradient(145deg,var(--dv-surface-0),var(--dv-surface-1)_52%,var(--dv-surface-2))]" />
+                  <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(var(--dv-border-subtle)_1px,transparent_1px),linear-gradient(90deg,var(--dv-border-subtle)_1px,transparent_1px)] [background-size:34px_34px] [mask-image:linear-gradient(to_bottom,black,transparent_88%)]" />
                   <motion.div
                     aria-hidden="true"
-                    className="absolute -left-16 -top-16 h-64 w-64 rounded-full border border-amber-200/15"
+                    className="absolute -left-16 -top-16 h-64 w-64 rounded-full border border-dv-gold/20"
                     animate={prefersReducedMotion ? undefined : { rotate: 360, scale: [1, 1.045, 1] }}
                     transition={{ rotate: { duration: 34, repeat: Infinity, ease: "linear" }, scale: { duration: 7, repeat: Infinity, ease: "easeInOut" } }}
                   />
                   <motion.div
                     aria-hidden="true"
-                    className="absolute -bottom-24 -right-16 h-72 w-72 rounded-full border border-sky-200/15"
+                    className="absolute -bottom-24 -right-16 h-72 w-72 rounded-full border border-info/20"
                     animate={prefersReducedMotion ? undefined : { rotate: -360, scale: [1, 1.06, 1] }}
                     transition={{ rotate: { duration: 42, repeat: Infinity, ease: "linear" }, scale: { duration: 8, repeat: Infinity, ease: "easeInOut" } }}
                   />
 
                   <div className="relative z-10 w-full max-w-md">
                     <div className="mb-4 flex items-center justify-between gap-3">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/80">DENTVISION / WORKSPACE</span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-100">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                      <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-dv-gold-light">DENTVISION / WORKSPACE</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[10px] font-semibold text-success">
+                        <span className="h-1.5 w-1.5 rounded-full bg-success" />
                         {t("onboarding.welcome.ready")}
                       </span>
                     </div>
 
                     <motion.div
-                      className="rounded-[26px] border border-white/10 bg-white/[0.075] p-4 shadow-[0_28px_80px_rgba(0,0,0,0.32)] backdrop-blur-2xl sm:p-5"
+                      className="rounded-[26px] border border-bdr-subtle bg-glass-strong p-4 shadow-[0_28px_80px_rgba(0,0,0,0.32)] backdrop-blur-2xl sm:p-5"
                       initial={prefersReducedMotion ? false : { y: 18, opacity: 0 }}
                       animate={{ y: 0, opacity: 1 }}
                       transition={{ ...motionTransition, duration: prefersReducedMotion ? 0 : 0.48, delay: prefersReducedMotion ? 0 : 0.12 }}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-amber-200/20 bg-amber-200/10 text-amber-100">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-dv-gold/25 bg-dv-gold/10 text-dv-gold-light">
                             <Building2 size={20} aria-hidden="true" />
                           </span>
                           <div className="min-w-0">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300/70">{t("onboarding.welcome.workspaceLabel")}</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-white">{activeWorkspace?.name || scenario.roleLabel}</p>
-                            <p className="mt-0.5 truncate text-xs text-slate-300/75">{scenario.roleLabel}</p>
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-txt-secondary">{t("onboarding.welcome.workspaceLabel")}</p>
+                            <p className="mt-1 truncate text-sm font-semibold text-txt-primary">{activeWorkspace?.name || scenario.roleLabel}</p>
+                            <p className="mt-0.5 truncate text-xs text-txt-secondary">{scenario.roleLabel}</p>
                           </div>
                         </div>
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-300/10 text-emerald-200">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
                           <CheckCircle2 size={17} />
                         </span>
                       </div>
 
-                      <div className="mt-5 flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/35 px-3.5 py-3">
-                        <ShieldCheck size={17} className="shrink-0 text-sky-200" />
+                      <div className="mt-5 flex items-center gap-3 rounded-2xl border border-bdr-subtle bg-surface-2/70 px-3.5 py-3">
+                        <ShieldCheck size={17} className="shrink-0 text-info" />
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white">{t("onboarding.welcome.accessTitle")}</p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-slate-300/70">{t("onboarding.welcome.accessDescription")}</p>
+                          <p className="text-xs font-semibold text-txt-primary">{t("onboarding.welcome.accessTitle")}</p>
+                          <p className="mt-0.5 text-[11px] leading-4 text-txt-secondary">{t("onboarding.welcome.accessDescription")}</p>
                         </div>
                       </div>
 
                       <div className="mt-5">
                         <div className="mb-3 flex items-center justify-between gap-3">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-slate-300/75">{t("onboarding.welcome.firstSteps")}</p>
-                          <span className="text-[10px] font-medium text-slate-300/60">{scenario.tasks.length} · {t("onboarding.checklist.title")}</span>
+                          <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-txt-secondary">{t("onboarding.welcome.firstSteps")}</p>
+                          <span className="text-[10px] font-medium text-txt-muted">{scenario.tasks.length} · {t("onboarding.checklist.title")}</span>
                         </div>
                         <div className="space-y-2">
                           {scenario.tasks.slice(0, 3).map((item, index) => (
@@ -498,27 +498,27 @@ export function RoleOnboarding() {
                               initial={prefersReducedMotion ? false : { x: 12, opacity: 0 }}
                               animate={{ x: 0, opacity: 1 }}
                               transition={{ ...motionTransition, delay: prefersReducedMotion ? 0 : 0.2 + index * 0.08 }}
-                              className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.045] px-3 py-2.5"
+                              className="flex items-center gap-3 rounded-xl border border-bdr-subtle bg-glass px-3 py-2.5"
                             >
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 text-[11px] font-semibold text-amber-100">{index + 1}</span>
-                              <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-100/90">{item.title}</span>
-                              <Check size={13} className="shrink-0 text-emerald-200/80" aria-hidden="true" />
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-[11px] font-semibold text-dv-gold-light">{index + 1}</span>
+                              <span className="min-w-0 flex-1 truncate text-xs font-medium text-txt-secondary">{item.title}</span>
+                              <Check size={13} className="shrink-0 text-success" aria-hidden="true" />
                             </motion.div>
                           ))}
                           {scenario.tasks.length === 0 && (
-                            <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs text-slate-200/75">Ваши рабочие разделы будут доступны в зависимости от роли.</p>
+                            <p className="rounded-xl border border-bdr-subtle bg-surface-2/70 px-3 py-3 text-xs text-txt-secondary">Ваши рабочие разделы будут доступны в зависимости от роли.</p>
                           )}
                         </div>
                       </div>
 
-                      <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-[10px] text-slate-300/65">
+                      <div className="mt-5 flex items-center justify-between border-t border-bdr-subtle pt-4 text-[10px] text-txt-muted">
                         <span className="inline-flex items-center gap-1.5"><ShieldCheck size={12} /> {t("onboarding.welcome.noPermissionsChanged")}</span>
                         <span>{t("onboarding.welcome.personalRoute")}</span>
                       </div>
                     </motion.div>
 
                     <motion.div
-                      className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full border border-white/10 bg-slate-900/75 px-3 py-2 text-[11px] text-slate-200/80 shadow-xl backdrop-blur-xl"
+                      className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full border border-bdr-subtle bg-surface-1/90 px-3 py-2 text-[11px] text-txt-secondary shadow-xl backdrop-blur-xl"
                       initial={prefersReducedMotion ? false : { y: 8, opacity: 0 }}
                       animate={{ y: 0, opacity: 1 }}
                       transition={{ ...motionTransition, delay: prefersReducedMotion ? 0 : 0.28 }}
@@ -538,7 +538,7 @@ export function RoleOnboarding() {
         {mode === "setup" && (
           <motion.div
             key="role-onboarding-setup"
-            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/30 p-3 backdrop-blur-[2px] sm:p-6"
+            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-surface-0/30 p-3 backdrop-blur-[2px] sm:p-6"
             initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
