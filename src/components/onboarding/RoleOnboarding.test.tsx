@@ -53,7 +53,7 @@ vi.mock("react-i18next", async (importOriginal) => {
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string) => ({
+      t: (key: string, options?: { defaultValue?: string }) => ({
         "onboarding.welcome.start": "Начать настройку",
         "onboarding.welcome.skip": "Пропустить знакомство",
         "onboarding.welcome.close": "Закрыть знакомство",
@@ -62,7 +62,7 @@ vi.mock("react-i18next", async (importOriginal) => {
         "onboarding.setup.steps.workspace": "Рабочий контекст",
         "onboarding.setup.steps.cabinet": "Подготовка кабинета",
         "onboarding.setup.steps.firstAction": "Первое полезное действие",
-      }[key] || key),
+      }[key] || options?.defaultValue || key),
     }),
   };
 });
