@@ -1,0 +1,31 @@
+import { expect, type Page } from "@playwright/test";
+
+/** The cookie notice is an informational UI banner, not a consent manager. */
+export async function dismissCookieNotice(page: Page) {
+  const notice = page.getByTestId("cookie-notice");
+  if (await notice.isVisible().catch(() => false)) {
+    await notice.getByRole("button", { name: "Понятно" }).click();
+    await expect(notice).toBeHidden();
+  }
+}
+
+/**
+ * Real registration flows must accept each published required document.
+ * Seeded E2E identities already carry synthetic evidence from seed-e2e.ts.
+ * If a required document is still DRAFT, this helper fails rather than
+ * bypassing the production fail-closed legal gate.
+ */
+export async function acceptRequiredLegalConsents(page: Page) {
+  const heading = page.getByRole("heading", { name: "Юридические документы рабочего пространства" });
+  if (!(await heading.isVisible().catch(() => false))) return;
+
+  const accept = page.getByRole("button", { name: /Прочитал и принимаю|Принимаю новую версию/ });
+  for (let i = 0; i < 8; i += 1) {
+    const count = await accept.count();
+    if (count === 0) break;
+    await expect(accept.first(), "A required legal document must be published before E2E can accept it").toBeVisible();
+    await accept.first().click();
+  }
+
+  await expect(heading, "All required published legal documents should be explicitly accepted").toBeHidden({ timeout: 15000 });
+}
