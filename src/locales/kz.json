@@ -2077,459 +2077,459 @@
     "tasks": {
       "clinic": {
         "profile": {
-          "title": "Review clinic profile",
-          "description": "Make sure the organisation name, contact details and settings match the real clinic."
+          "title": "Клиника профилін тексеріңіз",
+          "description": "Ұйым атауы, байланыс деректері және баптаулар нақты клиникаға сәйкес болсын."
         },
         "team": {
-          "title": "Connect your team",
-          "description": "Invite staff and assign only the roles and branches they need."
+          "title": "Команданы қосыңыз",
+          "description": "Қызметкерлерді шақырып, тек қажет рөлдер мен филиалдарға рұқсат беріңіз."
         },
         "services": {
-          "title": "Review the price list",
-          "description": "Current services and prices are the basis for appointments and calculations."
+          "title": "Прайс-парақты тексеріңіз",
+          "description": "Өзекті қызметтер мен бағалар жазылу және есеп айырысу негізі болады."
         },
         "schedule": {
-          "title": "Configure the schedule",
-          "description": "Check working hours and specialist availability."
+          "title": "Кестені баптаңыз",
+          "description": "Жұмыс уақытын және мамандардың қолжетімділігін тексеріңіз."
         },
         "patients": {
-          "title": "Open the patient directory",
-          "description": "Work with patient records only within the access granted to your role."
+          "title": "Пациенттер тізімін ашыңыз",
+          "description": "Пациент деректерімен тек рөліңізге берілген қолжетімділік аясында жұмыс істеңіз."
         },
         "lab": {
-          "title": "Open the laboratory queue",
-          "description": "Review available orders and clinic laboratory-work statuses."
+          "title": "Зертхана кезегін ашыңыз",
+          "description": "Қолжетімді тапсырыстар мен клиника зертханасының мәртебелерін тексеріңіз."
         },
         "partners": {
-          "title": "Connect partner services",
-          "description": "Set up cooperation with diagnostic centres and laboratories."
+          "title": "Серіктес қызметтерді қосыңыз",
+          "description": "Диагностикалық орталықтармен және зертханалармен өзара жұмысты баптаңыз."
         },
         "finance": {
-          "title": "Review the finance section",
-          "description": "Receipts, invoices and financial summaries appear only when permitted."
+          "title": "Қаржы бөлімін тексеріңіз",
+          "description": "Түсімдер, шоттар және қаржылық есептер тиісті рұқсат болғанда ғана көрсетіледі."
         },
         "first-appointment": {
-          "title": "Open the first appointment",
-          "description": "Start with a real appointment or open today's schedule."
+          "title": "Алғашқы қабылдауды ашыңыз",
+          "description": "Нақты жазылудан бастаңыз немесе бүгінгі кестені ашыңыз."
         }
       },
       "diagnostic": {
         "profile": {
-          "title": "Review centre profile",
-          "description": "Keep contact details and the description aligned with the active organisation."
+          "title": "Орталық профилін тексеріңіз",
+          "description": "Байланыс деректері мен сипаттама белсенді ұйымға сәйкес болсын."
         },
         "services": {
-          "title": "Review services and equipment",
-          "description": "List only the services and resources that are actually available."
+          "title": "Қызметтер мен жабдықты тексеріңіз",
+          "description": "Тек шын мәнінде қолжетімді бағыттар мен ресурстарды көрсетіңіз."
         },
         "branches": {
-          "title": "Review branches and locations",
-          "description": "Make sure the workspace reflects the real service locations."
+          "title": "Филиалдар мен орындарды тексеріңіз",
+          "description": "Жұмыс кеңістігі нақты қызмет көрсету орындарына сәйкес болсын."
         },
         "team": {
-          "title": "Review team and roles",
-          "description": "Staff should receive only the clinical and operational information they need."
+          "title": "Команда мен рөлдерді тексеріңіз",
+          "description": "Қызметкерлерге тек қажет клиникалық және операциялық ақпарат беріңіз."
         },
         "inbox": {
-          "title": "Open study queue",
-          "description": "Process orders and statuses available to this centre."
+          "title": "Зерттеулер кезегін ашыңыз",
+          "description": "Орталыққа қолжетімді тапсырыстар мен мәртебелерді өңдеңіз."
         },
         "calendar": {
-          "title": "Review study calendar",
-          "description": "Use the calendar to plan available operations."
+          "title": "Зерттеу күнтізбесін тексеріңіз",
+          "description": "Қолжетімді операцияларды жоспарлау үшін күнтізбені пайдаланыңыз."
         },
         "results": {
-          "title": "Review result handoff",
-          "description": "Check how results move through the current workflow."
+          "title": "Нәтижелерді беру тәртібін тексеріңіз",
+          "description": "Нәтижелердің ағымдағы жұмыс процесімен қалай берілетінін қараңыз."
         },
         "public-channel": {
-          "title": "Review direct customer channel",
-          "description": "Open the public catalogue to see how customers can find the centre without a clinic referral."
+          "title": "Тікелей клиент арнасын тексеріңіз",
+          "description": "Клиент орталықты клиника жолдамасынсыз қалай табатынын көру үшін ашық каталогты ашыңыз."
         },
         "finance": {
-          "title": "Review settlements",
-          "description": "Financial operations are available only with the required permissions."
+          "title": "Есеп айырысуды тексеріңіз",
+          "description": "Қаржылық операцияларға тиісті рұқсат болғанда ғана қол жеткізіледі."
         }
       },
       "lab": {
         "profile": {
-          "title": "Review laboratory profile",
-          "description": "Current contacts and service areas help customers submit correct orders."
+          "title": "Зертхана профилін тексеріңіз",
+          "description": "Өзекті байланыс деректері мен қызмет бағыттары дұрыс тапсырыс қабылдауға көмектеседі."
         },
         "services": {
-          "title": "Review services and terms",
-          "description": "List the actual services, turnaround times and terms supported by your workflow."
+          "title": "Қызметтер мен шарттарды тексеріңіз",
+          "description": "Жұмыс процесі қолдайтын нақты қызметтерді, мерзімдерді және шарттарды көрсетіңіз."
         },
         "branches": {
-          "title": "Review production locations",
-          "description": "Confirm branches and the actual locations where orders are fulfilled."
+          "title": "Өндіріс орындарын тексеріңіз",
+          "description": "Филиалдар мен тапсырыстар орындалатын нақты мекенжайларды растаңыз."
         },
         "team": {
-          "title": "Review team and specialists",
-          "description": "Staff access should match production and clinical responsibilities."
+          "title": "Команда мен мамандарды тексеріңіз",
+          "description": "Қызметкерлердің қолжетімділігі өндірістік және клиникалық міндеттеріне сай болсын."
         },
         "orders": {
-          "title": "Open order queue",
-          "description": "This is where incoming work starts."
+          "title": "Тапсырыстар кезегін ашыңыз",
+          "description": "Келіп түскен жұмыстарды өңдеу осы жерден басталады."
         },
         "production": {
-          "title": "Review production stages and deadlines",
-          "description": "Use the current order statuses and assignment workflow."
+          "title": "Өндіріс кезеңдері мен мерзімдерін тексеріңіз",
+          "description": "Қолданыстағы тапсырыс мәртебелері мен орындаушы тағайындау тәртібін пайдаланыңыз."
         },
         "results": {
-          "title": "Review finished-work handoff",
-          "description": "Confirm how an order is completed and how the result is delivered."
+          "title": "Дайын жұмысты беру тәртібін тексеріңіз",
+          "description": "Тапсырыс қалай аяқталатынын және нәтиже қалай берілетінін растаңыз."
         },
         "direct-channel": {
-          "title": "Review direct customer channel",
-          "description": "See the public laboratory catalogue and your service profile."
+          "title": "Тікелей өтініш арнасын тексеріңіз",
+          "description": "Зертханалардың ашық каталогын және өз қызмет бағытыңыздың карточкасын қараңыз."
         },
         "finance": {
-          "title": "Review laboratory settlements",
-          "description": "Financial tools appear only when your role has the required permissions."
+          "title": "Зертхана есеп айырысуын тексеріңіз",
+          "description": "Қаржы құралдары тиісті рұқсат болғанда ғана көрсетіледі."
         }
       },
       "supplier": {
         "profile": {
-          "title": "Review company profile",
-          "description": "Check the details and contacts buyers can see."
+          "title": "Компания профилін тексеріңіз",
+          "description": "Сатып алушылар көретін ақпарат пен байланыс деректерін тексеріңіз."
         },
         "catalog": {
-          "title": "Review product catalogue",
-          "description": "Publish current products and real delivery terms only."
+          "title": "Тауар каталогын тексеріңіз",
+          "description": "Тек өзекті тауарлар мен нақты жеткізу шарттарын жариялаңыз."
         },
         "orders": {
-          "title": "Open orders",
-          "description": "Review the flow from incoming order to fulfilment."
+          "title": "Тапсырыстарды ашыңыз",
+          "description": "Келіп түскен тапсырыстан орындауға дейінгі процесті тексеріңіз."
         },
         "team": {
-          "title": "Review staff access",
-          "description": "Team management is limited to the owner or an authorised manager."
+          "title": "Қызметкерлер рұқсатын тексеріңіз",
+          "description": "Команданы тек иесі немесе уәкілетті менеджер басқара алады."
         },
         "finance": {
-          "title": "Review payouts and analytics",
-          "description": "Financial sections are available only with the required permissions."
+          "title": "Төлемдер мен аналитиканы тексеріңіз",
+          "description": "Қаржы бөлімдері тиісті құқық болғанда ғана ашылады."
         }
       },
       "employer": {
         "profile": {
-          "title": "Review employer profile",
-          "description": "Company details help candidates evaluate the opportunity."
+          "title": "Жұмыс беруші профилін тексеріңіз",
+          "description": "Компания деректері кандидаттарға ұсынысты бағалауға көмектеседі."
         },
         "vacancy": {
-          "title": "Open vacancies",
-          "description": "Review published and draft vacancies."
+          "title": "Бос орындарды ашыңыз",
+          "description": "Жарияланған және жоба күйіндегі бос орындарды тексеріңіз."
         },
         "candidates": {
-          "title": "Open candidate list",
-          "description": "Manage recruitment and candidate applications here."
+          "title": "Үміткерлер тізімін ашыңыз",
+          "description": "Іріктеу мен өтінімдер осы бөлімде жүргізіледі."
         }
       },
       "academy": {
         "profile": {
-          "title": "Review academy profile",
-          "description": "Keep the education organisation information accurate."
+          "title": "Академия профилін тексеріңіз",
+          "description": "Білім беру ұйымы туралы ақпаратты нақты ұстаңыз."
         },
         "courses": {
-          "title": "Open learning programmes",
-          "description": "Review published courses and their content."
+          "title": "Оқу бағдарламаларын ашыңыз",
+          "description": "Жарияланған курстар мен олардың мазмұнын тексеріңіз."
         },
         "team": {
-          "title": "Review lecturers and team",
-          "description": "Participant management depends on role and permissions."
+          "title": "Оқытушылар мен команданы тексеріңіз",
+          "description": "Қатысушыларды басқару рөл мен рұқсаттарға байланысты."
         },
         "students": {
-          "title": "Review learners",
-          "description": "Open the learning groups and enrolments available to you."
+          "title": "Тыңдаушыларды қараңыз",
+          "description": "Қолжетімді оқу топтары мен тіркелімдерді ашыңыз."
         }
       },
       "developer": {
         "console": {
-          "title": "Open platform tools",
-          "description": "Use only the operational tools granted to your account."
+          "title": "Платформа құралдарын ашыңыз",
+          "description": "Тек аккаунтыңызға рұқсат етілген операциялық құралдарды пайдаланыңыз."
         },
         "quality": {
-          "title": "Review quality monitoring",
-          "description": "Check quality signals and control results within your access."
+          "title": "Сапаны бақылауды қараңыз",
+          "description": "Қолжетімділік аясында сапа сигналдары мен бақылау нәтижелерін тексеріңіз."
         },
         "audit": {
-          "title": "Review system event log",
-          "description": "System changes must remain traceable."
+          "title": "Жүйелік оқиғалар журналын тексеріңіз",
+          "description": "Жүйелік өзгерістер қадағалануы тиіс."
         },
         "security": {
-          "title": "Review security tools",
-          "description": "Use available security tools without changing another user's permissions."
+          "title": "Қауіпсіздік құралдарын қараңыз",
+          "description": "Басқа пайдаланушының құқықтарын өзгертпей, қолжетімді қауіпсіздік құралдарын пайдаланыңыз."
         }
       },
       "personal": {
         "user": {
           "profile": {
-            "title": "Review personal profile",
-            "description": "Add current contact details."
+            "title": "Жеке профильді тексеріңіз",
+            "description": "Өзекті байланыс деректерін енгізіңіз."
           },
           "market": {
-            "title": "Open catalogue",
-            "description": "Explore supplier offers in the dental ecosystem."
+            "title": "Каталогты ашыңыз",
+            "description": "Стоматологиялық экожүйе жеткізушілерінің ұсыныстарын қараңыз."
           },
           "learning": {
-            "title": "View learning materials",
-            "description": "Open the courses and materials available to you."
+            "title": "Оқу материалдарын қараңыз",
+            "description": "Қолжетімді курстар мен материалдарды ашыңыз."
           },
           "diagnostics": {
-            "title": "Find a diagnostic centre",
-            "description": "Explore available centres and direct customer options."
+            "title": "Диагностикалық орталықты табыңыз",
+            "description": "Қолжетімді орталықтар мен тікелей өтініш беру жолдарын қараңыз."
           }
         },
         "verified": {
           "profile": {
-            "title": "Review professional profile",
-            "description": "Keep your profile information current."
+            "title": "Кәсіби профильді тексеріңіз",
+            "description": "Профиль деректерін өзекті ұстаңыз."
           },
           "market": {
-            "title": "Explore marketplace offers",
-            "description": "Browse the offers and catalogue available to you."
+            "title": "Нарық ұсыныстарын қараңыз",
+            "description": "Қолжетімді ұсыныстар мен каталогты шолыңыз."
           },
           "learning": {
-            "title": "Continue learning",
-            "description": "Open courses and professional materials."
+            "title": "Оқуды жалғастырыңыз",
+            "description": "Курстар мен кәсіби материалдарды ашыңыз."
           },
           "diagnostics": {
-            "title": "Find a diagnostic centre",
-            "description": "Review available centres and how to contact them."
+            "title": "Диагностикалық орталықты табыңыз",
+            "description": "Қолжетімді орталықтар мен өтініш шарттарын қараңыз."
           }
         },
         "patient": {
           "profile": {
-            "title": "Review personal profile",
-            "description": "Current contact details help you receive notifications."
+            "title": "Жеке профильді тексеріңіз",
+            "description": "Өзекті байланыс деректері хабарламаларды алуға көмектеседі."
           },
           "portal": {
-            "title": "Open patient portal",
-            "description": "Your available appointments and documents are shown here."
+            "title": "Пациент кабинетін ашыңыз",
+            "description": "Қолжетімді қабылдаулар мен құжаттар осында көрсетіледі."
           },
           "booking": {
-            "title": "Review appointment options",
-            "description": "Choose a clinic and a suitable time."
+            "title": "Жазылу нұсқаларын қараңыз",
+            "description": "Клиника мен қолайлы уақытты таңдаңыз."
           }
         },
         "student": {
           "profile": {
-            "title": "Review profile",
-            "description": "Keep the details in your learning profile current."
+            "title": "Профильді тексеріңіз",
+            "description": "Оқу профиліндегі деректерді өзекті ұстаңыз."
           },
           "learning": {
-            "title": "Open learning",
-            "description": "Continue your available courses and track progress."
+            "title": "Оқуды ашыңыз",
+            "description": "Қолжетімді курстарды жалғастырып, прогресті бақылаңыз."
           }
         },
         "buyer": {
           "profile": {
-            "title": "Review buyer profile",
-            "description": "Keep contact and delivery details current."
+            "title": "Сатып алушы профилін тексеріңіз",
+            "description": "Байланыс және жеткізу деректерін өзекті ұстаңыз."
           },
           "catalog": {
-            "title": "Open catalogue",
-            "description": "Compare available products and supplier terms."
+            "title": "Каталогты ашыңыз",
+            "description": "Қолжетімді тауарлар мен жеткізу шарттарын салыстырыңыз."
           },
           "orders": {
-            "title": "Review your orders",
-            "description": "Track your purchases and their current statuses."
+            "title": "Тапсырыстарыңызды тексеріңіз",
+            "description": "Сатып алулар мен олардың ағымдағы мәртебесін бақылаңыз."
           }
         },
         "career": {
           "profile": {
-            "title": "Review professional profile",
-            "description": "A current profile helps employers understand your experience."
+            "title": "Кәсіби профильді тексеріңіз",
+            "description": "Өзекті профиль жұмыс берушілерге тәжірибеңізді бағалауға көмектеседі."
           },
           "jobs": {
-            "title": "Open vacancies",
-            "description": "Explore available opportunities and save relevant ones."
+            "title": "Бос орындарды ашыңыз",
+            "description": "Қолжетімді ұсыныстарды қарап, сәйкес келетіндерін сақтаңыз."
           },
           "applications": {
-            "title": "Review applications",
-            "description": "Track the stages of applications you have submitted."
+            "title": "Өтінімдерді тексеріңіз",
+            "description": "Жіберілген өтінімдердің кезеңдерін бақылаңыз."
           }
         }
       },
       "platform": {
         "owner": {
           "bi": {
-            "title": "Open platform metrics",
-            "description": "Use aggregated platform analytics without accessing individual clinic records."
+            "title": "Платформа көрсеткіштерін ашыңыз",
+            "description": "Жеке клиникалардың деректеріне өтпей, жиынтық аналитиканы пайдаланыңыз."
           },
           "security": {
-            "title": "Review security settings",
-            "description": "Review the platform security information available to the owner."
+            "title": "Қауіпсіздік баптауларын тексеріңіз",
+            "description": "Платформа иесіне қолжетімді қауіпсіздік мәліметтерін қараңыз."
           },
           "audit": {
-            "title": "Review audit events",
-            "description": "Review system events within your access."
+            "title": "Аудит оқиғаларын қараңыз",
+            "description": "Жүйелік оқиғаларды қолжетімділік аясында тексеріңіз."
           }
         },
         "admin": {
           "console": {
-            "title": "Open super admin console",
-            "description": "Review available system areas and organisation tools."
+            "title": "Суперадминистратор панелін ашыңыз",
+            "description": "Қолжетімді жүйелік бөлімдер мен ұйым құралдарын тексеріңіз."
           },
           "security": {
-            "title": "Review security",
-            "description": "Check available system settings and alerts."
+            "title": "Қауіпсіздікті тексеріңіз",
+            "description": "Қолжетімді жүйелік баптаулар мен ескертулерді қараңыз."
           },
           "audit": {
-            "title": "Open audit log",
-            "description": "Sensitive administrative actions must remain traceable."
+            "title": "Аудит журналын ашыңыз",
+            "description": "Сезімтал әкімшілік әрекеттер міндетті түрде қадағалануы тиіс."
           },
           "support": {
-            "title": "Open customer requests",
-            "description": "Review the available support workflow."
+            "title": "Клиент өтініштерін ашыңыз",
+            "description": "Қолжетімді қолдау процесін тексеріңіз."
           }
         }
       },
       "support": {
         "inbox": {
-          "title": "Open customer inbox",
-          "description": "Handle requests and replies within your assigned queue."
+          "title": "Клиент өтініштерін ашыңыз",
+          "description": "Өтініштер мен жауаптарды өз кезегіңіз аясында өңдеңіз."
         },
         "profile": {
-          "title": "Review work profile",
-          "description": "Make sure your contact details and settings are current."
+          "title": "Жұмыс профилін тексеріңіз",
+          "description": "Байланыс деректері мен баптаулардың өзектілігін растаңыз."
         }
       },
       "common": {
         "profile": {
-          "title": "Review profile",
-          "description": "Make sure your work contact details are current."
+          "title": "Профильді тексеріңіз",
+          "description": "Жұмыс байланыс деректерінің өзекті екеніне көз жеткізіңіз."
         },
         "help": {
-          "title": "Open help centre",
-          "description": "Find instructions and contact support."
+          "title": "Анықтама орталығын ашыңыз",
+          "description": "Нұсқаулықтарды қарап, қолдау қызметіне хабарласа аласыз."
         }
       }
     },
     "tours": {
       "patient-overview": {
-        "title": "Your patient workspace",
-        "description": "Find the key information and shortcuts available to you as a patient."
+        "title": "Пациент кабинеті",
+        "description": "Пациент ретінде қолжетімді негізгі ақпарат пен жылдам әрекеттер осында."
       },
       "patient-navigation": {
-        "title": "Patient sections",
-        "description": "Move between appointments, documents, results and access settings. The available sections depend on your account."
+        "title": "Пациент бөлімдері",
+        "description": "Қабылдаулар, құжаттар, нәтижелер және қолжетімділік баптаулары арасында ауысыңыз. Бөлімдер аккаунтыңызға байланысты."
       },
       "patient-content": {
-        "title": "Selected section",
-        "description": "Only information available to your account appears here. If your clinic has not shared information yet, the page explains what to do next."
+        "title": "Таңдалған бөлім",
+        "description": "Мұнда аккаунтыңызға қолжетімді ақпарат қана көрсетіледі. Клиника дерек бермесе, келесі әрекет түсіндіріледі."
       },
       "workspace-switcher": {
-        "title": "Your workspace context",
-        "description": "See the active organisation, role and workspace. When you have more than one workspace, switch to the one you need."
+        "title": "Жұмыс контекстіңіз",
+        "description": "Белсенді ұйымды, рөлді және жұмыс кеңістігін көріңіз. Бірнеше кеңістік болса, қажеттісіне ауысыңыз."
       },
       "workspace-navigation": {
-        "title": "Available navigation",
-        "description": "Sections depend on the active context and assigned permissions. A missing item is not part of your current access."
+        "title": "Қолжетімді навигация",
+        "description": "Бөлімдер белсенді контекст пен берілген құқықтарға байланысты. Көрінбейтін бөлім ағымдағы рұқсатыңызға кірмейді."
       },
       "workspace-main": {
-        "title": "Work area",
-        "description": "Your main tasks happen here. Start with the next item in your personal checklist."
+        "title": "Жұмыс аймағы",
+        "description": "Негізгі тапсырмалар осында орындалады. Жеке бақылау тізіміндегі келесі қадамнан бастаңыз."
       },
       "workspace-context": {
-        "title": "Context and AI assistance",
-        "description": "Open the context panel for additional information and tools available to your role."
+        "title": "Контекст және AI көмегі",
+        "description": "Қосымша ақпарат пен рөліңізге қолжетімді құралдар үшін контекст панелін ашыңыз."
       },
       "clinic-schedule": {
-        "title": "Clinic schedule",
-        "description": "The team coordinates appointments, specialist availability and daily bookings here."
+        "title": "Клиника кестесі",
+        "description": "Команда қабылдауларды, мамандардың қолжетімділігін және күнделікті жазылуларды осында үйлестіреді."
       },
       "clinic-schedule-navigation": {
-        "title": "Schedule views",
-        "description": "Switch between the schedule and other appointment queues available to you."
+        "title": "Кесте көріністері",
+        "description": "Кесте мен қолжетімді қабылдау кезектері арасында ауысыңыз."
       },
       "clinic-schedule-controls": {
-        "title": "Date and filters",
-        "description": "Choose a date, period and clinician to find the required appointment."
+        "title": "Күн және сүзгілер",
+        "description": "Қажетті қабылдауды табу үшін күнді, кезеңді және дәрігерді таңдаңыз."
       },
       "clinic-patient-directory": {
-        "title": "Patient directory",
-        "description": "Open patient records only within your assigned access and responsibilities."
+        "title": "Пациенттер тізімі",
+        "description": "Пациент деректерін тек міндеттеріңіз бен рұқсаттарыңыз аясында ашыңыз."
       },
       "clinic-cashier": {
-        "title": "Finance workspace",
-        "description": "Permitted cashier and financial operations are performed here."
+        "title": "Қаржы кеңістігі",
+        "description": "Рұқсат етілген кассалық және қаржылық операциялар осында орындалады."
       },
       "clinic-cashier-navigation": {
-        "title": "Cashier sections",
-        "description": "Move between the financial queues and operations available to your role."
+        "title": "Касса бөлімдері",
+        "description": "Рөліңізге қолжетімді қаржылық кезектер мен операцияларға өтіңіз."
       },
       "clinic-cashier-ledger": {
-        "title": "Payments and balances",
-        "description": "Before recording an operation, verify the amount, reason and current payment status."
+        "title": "Төлемдер мен қалдықтар",
+        "description": "Операцияны тіркемес бұрын соманы, негіздемені және төлем мәртебесін тексеріңіз."
       },
       "diagnostic-workspace": {
-        "title": "Diagnostic centre workspace",
-        "description": "The workspace brings together studies, services and available organisation workflows."
+        "title": "Диагностикалық орталық кеңістігі",
+        "description": "Жұмыс аймағы зерттеулерді, қызметтерді және қолжетімді ұйым процестерін біріктіреді."
       },
       "diagnostic-navigation": {
-        "title": "Diagnostic sections",
-        "description": "Sections depend on the role: operators see queues, clinical specialists see assigned studies, and finance staff see settlements."
+        "title": "Диагностика бөлімдері",
+        "description": "Бөлімдер рөлге байланысты: оператор кезекті, клиникалық маман тағайындалған зерттеулерді, қаржы маманы есеп айырысуды көреді."
       },
       "diagnostic-operations": {
-        "title": "Operations area",
-        "description": "Complete permitted actions for orders, studies and result handoff here."
+        "title": "Операциялық аймақ",
+        "description": "Тапсырыстар, зерттеулер және нәтижелерді беру бойынша рұқсат етілген әрекеттерді осында орындаңыз."
       },
       "medical-lab-workspace": {
-        "title": "Medical laboratory workspace",
-        "description": "Manage test orders, samples, analysis work and result handoff for validation here."
+        "title": "Медициналық зертхана кеңістігі",
+        "description": "Зерттеу тапсырыстарын, үлгілерді, талдауларды және нәтижелерді валидацияға беруді осында басқарыңыз."
       },
       "medical-lab-direct-intakes": {
-        "title": "Direct customer requests",
-        "description": "Where supported and permitted, the laboratory can receive requests without a clinic referral."
+        "title": "Тікелей клиент өтініштері",
+        "description": "Процесс қолдаса және рұқсат етілсе, зертхана клиника жолдамасынсыз да өтініш қабылдай алады."
       },
       "medical-lab-orders": {
-        "title": "Test queue",
-        "description": "Orders and their processing statuses appear in the active workspace."
+        "title": "Талдаулар кезегі",
+        "description": "Белсенді жұмыс кеңістігіндегі тапсырыстар мен олардың орындалу мәртебелері көрсетіледі."
       },
       "dental-lab-workspace": {
-        "title": "Production workspace",
-        "description": "Manage dental cases, technicians, deadlines and delivery of completed work here."
+        "title": "Өндірістік кеңістік",
+        "description": "Тіс техникалық тапсырыстарды, орындаушыларды, мерзімдерді және дайын жұмысты беруді осында басқарыңыз."
       },
       "dental-lab-production-navigation": {
-        "title": "Production stages",
-        "description": "Move between order stages and statuses that apply to your specialty."
+        "title": "Өндіріс кезеңдері",
+        "description": "Мамандығыңызға қатысты тапсырыс кезеңдері мен мәртебелері арасында ауысыңыз."
       },
       "dental-lab-production": {
-        "title": "Production board",
-        "description": "Track work across stages and identify the next production action."
+        "title": "Өндіріс тақтасы",
+        "description": "Жұмыстың кезеңдер бойынша орындалуын бақылап, келесі қадамды анықтаңыз."
       },
       "supplier-workspace": {
-        "title": "Independent supplier workspace",
-        "description": "Manage your own catalogue, stock and sales. Your business is not limited to clinic purchasing."
+        "title": "Жеткізушінің дербес кабинеті",
+        "description": "Өз каталогыңызды, қойма қалдығын және сатылымды басқарыңыз. Бизнес тек клиника сатып алуларымен шектелмейді."
       },
       "supplier-catalog": {
-        "title": "Product catalogue",
-        "description": "Keep product cards and availability current so buyers can discover your offers."
+        "title": "Тауар каталогы",
+        "description": "Сатып алушылар ұсыныстарыңызды табуы үшін тауар карточкалары мен қалдықтарды жаңартып отырыңыз."
       },
       "supplier-sales": {
-        "title": "Sales and orders",
-        "description": "Review orders received from clinics and buyers through the available channels."
+        "title": "Сатылымдар мен тапсырыстар",
+        "description": "Қолжетімді арналар арқылы клиникалардан және сатып алушылардан түскен тапсырыстарды қараңыз."
       },
       "employer-workspace": {
-        "title": "Employer workspace",
-        "description": "Manage vacancies and specialist recruitment for your organisation here."
+        "title": "Жұмыс беруші кабинеті",
+        "description": "Ұйымыңыздың бос орындары мен мамандарды іріктеуін осында басқарыңыз."
       },
       "employer-vacancies": {
-        "title": "Company vacancies",
-        "description": "Review active vacancies and manage publications within your permissions."
+        "title": "Компания бос орындары",
+        "description": "Белсенді бос орындарды тексеріп, жарияланымдарды рұқсат шегінде басқарыңыз."
       },
       "employer-candidate-pipeline": {
-        "title": "Candidate pipeline",
-        "description": "Track applications and hiring stages for the selected vacancy."
+        "title": "Үміткерлер кезеңдері",
+        "description": "Таңдалған бос орын бойынша өтінімдер мен жұмысқа қабылдау кезеңдерін бақылаңыз."
       },
       "academy-workspace": {
-        "title": "Academy workspace",
-        "description": "Manage education programmes, publications and the learning process here."
+        "title": "Академия кабинеті",
+        "description": "Білім беру бағдарламаларын, жарияланымдарды және оқу процесін осында басқарыңыз."
       },
       "academy-courses-and-learners": {
-        "title": "Courses and learners",
-        "description": "Open the course catalogue and enrolments. Available actions depend on your role and permissions."
+        "title": "Курстар мен тыңдаушылар",
+        "description": "Курстар каталогы мен тіркелімдерді ашыңыз. Әрекеттер рөл мен құқықтарға байланысты."
       }
     }
   }
