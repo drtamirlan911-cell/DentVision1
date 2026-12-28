@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { dismissCookieNotice } from "../helpers/legal-consent";
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || "http://localhost:3000";
 const PASSWORD = "Test1234!";
@@ -6,6 +7,7 @@ const OWNER_EMAIL = "onboarding-owner@test.com";
 
 async function loginAsClinicOwner(page: Page) {
   await page.goto(BASE + "/login?role=owner");
+  await dismissCookieNotice(page);
   await page.locator('input[autocomplete="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Войти в DentVision" }).click();
