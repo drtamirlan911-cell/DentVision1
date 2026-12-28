@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Compass, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Compass, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/ds/Button";
+import BusinessProcessGuide from "@/components/onboarding/BusinessProcessGuide";
+import { resolveRoleBusinessProcesses } from "@/lib/roleBusinessProcesses";
 import { useAuth } from "@/store/auth.store";
 import { useIam } from "@/iam";
 import { localizeRoleOnboardingScenario } from "@/lib/roleOnboardingLocalization";
@@ -17,7 +19,7 @@ import {
 import type { RoleOnboardingTourStep } from "@/lib/roleOnboardingTours";
 import * as api from "@/utils/api";
 
-type PanelMode = "closed" | "welcome" | "setup" | "tour";
+type PanelMode = "closed" | "welcome" | "setup" | "tour" | "guide";
 
 const DEFAULT_PROGRESS: api.RoleOnboardingProgress = {
   id: null,
@@ -96,6 +98,7 @@ export function RoleOnboarding() {
   const [mode, setMode] = useState<PanelMode>("closed");
   const [expanded, setExpanded] = useState(true);
   const [tourSteps, setTourSteps] = useState<RoleOnboardingTourStep[]>([]);
+  const businessProcesses = useMemo(() => resolveRoleBusinessProcesses(scenario), [scenario]);
   const [tourIndex, setTourIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [saveError, setSaveError] = useState(false);
@@ -338,6 +341,7 @@ export function RoleOnboarding() {
   };
 
   const completed = progress.completedSteps || [];
+  const completedBusinessProcessIds = completed.filter((id) => id.startsWith("guide.")).map((id) => id.slice("guide.".length));
   const completedCount = localizedScenario.tasks.filter((item) => completed.includes(item.id)).length;
   const taskCount = localizedScenario.tasks.length;
   const percentage = taskCount ? Math.round((completedCount / taskCount) * 100) : 100;
@@ -345,6 +349,16 @@ export function RoleOnboarding() {
 
   const markTaskComplete = (item: RoleOnboardingTask) => {
     if (!completed.includes(item.id)) persist({ completedStep: item.id, currentStep: "checklist" });
+  };
+
+  const openBusinessGuide = () => {
+    persist({ welcomeDismissed: true, currentStep: "checklist" });
+    setMode("guide");
+  };
+
+  const markBusinessProcessLearned = (processId: string) => {
+    const progressId = "guide." + processId;
+    if (!completed.includes(progressId)) persist({ completedStep: progressId, currentStep: "checklist" });
   };
 
   const isAuthEntryRoute = /^\/(?:login|register|forgot-password|reset-password|onboarding)(?:\/|$)/i.test(location.pathname);
@@ -439,8 +453,8 @@ export function RoleOnboarding() {
                   </div>
 
                   <div className="sticky bottom-0 z-20 -mx-5 -mb-5 mt-6 flex flex-col-reverse gap-2.5 border-t border-bdr-subtle bg-surface-1/95 px-5 py-4 shadow-[0_-8px_26px_rgba(2,6,23,0.12)] backdrop-blur-xl sm:-mx-8 sm:-mb-8 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:static lg:mx-0 lg:mb-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:pt-8 lg:shadow-none lg:backdrop-blur-none">
-                    <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={skipWelcome}>
-                      {t("onboarding.welcome.skip")}
+                    <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={openBusinessGuide}>
+                      <BookOpenCheck size={16} /> {t("onboarding.guide.open", { defaultValue: "Изучить бизнес-процессы" })}
                     </Button>
                     <Button type="button" size="lg" className="min-h-12 shadow-[0_10px_26px_rgba(190,145,55,0.18)]" onClick={startSetup}>
                       {t("onboarding.welcome.start")}
@@ -643,6 +657,19 @@ export function RoleOnboarding() {
       </AnimatePresence>
 
       <AnimatePresence>
+        {mode === "guide" && (
+          <BusinessProcessGuide
+            scenario={localizedScenario}
+            processes={businessProcesses}
+            tasks={localizedScenario.tasks}
+            completedProcessIds={completedBusinessProcessIds}
+            onComplete={markBusinessProcessLearned}
+            onClose={() => setMode("closed")}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {mode === "tour" && (
           <motion.div
             key="role-onboarding-tour"
@@ -748,6 +775,7 @@ export function RoleOnboarding() {
                   {progress.currentStep === "setup" && (
                     <Button type="button" size="sm" variant="secondary" onClick={() => setMode("setup")}>{t("onboarding.checklist.resume")}</Button>
                   )}
+                  <Button type="button" size="sm" variant="secondary" onClick={openBusinessGuide}><BookOpenCheck size={14} /> {t("onboarding.guide.open", { defaultValue: "Бизнес-процессы" })}</Button>
                   <Button type="button" size="sm" variant="secondary" onClick={startTour}><Compass size={14} /> {progress.tourCompleted ? t("onboarding.checklist.repeatTour") : t("onboarding.checklist.showTour")}</Button>
                   {nextTask && <Link to={nextTask.href} onClick={() => setMode("closed")} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-dv-gold hover:bg-dv-gold/10">{t("onboarding.checklist.nextStep")} <ArrowRight size={13} /></Link>}
                   {!nextTask && <p className="text-xs font-semibold text-dv-gold">{t("onboarding.checklist.finished")}</p>}
