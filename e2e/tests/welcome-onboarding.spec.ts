@@ -158,7 +158,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.locator('input[autocomplete="email"]').fill('legal-pending@test.com');
     await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти в DentVision' }).click();
-    await expect(page).toHaveURL(/\\/ai(?:$|[?#])/, { timeout: 20000 });
+    await expect(page).toHaveURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
 
     const legalHeading = page.getByRole('heading', { name: 'Юридические документы рабочего пространства' });
     await expect(legalHeading).toBeVisible({ timeout: 15000 });
