@@ -112,7 +112,7 @@ describe("RoleOnboarding", () => {
     fireEvent.click(screen.getByRole("button", { name: /отметить как изученное/i }));
     await waitFor(() => expect(updateProgressMock).toHaveBeenCalledWith(expect.objectContaining({
       completedStep: "guide.clinic.patient-journey",
-      currentStep: "checklist",
+      currentStep: "setup",
     })));
     expect(screen.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeInTheDocument();
   });
@@ -126,7 +126,7 @@ describe("RoleOnboarding", () => {
 
   it("allows a user to skip the introduction without losing access to the workspace", async () => {
     render(<RoleOnboarding />);
-    await waitFor(() => expect(screen.getByRole("button", { name: /пропустить знакомство/i })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: /закрыть знакомство/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /пропустить знакомство/i }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
