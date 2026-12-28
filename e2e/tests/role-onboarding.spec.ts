@@ -39,6 +39,14 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await expect(welcome).toBeVisible();
+      const preview = welcome.getByTestId("onboarding-welcome-preview");
+      if (viewport.width < 1024) {
+        await expect(preview, viewport.name + ": decorative preview must not consume mobile/tablet viewport height").toBeHidden();
+      } else {
+        await expect(preview, viewport.name + ": desktop preview should remain visible").toBeVisible();
+      }
+      await expect(page.getByRole("button", { name: /изучить бизнес-процессы/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Начать настройку" })).toBeVisible();
       const bounds = await welcome.boundingBox();
       expect(bounds, viewport.name + ": welcome card is missing").not.toBeNull();
       expect(bounds!.x, viewport.name + ": welcome card clips on the left").toBeGreaterThanOrEqual(0);
