@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
+import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const VISUAL_EVIDENCE_ROOT = process.env.VISUAL_EVIDENCE_DIR || 'e2e/visual-evidence';
@@ -54,6 +55,7 @@ async function activateSeededClinicWorkspace(page: Page) {
 }
 async function login(page: Page) {
   await gotoStable(page, `${BASE_URL}/login?role=owner`);
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(E2E_USER);
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
