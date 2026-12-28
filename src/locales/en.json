@@ -1686,7 +1686,16 @@
       "label": "Initial setup",
       "step": "Step {{current}} of {{total}}",
       "later": "Continue later",
-      "finish": "Finish setup"
+      "finish": "Finish setup",
+      "steps": {
+        "workspace": "Your workspace",
+        "cabinet": "Prepare your workspace",
+        "firstAction": "Your first useful action"
+      },
+      "descriptions": {
+        "cabinet": "Open the relevant section and complete only the settings that apply to your role. The existing workspace forms remain the source of truth.",
+        "firstAction": "Choose the first action from your daily work. Your checklist stays available until you mark the relevant items."
+      }
     },
     "tour": {
       "counter": "Quick tour · {{current}}/{{total}}",
