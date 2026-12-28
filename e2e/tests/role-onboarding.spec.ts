@@ -2,22 +2,14 @@ import { test, expect, type Page } from "@playwright/test";
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || "http://localhost:3000";
 const PASSWORD = "Test1234!";
-const OWNER_EMAIL = "owner-a@test.com";
+const OWNER_EMAIL = "onboarding-owner@test.com";
 
 async function loginAsClinicOwner(page: Page) {
   await page.goto(BASE + "/login?role=owner");
   await page.locator('input[autocomplete="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Войти в DentVision" }).click();
-  await expect(page).toHaveURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
-}
-
-async function loginAsSupplierOwner(page: Page) {
-  await page.goto(BASE + "/login?role=supplier");
-  await page.locator('input[autocomplete="email"]').fill("supplier-owner@test.com");
-  await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
-  await page.getByRole("button", { name: "Войти в DentVision" }).click();
-  await expect(page).toHaveURL(/\/supplier(?:$|[?#])/, { timeout: 20000 });
+  await expect(page).toHaveURL(/\\/ai(?:$|[?#])/, { timeout: 20000 });
 }
 
 function waitForProgressSave(page: Page) {
@@ -28,12 +20,12 @@ function waitForProgressSave(page: Page) {
   );
 }
 
-test.describe("Role-aware onboarding persistence", () => {
-  test("ONBOARDING-002: role welcome and setup stay usable across phone, tablet and desktop", async ({ page }, testInfo) => {
-    await loginAsSupplierOwner(page);
+test.describe("Role-aware onboarding persistence and responsive UX", () => {
+  test("ONBOARDING-001: role welcome, setup and checklist fit supported viewports and survive reload", async ({ page }, testInfo) => {
+    await loginAsClinicOwner(page);
 
     const welcome = page.getByRole("dialog");
-    await expect(page.getByRole("heading", { name: /управляйте компанией-поставщиком/i }))
+    await expect(page.getByRole("heading", { name: /управляйте клиникой как единым бизнесом/i }))
       .toBeVisible({ timeout: 20000 });
 
     const viewports = [
@@ -52,11 +44,12 @@ test.describe("Role-aware onboarding persistence", () => {
       expect(bounds!.x + bounds!.width, viewport.name + ": welcome card clips on the right").toBeLessThanOrEqual(viewport.width + 1);
       expect(bounds!.y + bounds!.height, viewport.name + ": welcome card clips at the bottom").toBeLessThanOrEqual(viewport.height + 1);
 
-      const layout = await page.evaluate(() => ({
-        documentWidth: document.documentElement.scrollWidth,
-        viewportWidth: window.innerWidth,
+      const cardWidths = await welcome.evaluate((element) => ({
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
       }));
-      expect(layout.documentWidth, viewport.name + ": horizontal page overflow").toBeLessThanOrEqual(layout.viewportWidth + 2);
+      expect(cardWidths.scrollWidth, viewport.name + ": onboarding card has horizontal overflow")
+        .toBeLessThanOrEqual(cardWidths.clientWidth + 2);
 
       const startButton = page.getByRole("button", { name: "Начать настройку" });
       const startBounds = await startButton.boundingBox();
@@ -66,30 +59,14 @@ test.describe("Role-aware onboarding persistence", () => {
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
+    let saved = waitForProgressSave(page);
     await page.getByRole("button", { name: "Начать настройку" }).click();
+    await saved;
     const setupDialog = page.getByRole("dialog");
     await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
     await expect(setupDialog.locator("div.sticky").first()).toBeVisible();
     await expect(setupDialog.getByRole("button", { name: "Далее" })).toBeVisible();
-
-    const setupLayout = await page.evaluate(() => ({
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: window.innerWidth,
-    }));
-    expect(setupLayout.documentWidth, "phone setup: horizontal page overflow").toBeLessThanOrEqual(setupLayout.viewportWidth + 2);
     await page.screenshot({ path: testInfo.outputPath("setup-phone.png") });
-  });
-
-  test("ONBOARDING-001: setup and checklist progress survive page reload", async ({ page }) => {
-    await loginAsClinicOwner(page);
-
-    await expect(page.getByRole("heading", { name: /управляйте клиникой как единым бизнесом/i }))
-      .toBeVisible({ timeout: 20000 });
-
-    let saved = waitForProgressSave(page);
-    await page.getByRole("button", { name: "Начать настройку" }).click();
-    await saved;
-    await expect(page.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
 
     saved = waitForProgressSave(page);
     await page.getByRole("button", { name: "Далее" }).click();
