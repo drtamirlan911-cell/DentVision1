@@ -554,7 +554,15 @@ export function RoleOnboarding() {
               exit={{ opacity: 0 }}
               transition={motionTransition}
             >
-              <div className="px-5 pt-5 sm:px-7 sm:pt-7">
+              <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={currentWizardStep}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 9 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                transition={motionTransition}
+              >
+                <div className="px-5 pt-5 sm:px-7 sm:pt-7">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-xs font-semibold uppercase tracking-[0.12em] text-dv-gold">{t("onboarding.setup.label")}</p>
                   <button type="button" onClick={closeForLater} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" aria-label={t("onboarding.setup.later")}><X size={18} /></button>
@@ -577,6 +585,8 @@ export function RoleOnboarding() {
                   {enterLink(wizardTask)}
                 </div>
               )}
+              </motion.div>
+            </AnimatePresence>
               {saveError && (
                 <div role="status" className="mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-600 sm:mx-7">
                   <span>{t("onboarding.saveError")}</span>
