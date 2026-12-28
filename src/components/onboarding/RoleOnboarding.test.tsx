@@ -64,7 +64,7 @@ vi.mock("react-i18next", async (importOriginal) => {
           "onboarding.setup.steps.cabinet": "Подготовка кабинета",
           "onboarding.setup.steps.firstAction": "Первое полезное действие",
         } as Record<string, string>)[key] || options?.defaultValue || key;
-        return value.replace(/\\{\\{(\\w+)\\}\\}/g, (_match, name: string) => String((options as Record<string, unknown> | undefined)?.[name] ?? ""));
+        return value.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String((options as Record<string, unknown> | undefined)?.[name] ?? ""));
       },
     }),
   };
