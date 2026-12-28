@@ -742,6 +742,7 @@ export function RoleOnboarding() {
                 <span className="block text-sm font-semibold">{t("onboarding.checklist.title")}</span>
                 <span className="mt-0.5 block text-xs text-txt-muted">{t("onboarding.checklist.progress", { completed: completedCount, total: taskCount, percent: percentage })}</span>
               </button>
+              <button type="button" onClick={openBusinessGuide} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary" aria-label={t("onboarding.guide.open", { defaultValue: "Бизнес-процессы" })}><BookOpenCheck size={16} /></button>
               <button type="button" onClick={() => setExpanded((value) => !value)} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold" aria-label={expanded ? t("onboarding.checklist.collapse") : t("onboarding.checklist.expand")}>
                 <motion.span animate={{ rotate: expanded ? 180 : 0 }} transition={motionTransition}><ChevronDown size={17} /></motion.span>
               </button>
@@ -787,9 +788,10 @@ export function RoleOnboarding() {
         </motion.aside>
       )}
 
-      {mode === "closed" && taskCount === 0 && saveError && (
-        <div role="status" className="fixed bottom-5 right-5 z-[70] rounded-xl border border-bdr bg-surface-1 px-3 py-2 text-xs text-txt-secondary shadow-lg">
-          {t("onboarding.saveError")}
+      {mode === "closed" && taskCount === 0 && (businessProcesses.length > 0 || saveError) && (
+        <div className="fixed bottom-5 right-5 z-[70] flex items-center gap-2 rounded-2xl border border-bdr bg-surface-1 p-2 shadow-lg">
+          {businessProcesses.length > 0 && <Button type="button" size="sm" variant="secondary" onClick={openBusinessGuide}><BookOpenCheck size={14} /> {t("onboarding.guide.open", { defaultValue: "Бизнес-процессы" })}</Button>}
+          {saveError && <span role="status" className="px-2 text-xs text-txt-secondary">{t("onboarding.saveError")}</span>}
         </div>
       )}
     </>
