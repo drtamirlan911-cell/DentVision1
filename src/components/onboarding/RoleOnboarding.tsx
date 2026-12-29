@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/ds/Button";
 import BusinessProcessGuide from "@/components/onboarding/BusinessProcessGuide";
 import { resolveRoleBusinessProcesses } from "@/lib/roleBusinessProcesses";
+import { useRoleOnboardingTaskProgress } from "@/components/onboarding/useRoleOnboardingTaskProgress";
 import { useAuth } from "@/store/auth.store";
 import { useIam } from "@/iam";
 import { localizeRoleOnboardingScenario } from "@/lib/roleOnboardingLocalization";
@@ -339,28 +340,15 @@ export function RoleOnboarding() {
 
   const completed = progress.completedSteps || [];
   const completedBusinessProcessIds = completed.filter((id) => id.startsWith("guide.")).map((id) => id.slice("guide.".length));
-  const isTaskVerified = (taskId: string) => completed.includes("verified." + taskId);
-  const isTaskConfirmed = (taskId: string) => completed.includes(taskId);
-  const isTaskDone = (taskId: string) => isTaskVerified(taskId) || isTaskConfirmed(taskId);
-  const completedCount = localizedScenario.tasks.filter((item) => isTaskDone(item.id)).length;
+  const {
+    isTaskVerified,
+    isTaskDone,
+    markTaskConfirmed: markTaskComplete,
+    completedCount,
+    nextTask,
+  } = useRoleOnboardingTaskProgress({ tasks: localizedScenario.tasks, completedSteps: completed, persist });
   const taskCount = localizedScenario.tasks.length;
   const percentage = taskCount ? Math.round((completedCount / taskCount) * 100) : 100;
-  const nextTask = localizedScenario.tasks.find((item) => !isTaskDone(item.id));
-
-  useEffect(() => {
-    const handleTaskVerified = (event: Event) => {
-      const taskId = (event as CustomEvent<{ taskId?: unknown }>).detail?.taskId;
-      if (typeof taskId !== "string" || !localizedScenario.tasks.some((item) => item.id === taskId)) return;
-      const verifiedId = "verified." + taskId;
-      if (!completed.includes(verifiedId)) persist({ completedStep: verifiedId, currentStep: "checklist" });
-    };
-    window.addEventListener("dentvision:onboarding:task-verified", handleTaskVerified);
-    return () => window.removeEventListener("dentvision:onboarding:task-verified", handleTaskVerified);
-  }, [localizedScenario.tasks, completed, persist]);
-
-  const markTaskComplete = (item: RoleOnboardingTask) => {
-    if (!isTaskDone(item.id)) persist({ completedStep: item.id, currentStep: "checklist" });
-  };
 
   const openBusinessGuide = () => {
     const nextStep = mode === "welcome" || progress.currentStep === "setup" ? "setup" : "checklist";
