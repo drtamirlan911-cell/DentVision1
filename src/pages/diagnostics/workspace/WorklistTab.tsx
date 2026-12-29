@@ -53,7 +53,8 @@ function formatDate(value?: string | Date | null): string {
 export function WorklistTab({ orgId }: TabProps) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const { activeWorkspace, user } = useAuth()
+  const { activeWorkspace, user, effectiveRole, role: authRole } = useAuth()
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(authRole || '') })
   const [status, setStatus] = useState('active')
   const [search, setSearch] = useState('')
   const [selectedReferralId, setSelectedReferralId] = useState<string | null>(null)
