@@ -38,7 +38,6 @@ function taskAt(tasks: readonly RoleOnboardingTask[], index: number): RoleOnboar
   if (index === 1) return tasks[1] || tasks[0];
   return tasks[tasks.length - 1];
 }
-
 function findVisibleTourTarget(selector: string): HTMLElement | null {
   if (typeof document === "undefined" || typeof window === "undefined") return null;
   const element = document.querySelector<HTMLElement>(selector);
@@ -48,7 +47,6 @@ function findVisibleTourTarget(selector: string): HTMLElement | null {
   if (rect.right <= 0 || rect.left >= window.innerWidth || rect.bottom <= 0 || rect.top >= window.innerHeight) return null;
   return element;
 }
-
 export function RoleOnboarding() {
   const {
     user,
@@ -92,7 +90,6 @@ export function RoleOnboarding() {
     () => localizeRoleOnboardingScenario(scenario, t as unknown as Parameters<typeof localizeRoleOnboardingScenario>[1]),
     [scenario, t],
   );
-
   const [mode, setMode] = useState<PanelMode>("closed");
   const [expanded, setExpanded] = useState(true);
   const [tourSteps, setTourSteps] = useState<RoleOnboardingTourStep[]>([]);
@@ -106,7 +103,6 @@ export function RoleOnboarding() {
   const initializedContext = useRef<string | null>(null);
   const lastContextIdentity = useRef(contextIdentity);
   const panelOriginPathRef = useRef<string | null>(null);
-
   useEffect(() => {
     if (lastContextIdentity.current === contextIdentity) return;
     lastContextIdentity.current = contextIdentity;
@@ -114,7 +110,6 @@ export function RoleOnboarding() {
     setSaveError(false);
     setRetrying(false);
   }, [contextIdentity]);
-
   useEffect(() => {
     if (!isFetched || !isAuthenticated || initializedContext.current === contextIdentity) return;
     initializedContext.current = contextIdentity;
@@ -136,7 +131,6 @@ export function RoleOnboarding() {
       setMode("closed");
     }
   }, [contextIdentity, isFetched, isAuthenticated, location.pathname, progress.currentStep, progress.welcomeDismissed, progress.tourStep, localizedScenario]);
-
   const flushPending = useCallback(async () => {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -168,7 +162,6 @@ export function RoleOnboarding() {
       savingRef.current = false;
     }
   }, [queryClient, queryKey]);
-
   const persist = useCallback((patch: api.RoleOnboardingProgressPatch) => {
     queryClient.setQueryData<api.RoleOnboardingProgress>(queryKey, (current) => {
       const previous = current || DEFAULT_PROGRESS;
@@ -185,7 +178,6 @@ export function RoleOnboarding() {
         updatedAt: new Date().toISOString(),
       };
     });
-
     const pending = pendingPatchRef.current || {};
     const completedSteps = Array.from(new Set([
       ...(pending.completedSteps || []),
