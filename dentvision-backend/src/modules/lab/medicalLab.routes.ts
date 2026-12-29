@@ -1002,7 +1002,6 @@ async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, write 
     where: {
       id: order.patientId,
       clinicId: order.clinicId || undefined,
-      ...(organizationWide ? {} : { branchId: { in: branchIds } }),
     },
     select: { id: true, branchId: true },
   });
