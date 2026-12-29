@@ -26,6 +26,7 @@ import { Modal } from '@/components/ui/ds/Modal';
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
+import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import * as api from '@/utils/api';
 import AcademyTeamTab from './AcademyTeamTab';
 
@@ -492,6 +493,7 @@ function AcademyManagement() {
     setNotice(null);
     try {
       await api.updateSchoolCoursePublication(course.id, status);
+      if (status === 'published') reportRoleOnboardingTaskVerified('academy.courses');
       setNotice({
         type: 'success',
         text: status === 'published'
