@@ -16,6 +16,8 @@ const topics = [
   "academyCourse",
   "cashierPayment",
   "clinicAccounting",
+  "clinicSchedule",
+  "clinicPatientRecord",
 ] as const;
 
 const sharedKeys = ["eyebrow", "expand", "collapse", "important", "disclaimer"] as const;
