@@ -76,11 +76,19 @@ Current placements:
 
 The card content is available in Russian, English and Kazakh under `onboarding.coach`. It explains the process only; opening or reading the card never performs an action, changes a business status or grants permissions. Each card uses the same responsive surface, reduced-motion handling, keyboard-accessible expand/collapse control and a warning that calls out the most important status boundary.
 
+Checklist state is deliberately split:
+- A manual mark is stored as a user confirmation only.
+- A small fixed set of actions can create an automatic progress marker after the corresponding workspace API operation returns success (for example: a verified lab result, accepted delivery proof, a published course or vacancy, or a paid receipt).
+- Automatic markers are restricted by a fixed client and server allowlist and are bound to the originating user/workspace/role/branch identity. Late responses from a previous workspace are ignored.
+- These markers are UX progress signals. They do not grant permissions and do not replace a separate audit of the underlying business record or its downstream state.
+
 ## Additional tests
 
 - `src/lib/roleBusinessProcesses.test.ts`: role-specific process coverage, including clinic role splits, medical/dental lab distinctions, seller-vs-owner guidance, and operational pitfalls.
 - `src/components/onboarding/RoleOnboarding.test.tsx`: opens the business guide from welcome and checks that learned progress is persisted.
 - `src/components/onboarding/WorkflowCoachCard.test.tsx`: checks that contextual guidance stays compact until requested, expands/collapses accessibly and does not imply that reading performs an operation.
+- `src/components/onboarding/useRoleOnboardingTaskProgress.test.tsx` and `src/lib/roleOnboardingVerification.test.ts`: separate user confirmation from successful operation responses and reject verification events from another workspace context.
+- `dentvision-backend/src/modules/onboarding/onboarding.routes.test.ts`: verified progress IDs are accepted only for the fixed server-side allowlist.
 - `src/lib/workflowCoachLocalization.test.ts`: checks that every live workflow-coach string exists in RU/EN/KZ.
 - `dentvision-backend/src/modules/onboarding/onboarding.routes.test.ts`: guide process IDs are accepted only through the fixed server allowlist.
 - `e2e/tests/role-onboarding.spec.ts`: opening the guide, learning a clinic process, returning to the unfinished setup and resuming it is part of the responsive E2E journey.
