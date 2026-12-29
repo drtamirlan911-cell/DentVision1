@@ -21,7 +21,7 @@ import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBr
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
-import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog';
 import { useIam } from '@/iam';
 import { getDentalLabAvailableTabs, hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, resolveDentalLabWorkspaceRole, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
@@ -316,7 +316,8 @@ export default function DentalLabPlatform() {
   const iam = useIam();
   const canManageTeamAccess = iam.hasPermission('staff.manage');
   const context = useEcosystemUrlContext();
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, user, effectiveRole, role } = useAuth();
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') });
   // Billing identity and cached permissions follow only the selected workspace.
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
   const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
@@ -402,7 +403,7 @@ export default function DentalLabPlatform() {
   const deliveryMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: { proofUrl: string; recipientName: string; note?: string } }) => confirmLabPlatformDelivery(id, body),
     onSuccess: () => {
-      reportRoleOnboardingTaskVerified('lab.production');
+      reportRoleOnboardingTaskVerified('lab.production', onboardingContextIdentity);
       qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] });
     },
   });
