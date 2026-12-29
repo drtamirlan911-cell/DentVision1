@@ -20,6 +20,7 @@ import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog';
 import { useIam } from '@/iam';
 import { getDentalLabAvailableTabs, hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, resolveDentalLabWorkspaceRole, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
@@ -589,6 +590,19 @@ export default function DentalLabPlatform() {
       </Card>
       </>}
       {effectiveTab === 'board' && <>
+        <WorkflowCoachCard
+          topic="dentalLabProduction"
+          title="Зуботехнический заказ: производство, QC и вручение"
+          summary="Готовность изделия, прохождение контроля качества, отправка и подтверждённое вручение — отдельные этапы."
+          steps={[
+            { title: "Проверьте заказ и техническое задание", detail: "Сверьте изделие, материал, оттенок, файлы, срок и согласованную стоимость. Не начинайте производство по неполному заданию." },
+            { title: "Ведите заказ по фактическим этапам", detail: "Назначьте исполнителя и переводите заказ через производство, примерку и коррекцию только после реального завершения соответствующего этапа." },
+            { title: "Проведите независимый QC", detail: "Проверьте посадку, края, цвет, окклюзию, поверхность и комплектность. При отказе зафиксируйте причину, отправьте на коррекцию или переделку и повторите QC." },
+            { title: "Оформите отправку и подтвердите вручение", detail: "Укажите перевозчика и трек-номер. После фактического вручения сохраните доказательство доставки и имя получателя." },
+          ]}
+          warning="READY не означает DELIVERED. Нельзя пропускать QC или закрывать переделку простым переводом заказа в готовность."
+          className="mb-3"
+        />
         <div data-onboarding="dental-lab-production-navigation">
         <Tabs
           size="sm"
