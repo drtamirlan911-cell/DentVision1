@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/ds/Toast'
 import { useAuth } from '@/store/auth.store'
 import * as api from '@/utils/api'
 import type { TabProps } from './types'
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 
 const STATUS_LABEL: Record<string, string> = {
   SENT: 'Новое направление', ACCEPTED: 'Принято', SCHEDULED: 'Запланировано',
@@ -139,7 +140,10 @@ export function WorklistTab({ orgId }: TabProps) {
   const statusMutation = useMutation({
     mutationFn: ({ referralId, nextStatus, extra }: { referralId: string; nextStatus: string; extra?: Record<string, unknown> }) =>
       api.changeDiagnosticReferralStatus(referralId, nextStatus, undefined, extra),
-    onSuccess: () => {
+    onSuccess: (_response, variables) => {
+      if (variables.nextStatus === 'DELIVERED') {
+        reportRoleOnboardingTaskVerified('diagnostic.results', onboardingContextIdentity);
+      }
       toast.success('Этап исследования обновлён')
       refresh()
     },
