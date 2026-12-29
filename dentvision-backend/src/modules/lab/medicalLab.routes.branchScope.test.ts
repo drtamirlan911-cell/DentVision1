@@ -17,7 +17,6 @@ describe('medical lab branch isolation contract', () => {
     expect(source).not.toContain('o."clinicId" = ${args.length}');
     expect(source).toContain('o."labId" = $1');
     expect(source).not.toContain('o."labId" = ${args.length}');
-    expect(source).toContain('branchId: { in: branchIds }');
     expect(source).toContain('o."clinicBranchId" = ANY(${allowedBranchesParam}::text[])');
     expect(source).toContain('o."clinicBranchId" IS NULL');
     expect(source).toContain('p."branchId" = ANY(${allowedBranchesParam}::text[])');
@@ -29,8 +28,9 @@ describe('medical lab branch isolation contract', () => {
     expect(source).toContain('o."status" = $${args.length}');
   });
 
-  it('blocks creation from patients outside the current branch set', () => {
-    expect(source).toContain('__NO_BRANCH_ACCESS__');
+  it('blocks creation from patients outside the selected active clinic branch', () => {
+    expect(source).toContain('branchAccess.allowedBranchIds.includes(clinicBranchId)');
+    expect(source).toContain('MEDICAL_LAB_PATIENT_BRANCH_MISMATCH');
   });
 
 
