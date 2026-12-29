@@ -15,6 +15,7 @@ import { useDataQuery } from '../../queries/useDataQuery'
 import { queryKeys } from '../../queries/keys'
 import * as api from '@/utils/api'
 import { Button } from '../../components/ui/ds/Button'
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/ds/Card'
 import { Input, Select } from '../../components/ui/ds/Input'
 import { Badge } from '../../components/ui/ds/Badge'
@@ -528,6 +529,28 @@ export default function Cashier() {
         }
       />
 
+      <WorkflowCoachCard
+        topic={isAccountantWorkspace ? "clinicAccounting" : "cashierPayment"}
+        title={isAccountantWorkspace ? "Бухгалтерский учёт: поступления, долги и закрытие периода" : "Касса: QR, предоплата и подтверждение денег"}
+        summary={isAccountantWorkspace
+          ? "Бухгалтер сверяет подтверждённые поступления, долги, расходы и возвраты. Созданный счёт не является поступившими деньгами."
+          : "Создание счёта, реальное поступление денег и закрытие визита — разные события."}
+        steps={isAccountantWorkspace ? [
+          { title: "Сверьте подтверждённые поступления", detail: "Сопоставьте кассовые записи с реальными платежами, отдельно проверьте наличные и QR. Счёт без подтверждения не является поступлением." },
+          { title: "Разберите долги и предоплаты", detail: "Сверьте задолженности и частичные платежи с исходным визитом. Предоплата не означает полного закрытия долга." },
+          { title: "Проверьте расходы и возвраты", detail: "Сверьте основание, сумму и документ. Возврат должен ссылаться на исходный платёж и сохранять историю операции." },
+          { title: "Закройте период", detail: "Сверьте итоговые суммы и филиал. Неразобранное расхождение оставьте отдельной задачей с ответственным." },
+        ] : [
+          { title: "Сверьте пациента, услугу и цену", detail: "Перед расчётом проверьте карточку пациента, исходный визит, выбранную услугу и актуальную стоимость. Не проводите оплату с пустой или нулевой ценой." },
+          { title: "Выберите корректный тип оплаты", detail: "Полная оплата, предоплата, рассрочка и долг должны иметь разные статусы. Не показывайте задолженность как полученные деньги." },
+          { title: "Подтвердите внешний QR-платёж", detail: "После создания QR дождитесь ответа провайдера. Если статус неизвестен, сначала обновите существующий платёж и не создавайте дубликат." },
+          { title: "Сверьте платёж и визит отдельно", detail: "Убедитесь, что подтверждённая сумма связана с правильным пациентом и визитом. Статус приёма и статус оплаты проверяйте отдельно." },
+        ]}
+        warning={isAccountantWorkspace
+          ? "Оборот, чистый результат и задолженность — разные показатели. Не удаляйте исходную операцию при возврате."
+          : "Счёт создан не равно деньги получены. При тайм-ауте провайдера сначала проверьте существующий платёж, а не создавайте второй."}
+        className="mb-4"
+      />
       {crmError && !crmLoading && (
         <div className="mb-4 rounded-xl border border-error/30 bg-error/10 px-4 py-3 text-sm text-txt-primary flex flex-wrap items-center gap-3">
           <AlertTriangle size={16} className="text-error shrink-0" />
