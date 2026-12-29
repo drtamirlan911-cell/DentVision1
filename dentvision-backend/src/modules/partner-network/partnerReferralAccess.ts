@@ -310,7 +310,7 @@ export async function validatePartnerReferralAssignment(
     : {};
   const agreementPriceRaw = agreementOverrides[String(service.id)];
   let partnerPriceMinorSnapshot: string | null = null;
-  if (typeof agreementPriceRaw === 'string' && /^\\d{1,15}$/.test(agreementPriceRaw)) {
+  if (typeof agreementPriceRaw === 'string' && /^[0-9]{1,15}$/.test(agreementPriceRaw)) {
     partnerPriceMinorSnapshot = BigInt(agreementPriceRaw).toString();
   } else if (mapping.priceMinorOverride != null) {
     partnerPriceMinorSnapshot = String(mapping.priceMinorOverride);

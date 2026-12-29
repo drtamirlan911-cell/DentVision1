@@ -45,6 +45,7 @@ import {
 } from '../finance/partner-finance-ledger.service.js';
 import { isMedicalLabDirectOrderingEligible, requiresMedicalLabPreparationConfirmation } from './medicalLabDirectOrdering.js';
 import { buildMedicalLabBarcode, isMedicalLabSpecimenTransitionAllowed, normalizeMedicalLabBarcode } from './medicalLabSpecimens.js';
+import { validatePartnerReferralAssignment } from '../partner-network/partnerReferralAccess.js';
 
 export const medicalLabLifecycleRouter = Router();
 medicalLabLifecycleRouter.use(authenticate);
@@ -68,8 +69,10 @@ export function isMedicalLabTransitionAllowed(from: string, to: string): boolean
 }
 
 type OrderRow = {
-  id: string; clinicId: string | null; patientId: string | null; treatmentCaseId: string | null;
-  labId: string | null; laboratoryBranchId: string | null; orderedByUserId: string; status: string; priority: string;
+  id: string; clinicId: string | null; clinicBranchId: string | null; patientId: string | null; treatmentCaseId: string | null;
+  labId: string | null; laboratoryBranchId: string | null; partnerConnectionId: string | null; partnerWorkLocationId: string | null;
+  partnerServiceMappingId: string | null; partnerAgreementId: string | null; partnerAgreementVersion: number | null;
+  partnerPriceMinorSnapshot: bigint | null; orderedByUserId: string; status: string; priority: string;
   notes: string | null; specimenType: string | null; collectedAt: Date | null;
   receivedAt: Date | null; resultReadyAt: Date | null; verifiedAt: Date | null;
   interpretation: string | null; metadata: unknown; accessionRequired: boolean; createdAt: Date; updatedAt: Date | null;
@@ -237,7 +240,7 @@ function jsonObject(value: unknown): Record<string, unknown> {
 
 async function getOrder(id: string): Promise<OrderRow | null> {
   const rows = await prisma.$queryRawUnsafe<OrderRow[]>(`
-    SELECT "id","clinicId","patientId","treatmentCaseId","labId","laboratoryBranchId","orderedByUserId","status","priority","notes","specimenType","collectedAt","receivedAt","resultReadyAt","verifiedAt","interpretation","metadata","accessionRequired","source","directCustomerName","directCustomerPhone","privacyNoticeAcceptedAt","identityVerifiedAt","identityVerifiedByUserId","sourceIntakeId","createdAt","updatedAt"
+    SELECT "id","clinicId","clinicBranchId","patientId","treatmentCaseId","labId","laboratoryBranchId","partnerConnectionId","partnerWorkLocationId","partnerServiceMappingId","partnerAgreementId","partnerAgreementVersion","partnerPriceMinorSnapshot","orderedByUserId","status","priority","notes","specimenType","collectedAt","receivedAt","resultReadyAt","verifiedAt","interpretation","metadata","accessionRequired","source","directCustomerName","directCustomerPhone","privacyNoticeAcceptedAt","identityVerifiedAt","identityVerifiedByUserId","sourceIntakeId","createdAt","updatedAt"
     FROM "medical_lab_orders" WHERE "id" = $1 LIMIT 1`, id);
   return rows[0] ?? null;
 }
@@ -1696,108 +1699,259 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
     if (caseId) { args.push(caseId); where.push(`o."treatmentCaseId" = $${args.length}`); }
     if (status && STATUSES.includes(status as any)) { args.push(status); where.push(`o."status" = $${args.length}`); }
     const rows = await prisma.$queryRawUnsafe<OrderRow[]>(`SELECT o.* FROM "medical_lab_orders" o WHERE ${where.join(' AND ')} ORDER BY o."createdAt" DESC LIMIT 200`, ...args);
-    return res.json({ ok: true, data: rows } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(rows) } satisfies ApiResponse);
   } catch (e: any) { return res.status(500).json({ ok: false, error: e.message || 'Не удалось получить медицинские анализы' } satisfies ApiResponse); }
 });
 
 medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = String(req.user?.clinicId || '');
-    if ((req.user as any)?.organizationType === 'LABORATORY' || !clinicId) return res.status(403).json({ ok: false, error: 'Действие доступно из клиники' });
-    if (req.body?.clinicId && String(req.body.clinicId) !== clinicId) return res.status(403).json({ ok: false, error: 'Нельзя создать направление в другом активном контексте' });
-    if (!(await assertClinicOrgAccess(req.user!, clinicId))) return res.status(403).json({ ok: false, error: 'Нет доступа к клинике' });
+    if ((req.user as any)?.organizationType === 'LABORATORY' || !clinicId) {
+      return res.status(403).json({ ok: false, error: 'Действие доступно из клиники' } satisfies ApiResponse);
+    }
+    if (req.body?.clinicId && String(req.body.clinicId) !== clinicId) {
+      return res.status(403).json({ ok: false, error: 'Нельзя создать направление в другом активном контексте' } satisfies ApiResponse);
+    }
+    if (!(await assertClinicOrgAccess(req.user!, clinicId))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к клинике' } satisfies ApiResponse);
+    }
     if (!(await ensureClinicSubscriptionWritableIfClinicActor(req, res, clinicId))) return;
-    const { patientId = null, treatmentCaseId = null, labId = null, priority = 'routine', notes = null, specimenType = null, tests = [], metadata = null } = req.body || {};
-    if (patientId) {
-      const role = String(req.user?.role || '').toUpperCase();
-      const branchIds = (req.user?.branchIds ?? []).filter(Boolean);
-      const patient = await prisma.patient.findFirst({
-        where: { id: String(patientId), clinicId, ...(['SUPERADMIN', 'OWNER', 'ADMIN'].includes(role) ? {} : { branchId: branchIds.length > 0 ? { in: branchIds } : '__NO_BRANCH_ACCESS__' }) },
-        select: { id: true },
+
+    const clinicBranchId = String(
+      req.body?.clinicBranchId || req.body?.branchId || req.user?.branchId || req.user?.assignedBranchId || '',
+    ).trim();
+    if (!clinicBranchId) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Перед созданием направления выберите филиал клиники.',
+        code: 'MEDICAL_LAB_CLINIC_BRANCH_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
+    if (req.user?.role === 'SUPERADMIN') {
+      const visibleBranch = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT branch."id"
+           FROM "branches" AS branch
+           LEFT JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+          WHERE branch."id" = $1
+            AND branch."active" = true
+            AND (
+              branch."clinic_id" = $2
+              OR (organization."type" = 'CLINIC' AND organization."originalType" = 'Clinic'
+                  AND organization."originalId" = $2 AND organization."archivedAt" IS NULL)
+            )
+          LIMIT 1`,
+        clinicBranchId,
+        clinicId,
+      );
+      if (!visibleBranch.length) {
+        return res.status(403).json({ ok: false, error: 'Филиал не принадлежит активной клинике или неактивен' } satisfies ApiResponse);
+      }
+    } else {
+      const branchAccess = await resolveClinicBranchAccess({
+        userId: req.user!.id,
+        clinicId,
+        organizationId: req.user?.organizationId,
+        role: String(req.user?.role || ''),
+        requestedBranchId: clinicBranchId,
       });
-      if (!patient) return res.status(400).json({ ok: false, error: 'Пациент не относится к выбранной клинике' });
-    }
-    if (treatmentCaseId) {
-      const cases = await prisma.$queryRawUnsafe<{ id: string; clinicId: string; patientId: string }[]>(`SELECT "id","clinicId","patientId" FROM "treatment_cases" WHERE "id"=$1 LIMIT 1`, String(treatmentCaseId));
-      if (!cases[0] || cases[0].clinicId !== clinicId || (patientId && cases[0].patientId !== String(patientId))) return res.status(400).json({ ok: false, error: 'Клинический кейс не принадлежит пациенту/клинике' });
-    }
-    if (labId) {
-      const normalizedLabId = String(labId);
-      const lab = await prisma.laboratory.findUnique({ where: { id: normalizedLabId }, select: { id: true, active: true } });
-      if (!lab?.active) return res.status(400).json({ ok: false, error: 'Медицинская лаборатория недоступна' });
-
-      // Patient data may be shared with self-service partner organizations only
-      // after both sides complete legal verification and establish an active
-      // bilateral relationship. Old organizations without lifecycle markers
-      // retain the pre-existing integration path.
-      const [clinicOrganization, partnerOrganization] = await Promise.all([
-        prisma.organization.findFirst({
-          where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
-          select: { id: true, settings: true },
-        }),
-        prisma.organization.findFirst({
-          where: { type: 'LABORATORY', originalType: 'Laboratory', originalId: normalizedLabId, archivedAt: null },
-          select: { id: true, settings: true },
-        }),
-      ]);
-      const lifecycleManaged = hasOrganizationVerificationLifecycle(clinicOrganization?.settings)
-        || hasOrganizationVerificationLifecycle(partnerOrganization?.settings);
-
-      if (lifecycleManaged) {
-        if (!clinicOrganization || !canExchangeClinicalReferralData(clinicOrganization.settings)) {
-          return res.status(409).json({
-            ok: false,
-            error: 'Передача направления с данными пациента откроется после завершения юридической проверки клиники. Кабинет и внутренние процессы можно настраивать отдельно.',
-            code: 'CLINIC_VERIFICATION_REQUIRED',
-          } satisfies ApiResponse);
-        }
-        if (!partnerOrganization || !canExchangeClinicalReferralData(partnerOrganization.settings)) {
-          return res.status(409).json({
-            ok: false,
-            error: 'Медицинская лаборатория сможет получать направления с данными пациентов после завершения юридической проверки. Каталог и самостоятельные обращения остаются отдельными процессами.',
-            code: 'MEDICAL_LAB_VERIFICATION_REQUIRED',
-          } satisfies ApiResponse);
-        }
-        const connection = await prisma.partnerConnection.findFirst({
-          where: {
-            clinicOrganizationId: clinicOrganization.id,
-            partnerOrganizationId: partnerOrganization.id,
-            status: 'ACTIVE',
-          },
-          select: { id: true },
-        });
-        if (!connection) {
-          return res.status(409).json({
-            ok: false,
-            error: 'Сначала подтвердите двустороннее сотрудничество между клиникой и лабораторией. Это не мешает лаборатории вести собственный кабинет и принимать самостоятельные обращения.',
-            code: 'PARTNER_CONNECTION_REQUIRED',
-          } satisfies ApiResponse);
-        }
+      if (!branchAccess || !branchAccess.allowedBranchIds.includes(clinicBranchId)) {
+        return res.status(403).json({ ok: false, error: 'Нет доступа к выбранному филиалу клиники' } satisfies ApiResponse);
       }
     }
-    const laboratoryBranchId = labId ? await resolveDefaultMedicalLabBranchId(String(labId)) : null;
+
+    let patientId = String(req.body?.patientId || '').trim() || null;
+    const treatmentCaseId = String(req.body?.treatmentCaseId || '').trim() || null;
+    if (treatmentCaseId) {
+      const cases = await prisma.$queryRawUnsafe<Array<{ id: string; clinicId: string; patientId: string | null }>>(
+        `SELECT "id","clinicId","patientId" FROM "treatment_cases" WHERE "id"=$1 LIMIT 1`,
+        treatmentCaseId,
+      );
+      const treatmentCase = cases[0];
+      if (!treatmentCase || treatmentCase.clinicId !== clinicId || (patientId && treatmentCase.patientId !== patientId)) {
+        return res.status(400).json({ ok: false, error: 'Клинический кейс не принадлежит выбранному пациенту или клинике' } satisfies ApiResponse);
+      }
+      patientId ||= treatmentCase.patientId;
+    }
+    if (!patientId) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Медицинское направление должно быть связано с пациентом или клиническим кейсом.',
+        code: 'MEDICAL_LAB_PATIENT_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
+    const patient = await prisma.patient.findFirst({
+      where: { id: patientId, clinicId, branchId: clinicBranchId },
+      select: { id: true },
+    });
+    if (!patient) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Пациент не относится к выбранному филиалу клиники.',
+        code: 'MEDICAL_LAB_PATIENT_BRANCH_MISMATCH',
+      } satisfies ApiResponse);
+    }
+
+    const labId = String(req.body?.labId || '').trim();
+    const priority = String(req.body?.priority || 'routine').trim() || 'routine';
+    const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim() : null;
+    const specimenType = typeof req.body?.specimenType === 'string' ? req.body.specimenType.trim() : null;
+    if (!labId) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Выберите медицинскую лабораторию из подтверждённой партнёрской сети.',
+        code: 'MEDICAL_LAB_PARTNER_ASSIGNMENT_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
+    const lab = await prisma.laboratory.findFirst({
+      where: { id: labId, active: true },
+      select: { id: true },
+    });
+    if (!lab) return res.status(404).json({ ok: false, error: 'Медицинская лаборатория недоступна' } satisfies ApiResponse);
+
+    const partnerAssignment = await validatePartnerReferralAssignment({
+      clinicId,
+      clinicBranchId,
+      labId,
+      partnerConnectionId: req.body?.partnerConnectionId ? String(req.body.partnerConnectionId) : null,
+      partnerWorkLocationId: req.body?.partnerWorkLocationId ? String(req.body.partnerWorkLocationId) : null,
+      partnerServiceMappingId: req.body?.partnerServiceMappingId ? String(req.body.partnerServiceMappingId) : null,
+      category: String(req.body?.category || ''),
+      studyType: String(req.body?.studyType || ''),
+    });
+    if (partnerAssignment.ok === false) {
+      return res.status(partnerAssignment.status).json({
+        ok: false,
+        error: partnerAssignment.error,
+        code: partnerAssignment.code,
+      } satisfies ApiResponse);
+    }
+
+    // The service mapping is the authority for which test may be ordered.
+    // Ignore caller-supplied test IDs/names and derive the single selected test
+    // from the exact mapping which passed connection, location and scope checks.
+    const selectedMapping = await prisma.partnerWorkLocationService.findFirst({
+      where: {
+        id: partnerAssignment.partnerServiceMappingId,
+        locationId: partnerAssignment.partnerWorkLocationId,
+        vertical: 'MEDICAL_LAB_TEST',
+        isActive: true,
+      },
+      select: {
+        laboratoryTest: {
+          select: { id: true, labId: true, name: true, active: true, price: true },
+        },
+      },
+    });
+    const selectedTest = selectedMapping?.laboratoryTest;
+    if (!selectedTest || !selectedTest.active || selectedTest.labId !== labId) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Выбранный анализ больше не опубликован в этой рабочей точке лаборатории.',
+        code: 'MEDICAL_LAB_SERVICE_CHANGED',
+      } satisfies ApiResponse);
+    }
+
+    const partnerLocation = await prisma.partnerWorkLocation.findFirst({
+      where: {
+        id: partnerAssignment.partnerWorkLocationId,
+        organizationId: partnerAssignment.partnerOrganizationId,
+        archivedAt: null,
+      },
+      select: { branchId: true },
+    });
+    if (!partnerLocation) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Рабочая точка партнёра больше недоступна.',
+        code: 'MEDICAL_LAB_LOCATION_CHANGED',
+      } satisfies ApiResponse);
+    }
+    const laboratoryBranchId = partnerLocation.branchId || await resolveDefaultMedicalLabBranchId(labId);
+    if (!laboratoryBranchId) {
+      return res.status(409).json({
+        ok: false,
+        error: 'У выбранной лаборатории не настроен активный операционный филиал.',
+        code: 'MEDICAL_LAB_PARTNER_BRANCH_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
+    const partnerPriceMinorSnapshot = partnerAssignment.partnerPriceMinorSnapshot == null
+      ? (selectedTest.price == null ? null : parseTengeToMinor(String(selectedTest.price)))
+      : BigInt(partnerAssignment.partnerPriceMinorSnapshot);
     const id = uid();
-    const requestedTests = Array.isArray(tests) ? tests : [];
-    const testIds = requestedTests.map((test: any) => test?.testId ? String(test.testId) : '').filter(Boolean);
-    const pricedTests = testIds.length
-      ? await prisma.laboratoryTest.findMany({ where: { id: { in: testIds }, active: true }, select: { id: true, labId: true, name: true, price: true } })
-      : [];
-    const pricedById = new Map(pricedTests.map((test) => [test.id, test]));
-    for (const test of requestedTests) {
-      if (!test?.testId) continue;
-      const catalog = pricedById.get(String(test.testId));
-      if (!catalog || (labId && catalog.labId !== String(labId))) return res.status(400).json({ ok: false, error: 'Анализ не принадлежит выбранной лаборатории' });
-    }
-    await prisma.$executeRawUnsafe(`INSERT INTO "medical_lab_orders" ("id","clinicId","patientId","treatmentCaseId","labId","laboratoryBranchId","orderedByUserId","status","priority","notes","specimenType","metadata","accessionRequired","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,'ordered',$8,$9,$10,$11,$12,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, id, clinicId, patientId ? String(patientId) : null, treatmentCaseId ? String(treatmentCaseId) : null, labId ? String(labId) : null, laboratoryBranchId, req.user!.id, String(priority), notes ? String(notes) : null, specimenType ? String(specimenType) : null, metadata ?? null, Boolean(labId));
-    for (const test of requestedTests) {
-      const catalog = test?.testId ? pricedById.get(String(test.testId)) : undefined;
-      const priceMinor = catalog?.price != null ? tengeToMinor(Number(catalog.price) || 0) : null;
-      await prisma.$executeRawUnsafe(`INSERT INTO "medical_lab_order_tests" ("id","orderId","testId","priceMinor","name","analyteCode","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, uid(), id, test.testId ? String(test.testId) : null, priceMinor, String(test.name || catalog?.name || 'Анализ'), test.analyteCode ? String(test.analyteCode) : null);
-    }
-    await recordEvent(id, clinicId, 'draft', 'ordered', req.user!.id);
-    publish('medicalLabOrder.created', { orderId: id, clinicId, patientId, treatmentCaseId, labId, userId: req.user!.id });
-    return res.status(201).json({ ok: true, data: await getOrder(id) } satisfies ApiResponse);
-  } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось создать направление в медицинскую лабораторию' } satisfies ApiResponse); }
+    const metadata = req.body?.metadata ?? null;
+
+    // Persist the order, its only approved test, and the initial lifecycle event
+    // in one transaction. The commercial snapshot is never recalculated later.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "medical_lab_orders"
+          ("id","clinicId","clinicBranchId","patientId","treatmentCaseId","labId","laboratoryBranchId",
+           "partnerConnectionId","partnerWorkLocationId","partnerServiceMappingId","partnerAgreementId",
+           "partnerAgreementVersion","partnerPriceMinorSnapshot","orderedByUserId","status","priority",
+           "notes","specimenType","metadata","accessionRequired","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ordered',$15,$16,$17,$18,$19,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+        id,
+        clinicId,
+        clinicBranchId,
+        patientId,
+        treatmentCaseId,
+        labId,
+        laboratoryBranchId,
+        partnerAssignment.partnerConnectionId,
+        partnerAssignment.partnerWorkLocationId,
+        partnerAssignment.partnerServiceMappingId,
+        partnerAssignment.partnerAgreementId,
+        partnerAssignment.partnerAgreementVersion,
+        partnerPriceMinorSnapshot,
+        req.user!.id,
+        priority,
+        notes,
+        specimenType,
+        metadata,
+        Boolean(labId),
+      );
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "medical_lab_order_tests"
+          ("id","orderId","testId","priceMinor","name","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+        uid(),
+        id,
+        selectedTest.id,
+        partnerPriceMinorSnapshot,
+        selectedTest.name,
+      );
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "medical_lab_events"
+          ("id","orderId","clinicId","fromStatus","toStatus","actorUserId","createdAt")
+         VALUES ($1,$2,$3,'draft','ordered',$4,CURRENT_TIMESTAMP)`,
+        uid(),
+        id,
+        clinicId,
+        req.user!.id,
+      );
+    });
+
+    publish('medicalLabOrder.created', {
+      orderId: id,
+      clinicId,
+      clinicBranchId,
+      patientId,
+      treatmentCaseId,
+      labId,
+      partnerConnectionId: partnerAssignment.partnerConnectionId,
+      partnerWorkLocationId: partnerAssignment.partnerWorkLocationId,
+      partnerServiceMappingId: partnerAssignment.partnerServiceMappingId,
+      userId: req.user!.id,
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(await getOrder(id)) } satisfies ApiResponse);
+  } catch (e: any) {
+    console.error('[medical-lab] order creation failed', safeErrorKind(e));
+    return res.status(400).json({ ok: false, error: e.message || 'Не удалось создать направление в медицинскую лабораторию' } satisfies ApiResponse);
+  }
 });
 
 medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
@@ -1823,13 +1977,14 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
     const isDirectLabOrder = !order.clinicId
       && order.source !== 'CLINIC_REFERRAL'
       && isLaboratoryWorkspace;
-    const visibleOrder = isLaboratoryWorkspace
-      ? {
-        ...order,
+    const visibleOrder = {
+      ...order,
+      partnerPriceMinorSnapshot: order.partnerPriceMinorSnapshot?.toString() ?? null,
+      ...(isLaboratoryWorkspace ? {
         directCustomerName: canReadDirectCustomerIdentity ? order.directCustomerName : null,
         directCustomerPhone: canReadDirectCustomerIdentity ? order.directCustomerPhone : null,
-      }
-      : order;
+      } : {}),
+    };
     const visibleTests = isLaboratoryWorkspace && !canReadFinancialDetails
       ? (tests as Array<Record<string, unknown>>).map((test) => ({ ...test, priceMinor: null }))
       : tests;

@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+const routes = read('dentvision-backend/src/modules/lab/medicalLab.routes.ts');
+const assignmentAccess = read('dentvision-backend/src/modules/partner-network/partnerReferralAccess.ts');
+const workspace = read('src/pages/diagnostics/MedicalLabWorkspace.tsx');
+const api = read('src/utils/medicalLabApi.ts');
+const migration = read('dentvision-backend/prisma/migrations/20261229200000_medical_lab_partner_network_assignment/migration.sql');
+
+describe('medical laboratory clinic partner-network assignment', () => {
+  it('requires a verified clinic branch and a patient belonging to that branch', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
+    const route = routes.slice(start, end);
+    expect(route).toContain('resolveClinicBranchAccess({');
+    expect(route).toContain('requestedBranchId: clinicBranchId');
+    expect(route).toContain('branchAccess.allowedBranchIds.includes(clinicBranchId)');
+    expect(route).toContain('where: { id: patientId, clinicId, branchId: clinicBranchId }');
+    expect(route).toContain('MEDICAL_LAB_PATIENT_BRANCH_MISMATCH');
+  });
+
+  it('validates active bilateral connection, verified location, published service and agreement before writing', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
+    const route = routes.slice(start, end);
+    expect(route).toContain('validatePartnerReferralAssignment({');
+    expect(route).toContain('partnerConnectionId:');
+    expect(route).toContain('partnerWorkLocationId:');
+    expect(route).toContain('partnerServiceMappingId:');
+    expect(route).toContain("vertical: 'MEDICAL_LAB_TEST'");
+    expect(route).toContain('partnerAssignment.partnerAgreementId');
+    expect(route).toContain('partnerAssignment.partnerAgreementVersion');
+    expect(route).toContain('partnerAssignment.partnerPriceMinorSnapshot');
+  });
+
+  it('derives the only permitted test from the verified service mapping, never from caller-supplied test ids', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
+    const route = routes.slice(start, end);
+    expect(route).toContain('const selectedTest = selectedMapping?.laboratoryTest');
+    expect(route).toContain('selectedTest.id');
+    expect(route).not.toContain('const requestedTests = Array.isArray(tests) ? tests : []');
+  });
+
+  it('stores assignment and tiyn snapshots in one transaction with the lifecycle event', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
+    const route = routes.slice(start, end);
+    expect(route).toContain('await prisma.$transaction(async (tx) =>');
+    expect(route).toContain('"partnerConnectionId"');
+    expect(route).toContain('"partnerAgreementVersion"');
+    expect(route).toContain('"partnerPriceMinorSnapshot"');
+    expect(route).toContain('partnerPriceMinorSnapshot,');
+    expect(route).toContain('await tx.$executeRawUnsafe');
+    expect(route).toContain("publish('medicalLabOrder.created'");
+    expect(migration).toContain('medical_lab_orders_partner_assignment_complete_check');
+  });
+
+  it('uses the clinic-selected branch and verified partner service in the UI', () => {
+    expect(workspace).toContain('getPartnerReferralAssignmentOptions(clinicOrganizationId, clinicBranchId)');
+    expect(workspace).toContain("service.vertical === 'MEDICAL_LAB_TEST'");
+    expect(workspace).toContain('partnerConnectionId: String(selectedPartnerChoice.partner.connectionId)');
+    expect(workspace).toContain('partnerWorkLocationId: String(selectedPartnerChoice.location.locationId)');
+    expect(workspace).toContain('partnerServiceMappingId: String(selectedPartnerChoice.service.mappingId)');
+    expect(workspace).not.toContain('setTestName');
+    expect(api).toContain('clinicBranchId: string');
+    expect(api).toContain('partnerServiceMappingId: string');
+  });
+
+  it('parses numeric agreement overrides as digit-only tiyn amounts', () => {
+    expect(assignmentAccess).toContain('/^[0-9]{1,15}$/.test(agreementPriceRaw)');
+    expect(assignmentAccess).not.toContain('/^\\d{1,15}$/.test(agreementPriceRaw)');
+  });
+});

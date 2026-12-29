@@ -182,7 +182,7 @@ export const listMedicalLabOrders = (params: { patientId?: string; caseId?: stri
   return request<MedicalLabOrder[]>(`/orders${q.toString() ? `?${q}` : ''}`);
 };
 export const getMedicalLabOrder = (id: string) => request<MedicalLabDetail>(`/orders/${id}`);
-export const createMedicalLabOrder = (body: { patientId?: string; treatmentCaseId?: string; labId?: string; priority?: string; notes?: string; specimenType?: string; tests?: Array<{ name: string; testId?: string; analyteCode?: string }>; metadata?: unknown }) => request<MedicalLabOrder>('/orders', { method: 'POST', body: JSON.stringify(body) });
+export const createMedicalLabOrder = (body: { patientId?: string; treatmentCaseId?: string; clinicBranchId: string; labId: string; partnerConnectionId: string; partnerWorkLocationId: string; partnerServiceMappingId: string; category: string; studyType: string; priority?: string; notes?: string; specimenType?: string; metadata?: unknown }) => request<MedicalLabOrder>('/orders', { method: 'POST', body: JSON.stringify(body) });
 export const updateMedicalLabStatus = (id: string, status: MedicalLabStatus, note?: string) => request<MedicalLabOrder>(`/orders/${id}/status`, { method: 'POST', body: JSON.stringify({ status, note }) });
 export const saveMedicalLabResults = (id: string, results: Array<Partial<MedicalLabTest> & { id: string }>) => request<MedicalLabOrder>(`/orders/${id}/results`, { method: 'POST', body: JSON.stringify({ results }) });
 export const performMedicalLabQualityControl = (id: string, decision: 'passed' | 'failed', note?: string) =>

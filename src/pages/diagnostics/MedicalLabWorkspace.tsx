@@ -21,7 +21,7 @@ import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
 import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
-import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
+import { apiRequest, createPayment, confirmPayment, getPayment, listBranches, getPartnerReferralAssignmentOptions } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabFinanceLedger, getMedicalLabFinancePeriodCloses, recordMedicalLabFinanceRefund, closeMedicalLabFinancePeriod, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabPayment, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
@@ -51,6 +51,60 @@ export default function MedicalLabWorkspace() {
   const { activeWorkspace, user, effectiveRole, role } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
   const isLaboratoryWorkspace = isMedicalLabWorkspaceScope(activeScopeType);
+  const isClinicWorkspace = activeScopeType === 'CLINIC';
+  const clinicOrganizationId = String(activeWorkspace?.organizationId || context.organizationId || '');
+  const clinicEntityId = String(activeWorkspace?.scopeId || user?.clinicId || '');
+  const [clinicBranchId, setClinicBranchId] = useState(
+    String(context.branchId || activeWorkspace?.branchId || (user as any)?.branchId || ''),
+  );
+  const clinicBranchesQuery = useQuery({
+    queryKey: ['medical-lab-clinic-branches', user?.id, clinicOrganizationId, clinicEntityId],
+    queryFn: () => listBranches({
+      organizationId: clinicOrganizationId || undefined,
+      clinicId: clinicEntityId || undefined,
+    }),
+    enabled: isClinicWorkspace && Boolean(clinicOrganizationId || clinicEntityId),
+  });
+  useEffect(() => {
+    const branches = clinicBranchesQuery.data || [];
+    if (!branches.length) return;
+    setClinicBranchId((current) => {
+      if (current && branches.some((branch: any) => String(branch.id) === current)) return current;
+      const defaults = branches.filter((branch: any) => branch.isDefault === true);
+      if (defaults.length === 1) return String(defaults[0].id);
+      if (branches.length === 1) return String(branches[0].id);
+      return '';
+    });
+  }, [clinicBranchesQuery.data, clinicOrganizationId, clinicEntityId]);
+  const clinicPartnerAssignmentsQuery = useQuery({
+    queryKey: ['medical-lab-clinic-partner-options', user?.id, clinicOrganizationId, clinicBranchId],
+    queryFn: () => getPartnerReferralAssignmentOptions(clinicOrganizationId, clinicBranchId),
+    enabled: isClinicWorkspace && Boolean(clinicOrganizationId && clinicBranchId),
+    staleTime: 30_000,
+  });
+  const clinicPartnerChoices = useMemo(() => (
+    (clinicPartnerAssignmentsQuery.data || []).flatMap((partner: any) => (
+      (partner.locations || []).flatMap((location: any) => (
+        (location.services || [])
+          .filter((service: any) => service.vertical === 'MEDICAL_LAB_TEST')
+          .map((service: any) => {
+            const priceLabel = service.priceMinor == null ? ' · цена уточняется' : ` · ${formatMinor(service.priceMinor)}`;
+            const cityLabel = location.city ? ` · ${location.city}` : '';
+            return {
+              value: String(service.mappingId),
+              label: `${partner.partner.name} · ${location.locationName}${cityLabel} — ${service.name}${priceLabel}`,
+              partner,
+              location,
+              service,
+            };
+          })
+      ))
+    ))
+  ), [clinicPartnerAssignmentsQuery.data]);
+  const [selectedPartnerServiceId, setSelectedPartnerServiceId] = useState('');
+  const selectedPartnerChoice = clinicPartnerChoices.find(
+    (choice: any) => choice.value === selectedPartnerServiceId,
+  ) || null;
   const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
     .toLowerCase().split(',').map((value) => value.trim()).filter(Boolean);
   const queryClient = useQueryClient();
@@ -130,8 +184,8 @@ export default function MedicalLabWorkspace() {
     },
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [testName, setTestName] = useState('');
   const [specimenType, setSpecimenType] = useState('');
+  useEffect(() => { setSelectedPartnerServiceId(''); }, [clinicBranchId]);
   const [interpretation, setInterpretation] = useState('');
   const [qualityNote, setQualityNote] = useState('');
   const [containerType, setContainerType] = useState('Вакуумная пробирка');
@@ -373,7 +427,35 @@ export default function MedicalLabWorkspace() {
       refresh();
     },
   });
-  const createMutation = useMutation({ mutationFn: () => createMedicalLabOrder({ patientId: context.patientId || undefined, treatmentCaseId: context.caseId || undefined, specimenType: specimenType || undefined, tests: [{ name: testName.trim() }] }), onSuccess: (order) => { setSelectedId(order.id); setTestName(''); setSpecimenType(''); setCreating(false); refresh(); } });
+  const createMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedPartnerChoice || !clinicBranchId) {
+        throw new Error('Выберите филиал клиники, лабораторию и опубликованный анализ.');
+      }
+      if (!context.patientId && !context.caseId) {
+        throw new Error('Откройте направление из карточки пациента или клинического кейса.');
+      }
+      return createMedicalLabOrder({
+        patientId: context.patientId || undefined,
+        treatmentCaseId: context.caseId || undefined,
+        clinicBranchId,
+        labId: String(selectedPartnerChoice.partner.partner.legacyId),
+        partnerConnectionId: String(selectedPartnerChoice.partner.connectionId),
+        partnerWorkLocationId: String(selectedPartnerChoice.location.locationId),
+        partnerServiceMappingId: String(selectedPartnerChoice.service.mappingId),
+        category: String(selectedPartnerChoice.service.category || ''),
+        studyType: String(selectedPartnerChoice.service.name || ''),
+        specimenType: specimenType.trim() || undefined,
+      });
+    },
+    onSuccess: (order) => {
+      setSelectedId(order.id);
+      setSpecimenType('');
+      setSelectedPartnerServiceId('');
+      setCreating(false);
+      refresh();
+    },
+  });
   const orders = listQuery.data ?? EMPTY_ORDERS;
   const selected = detailQuery.data;
   const capabilities = selected?.capabilities || [];
@@ -734,8 +816,39 @@ export default function MedicalLabWorkspace() {
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <Card data-onboarding="medical-lab-orders" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
-          <div className="flex items-center justify-between gap-3 border-b border-bdr-subtle px-5 py-4"><div className="min-w-0"><div className="text-sm font-semibold text-txt-primary">{activeQueue && activeQueue.id !== 'all' ? activeQueue.label : 'Поток исследований'}</div><div className="text-xs text-txt-muted">{listQuery.isLoading ? 'Загружаем направления…' : visibleOrders.length === orders.length ? orders.length : `${visibleOrders.length} из ${orders.length}`} направлений в текущем контексте</div></div>{!isLaboratoryWorkspace && <Button className="min-h-11 shrink-0" onClick={() => setCreating((v) => !v)}><Plus className="mr-2 h-4 w-4" />Новое направление</Button>}</div>
-          {creating && <div className="border-b border-bdr-subtle bg-surface-2 p-5"><div className="grid gap-3 md:grid-cols-2"><input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="Название анализа" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><input value={specimenType} onChange={(e) => setSpecimenType(e.target.value)} placeholder="Тип биоматериала" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /></div><div className="mt-3 flex justify-end"><Button disabled={!testName.trim() || createMutation.isPending} onClick={() => createMutation.mutate()}>Создать направление</Button></div></div>}
+          <div className="flex items-center justify-between gap-3 border-b border-bdr-subtle px-5 py-4"><div className="min-w-0"><div className="text-sm font-semibold text-txt-primary">{activeQueue && activeQueue.id !== 'all' ? activeQueue.label : 'Поток исследований'}</div><div className="text-xs text-txt-muted">{listQuery.isLoading ? 'Загружаем направления…' : visibleOrders.length === orders.length ? orders.length : `${visibleOrders.length} из ${orders.length}`} направлений в текущем контексте</div></div>{isClinicWorkspace && <Button className="min-h-11 shrink-0" onClick={() => setCreating((v) => !v)}><Plus className="mr-2 h-4 w-4" />Новое направление</Button>}</div>
+          {creating && isClinicWorkspace && <div className="border-b border-bdr-subtle bg-surface-2 p-5 space-y-3">
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="space-y-1 text-xs text-txt-secondary">
+                <span>Филиал клиники</span>
+                <select value={clinicBranchId} onChange={(event) => setClinicBranchId(event.target.value)} disabled={clinicBranchesQuery.isLoading} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                  <option value="">Выберите филиал</option>
+                  {(clinicBranchesQuery.data || []).map((branch: any) => <option key={branch.id} value={branch.id}>{branch.name}{branch.city ? ` · ${branch.city}` : ''}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs text-txt-secondary">
+                <span>Лаборатория и опубликованный анализ</span>
+                <select value={selectedPartnerServiceId} onChange={(event) => setSelectedPartnerServiceId(event.target.value)} disabled={!clinicBranchId || clinicPartnerAssignmentsQuery.isLoading} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                  <option value="">Выберите партнёра и анализ</option>
+                  {clinicPartnerChoices.map((choice: any) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs text-txt-secondary md:col-span-2">
+                <span>Тип биоматериала</span>
+                <input value={specimenType} onChange={(event) => setSpecimenType(event.target.value)} maxLength={120} placeholder="Например, венозная кровь" className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+              </label>
+            </div>
+            {clinicBranchesQuery.isError && <p role="alert" className="text-xs text-status-danger">Не удалось загрузить филиалы клиники. Повторите загрузку или проверьте доступ.</p>}
+            {!clinicBranchesQuery.isLoading && (clinicBranchesQuery.data || []).length === 0 && <p className="text-xs text-txt-muted">У клиники нет доступных активных филиалов. Создайте или активируйте филиал, прежде чем оформлять направление.</p>}
+            {clinicPartnerAssignmentsQuery.isLoading && clinicBranchId && <p role="status" className="text-xs text-txt-muted">Проверяем подтверждённые связи, рабочие точки и опубликованные анализы…</p>}
+            {clinicPartnerAssignmentsQuery.isError && <p role="alert" className="text-xs text-status-danger">Не удалось загрузить согласованные услуги партнёров.</p>}
+            {!clinicPartnerAssignmentsQuery.isLoading && clinicBranchId && clinicPartnerChoices.length === 0 && <p className="text-xs text-txt-muted">Для выбранного филиала пока нет активных медицинских лабораторий с опубликованными и согласованными услугами.</p>}
+            {!context.patientId && !context.caseId && <p className="text-xs text-status-warning">Откройте этот раздел из карточки пациента или клинического кейса, чтобы привязать направление к медицинской записи.</p>}
+            {selectedPartnerChoice && <p className="text-xs text-txt-secondary">Зафиксируем согласованную цену: {selectedPartnerChoice.service.priceMinor == null ? 'по действующему тарифу лаборатории' : formatMinor(selectedPartnerChoice.service.priceMinor)}. Снимок партнёрского соглашения сохранится в направлении.</p>}
+            <div className="flex justify-end">
+              <Button disabled={!clinicBranchId || !selectedPartnerChoice || (!context.patientId && !context.caseId) || createMutation.isPending} onClick={() => createMutation.mutate()}>Создать направление</Button>
+            </div>
+          </div>}
           <div className="divide-y divide-bdr-subtle">
             {listQuery.isLoading ? (
               <div
