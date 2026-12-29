@@ -1840,7 +1840,7 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
       },
       select: {
         laboratoryTest: {
-          select: { id: true, labId: true, name: true, active: true, price: true },
+          select: { id: true, labId: true, name: true, category: true, active: true, price: true },
         },
       },
     });
