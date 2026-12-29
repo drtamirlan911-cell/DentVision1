@@ -12,7 +12,6 @@ import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
 import { assertClinicOrgAccess } from '../../lib/orgContext.js';
-import { canExchangeClinicalReferralData, hasOrganizationVerificationLifecycle } from '../partner-network/partnerReferralVerification.js';
 import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
@@ -1884,9 +1883,90 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
     const id = uid();
     const metadata = req.body?.metadata ?? null;
 
-    // Persist the order, its only approved test, and the initial lifecycle event
-    // in one transaction. The commercial snapshot is never recalculated later.
-    await prisma.$transaction(async (tx) => {
+    // Re-check the live connection, scope, location, service and agreement
+    // under the same transaction that writes the order. A concurrent pause,
+    // scope change, publication change or agreement activation cannot race
+    // the clinical patient-data handoff.
+    const assignmentCategories = [
+      String(req.body?.category || ''),
+      String(selectedTest.category || ''),
+      'MEDICAL_LAB_TEST',
+      String(selectedTest.name || ''),
+    ].map((value) => value.trim().toLocaleLowerCase('ru-RU')).filter(Boolean);
+    const assignmentStillCurrent = await prisma.$transaction(async (tx) => {
+      const [liveConnection, liveLocation, liveService, liveAgreement, liveScopes] = await Promise.all([
+        tx.partnerConnection.findFirst({
+          where: {
+            id: partnerAssignment.partnerConnectionId,
+            clinicOrganizationId: partnerAssignment.clinicOrganizationId,
+            partnerOrganizationId: partnerAssignment.partnerOrganizationId,
+            status: 'ACTIVE',
+          },
+          select: { id: true },
+        }),
+        tx.partnerWorkLocation.findFirst({
+          where: {
+            id: partnerAssignment.partnerWorkLocationId,
+            organizationId: partnerAssignment.partnerOrganizationId,
+            archivedAt: null,
+            publicationStatus: 'VERIFIED',
+            OR: [
+              { locationType: { not: 'HOSTED_AT_CLINIC' } },
+              { locationType: 'HOSTED_AT_CLINIC', hostApprovalStatus: 'APPROVED', hostOrganization: { is: { archivedAt: null } } },
+            ],
+            AND: [
+              {
+                OR: [
+                  { locationType: { not: 'OWN_BRANCH' } },
+                  { locationType: 'OWN_BRANCH', branch: { is: { active: true, organizationId: partnerAssignment.partnerOrganizationId } } },
+                ],
+              },
+            ],
+          },
+          select: { id: true },
+        }),
+        tx.partnerWorkLocationService.findFirst({
+          where: {
+            id: partnerAssignment.partnerServiceMappingId,
+            locationId: partnerAssignment.partnerWorkLocationId,
+            vertical: 'MEDICAL_LAB_TEST',
+            isActive: true,
+            laboratoryTest: { is: { id: selectedTest.id, labId, active: true } },
+          },
+          select: { id: true },
+        }),
+        tx.partnerAgreement.findFirst({
+          where: { connectionId: partnerAssignment.partnerConnectionId, status: 'ACTIVE' },
+          orderBy: { version: 'desc' },
+          select: { id: true, version: true },
+        }),
+        tx.$queryRawUnsafe<Array<{ id: string }>>(
+          `SELECT scope."id"
+             FROM "partner_connection_scopes" AS scope
+            WHERE scope."connection_id" = $1
+              AND scope."active" = true
+              AND (scope."clinic_branch_id" IS NULL OR scope."clinic_branch_id" = $2)
+              AND (scope."partner_work_location_id" IS NULL OR scope."partner_work_location_id" = $3)
+              AND (
+                cardinality(scope."service_categories") = 0
+                OR EXISTS (
+                  SELECT 1
+                    FROM unnest(scope."service_categories") AS category(value)
+                   WHERE lower(category.value) = '*'
+                      OR lower(category.value) = ANY($4::text[])
+                )
+              )
+            LIMIT 1`,
+          partnerAssignment.partnerConnectionId,
+          clinicBranchId,
+          partnerAssignment.partnerWorkLocationId,
+          assignmentCategories,
+        ),
+      ]);
+      const agreementMatches = (liveAgreement?.id || null) === partnerAssignment.partnerAgreementId
+        && (liveAgreement?.version || null) === partnerAssignment.partnerAgreementVersion;
+      if (!liveConnection || !liveLocation || !liveService || !liveScopes.length || !agreementMatches) return false;
+
       await tx.$executeRawUnsafe(
         `INSERT INTO "medical_lab_orders"
           ("id","clinicId","clinicBranchId","patientId","treatmentCaseId","labId","laboratoryBranchId",
@@ -1933,7 +2013,15 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
         clinicId,
         req.user!.id,
       );
+      return true;
     });
+    if (!assignmentStillCurrent) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Условия партнёрской связи изменились во время оформления. Обновите список услуг и повторите попытку.',
+        code: 'MEDICAL_LAB_PARTNER_ASSIGNMENT_CHANGED',
+      } satisfies ApiResponse);
+    }
 
     publish('medicalLabOrder.created', {
       orderId: id,

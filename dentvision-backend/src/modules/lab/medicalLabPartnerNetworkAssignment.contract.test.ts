@@ -33,6 +33,10 @@ describe('medical laboratory clinic partner-network assignment', () => {
     expect(route).toContain('partnerAssignment.partnerAgreementId');
     expect(route).toContain('partnerAssignment.partnerAgreementVersion');
     expect(route).toContain('partnerAssignment.partnerPriceMinorSnapshot');
+    expect(route).toContain('tx.partnerConnection.findFirst');
+    expect(route).toContain('tx.partnerWorkLocationService.findFirst');
+    expect(route).toContain('tx.partnerAgreement.findFirst');
+    expect(route).toContain('MEDICAL_LAB_PARTNER_ASSIGNMENT_CHANGED');
   });
 
   it('derives the only permitted test from the verified service mapping, never from caller-supplied test ids', () => {
