@@ -22,6 +22,7 @@ import { useIam } from '@/iam'
 import * as api from '@/utils/api'
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext'
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow'
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
 
 import { diagnosticWorkspaceRoleLabel, WORKSPACES, type OrgKind } from './config'
 import { Pipeline } from './Pipeline'
@@ -477,6 +478,21 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
               {activeTab === 'modalities' && kind === 'CENTER' && <ModalitiesTab config={config} orgId={orgId} />}
               {activeTab === 'online-bookings' && kind === 'CENTER' && <OnlineBookingsTab centerId={orgId} />}
               {activeTab === 'cashier' && <CashierTab config={config} orgId={orgId} />}
+              {activeTab === 'referrals' && kind === 'CENTER' && (
+                <WorkflowCoachCard
+                  topic="diagnosticReferral"
+                  title="Направление: от отправки до выданного результата"
+                  summary="Клиника и диагностический центр должны одинаково понимать этап заказа. Следующее действие зависит от принятия и фактического выполнения исследования."
+                  steps={[
+                    { title: "Проверьте отправленное направление", detail: "Отправка не означает принятие. Центр сверяет данные пациента, исследование и полноту направления; при необходимости запрашивает уточнение." },
+                    { title: "Подтвердите принятие и назначьте исследование", detail: "После принятия согласуйте условия, время, оборудование и ответственного. Не начинайте исследование по неполному или неоднозначному направлению." },
+                    { title: "Проведите исследование и подготовьте заключение", detail: "Отметьте фактическое выполнение, загрузите материалы и передайте их уполномоченному радиологу для оформления и подписи заключения." },
+                    { title: "Проверьте и передайте результат", detail: "После проверки подписи используйте штатную выдачу и убедитесь, что клиника получила финальную версию заключения." },
+                  ]}
+                  warning="SENT не равно ACCEPTED, COMPLETED не равно REVIEWED, а REVIEWED не равно DELIVERED. Не закрывайте направление только по факту отправки."
+                  className="mb-4"
+                />
+              )}
               {activeTab === 'referrals' && (
                 <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
               )}
