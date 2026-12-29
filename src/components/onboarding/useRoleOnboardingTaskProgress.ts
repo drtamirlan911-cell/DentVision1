@@ -40,6 +40,7 @@ export function useRoleOnboardingTaskProgress({
 
   return {
     isTaskVerified,
+    isTaskConfirmed,
     isTaskDone,
     markTaskConfirmed,
     completedCount: tasks.filter((item) => isTaskDone(item.id)).length,
