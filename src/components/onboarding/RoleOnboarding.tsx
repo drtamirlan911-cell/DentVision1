@@ -339,13 +339,27 @@ export function RoleOnboarding() {
 
   const completed = progress.completedSteps || [];
   const completedBusinessProcessIds = completed.filter((id) => id.startsWith("guide.")).map((id) => id.slice("guide.".length));
-  const completedCount = localizedScenario.tasks.filter((item) => completed.includes(item.id)).length;
+  const isTaskVerified = (taskId: string) => completed.includes("verified." + taskId);
+  const isTaskConfirmed = (taskId: string) => completed.includes(taskId);
+  const isTaskDone = (taskId: string) => isTaskVerified(taskId) || isTaskConfirmed(taskId);
+  const completedCount = localizedScenario.tasks.filter((item) => isTaskDone(item.id)).length;
   const taskCount = localizedScenario.tasks.length;
   const percentage = taskCount ? Math.round((completedCount / taskCount) * 100) : 100;
-  const nextTask = localizedScenario.tasks.find((item) => !completed.includes(item.id));
+  const nextTask = localizedScenario.tasks.find((item) => !isTaskDone(item.id));
+
+  useEffect(() => {
+    const handleTaskVerified = (event: Event) => {
+      const taskId = (event as CustomEvent<{ taskId?: unknown }>).detail?.taskId;
+      if (typeof taskId !== "string" || !localizedScenario.tasks.some((item) => item.id === taskId)) return;
+      const verifiedId = "verified." + taskId;
+      if (!completed.includes(verifiedId)) persist({ completedStep: verifiedId, currentStep: "checklist" });
+    };
+    window.addEventListener("dentvision:onboarding:task-verified", handleTaskVerified);
+    return () => window.removeEventListener("dentvision:onboarding:task-verified", handleTaskVerified);
+  }, [localizedScenario.tasks, completed, persist]);
 
   const markTaskComplete = (item: RoleOnboardingTask) => {
-    if (!completed.includes(item.id)) persist({ completedStep: item.id, currentStep: "checklist" });
+    if (!isTaskDone(item.id)) persist({ completedStep: item.id, currentStep: "checklist" });
   };
 
   const openBusinessGuide = () => {
@@ -751,20 +765,24 @@ export function RoleOnboarding() {
                 <p className="mb-3 text-xs leading-5 text-txt-secondary">{localizedScenario.setupIntro}</p>
                 <p className="mb-3 rounded-xl border border-bdr-subtle bg-surface-2/60 px-3 py-2 text-[11px] leading-5 text-txt-muted">{t("onboarding.checklist.disclaimer")}</p>
                 {localizedScenario.tasks.map((item) => {
-                  const done = completed.includes(item.id);
+                  const verified = isTaskVerified(item.id);
+                  const done = isTaskDone(item.id);
                   return (
                     <div key={item.id} className="flex items-start gap-2.5 border-t border-bdr-subtle py-3 first:border-t-0 first:pt-0">
                       <button
                         type="button"
                         onClick={() => markTaskComplete(item)}
-                        aria-label={done ? t("onboarding.checklist.completedLabel", { task: item.title }) : t("onboarding.checklist.markCompleteLabel", { task: item.title })}
+                        aria-label={verified ? t("onboarding.checklist.verifiedLabel", { task: item.title }) : done ? t("onboarding.checklist.completedLabel", { task: item.title }) : t("onboarding.checklist.markCompleteLabel", { task: item.title })}
                         aria-pressed={done}
+                        disabled={verified}
                         className={"mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors " + (done ? "border-dv-gold bg-dv-gold text-dv-gold-on" : "border-bdr-strong text-transparent hover:border-dv-gold")}
                       >
                         <Check size={12} />
                       </button>
                       <div className="min-w-0 flex-1">
-                        <p className={"text-xs font-semibold leading-5 " + (done ? "text-txt-muted line-through" : "text-txt-primary")}>{item.title}</p>
+                        <p className={"text-xs font-semibold leading-5 " + (verified ? "text-success" : done ? "text-txt-muted line-through" : "text-txt-primary")}>{item.title}</p>
+                        {verified && <p className="mt-0.5 text-[10px] font-semibold text-success">{t("onboarding.checklist.verifiedBySystem")}</p>}
+                        {done && !verified && <p className="mt-0.5 text-[10px] font-medium text-txt-muted">{t("onboarding.checklist.confirmedByYou")}</p>}
                         <p className="mt-0.5 text-[11px] leading-4 text-txt-muted">{item.description}</p>
                         <div className="mt-1.5">{enterLink(item)}</div>
                       </div>
