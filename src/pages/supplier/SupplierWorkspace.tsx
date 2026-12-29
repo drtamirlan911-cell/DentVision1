@@ -24,7 +24,7 @@ import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
-import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
 import { canAccessSupplierWorkspaceTab, canManageSupplierCashbackRules, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
@@ -88,7 +88,8 @@ const severityClass: Record<string, string> = {
 export default function SupplierWorkspace() {
   const prefersReducedMotion = useReducedMotion()
   const toast = useToast()
-  const { activeWorkspace } = useAuth()
+  const { activeWorkspace, user, effectiveRole, role } = useAuth()
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') })
   const [loading, setLoading] = useState(true)
   const [contexts, setContexts] = useState<SupplierCtx[]>([])
   const [contextsLoadError, setContextsLoadError] = useState(false)
@@ -536,7 +537,7 @@ export default function SupplierWorkspace() {
         imageUrl: form.imageUrl || undefined,
       })
       if (!isSupplierTokenCurrent(token)) return
-      reportRoleOnboardingTaskVerified('supplier.catalog')
+      reportRoleOnboardingTaskVerified('supplier.catalog', onboardingContextIdentity)
       toast.success('Товар добавлен')
       setAddOpen(false)
       setForm({ name: '', price: '', stock: '', category: '', description: '', imageUrl: '' })
@@ -651,7 +652,7 @@ export default function SupplierWorkspace() {
     setDeliverySaving(true)
     try {
       await api.supplierWs.confirmDelivery(token, deliveryOrder.id, deliveryForm)
-      reportRoleOnboardingTaskVerified('supplier.orders')
+      reportRoleOnboardingTaskVerified('supplier.orders', onboardingContextIdentity)
       if (!isSupplierTokenCurrent(token)) return
       toast.success('Вручение подтверждено')
       setDeliveryOrder(null)
