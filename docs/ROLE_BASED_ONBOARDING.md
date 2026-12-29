@@ -60,10 +60,28 @@ The guide deliberately teaches real process boundaries found in the workspace im
 
 A user can mark a route as learned. These acknowledgements are stored as allowlisted `guide.*` progress IDs in the same server-verified user/workspace/role/branch context. They are not evidence that the underlying business operation has been performed. The server rejects arbitrary IDs.
 
+## Contextual workflow guidance inside workspaces
+
+The standalone business guide is complemented by compact, expandable guidance at the exact points where operators make high-impact transitions. These cards are deliberately collapsed by default and do not block the workspace.
+
+Current placements:
+- Diagnostic centre referral queue: sent → accepted → study → signed report → reviewed → delivered.
+- Medical laboratory direct intake: enquiry → test-policy and prescription check → customer contact/preparation → order conversion.
+- Medical laboratory order queue: specimen receipt → processing/QC → independent validator → result release.
+- Dental laboratory production board: complete technical brief → production/try-in/correction → QC/remake → dispatch/proof of delivery.
+- Supplier sales, returns and delivery: stock/payment/fulfilment; claim response vs. financial refund; delivery zones vs. actual shipment and handover.
+- Employer candidate pipeline: organisation verification → vacancy → application → interview response → offer → separate employment contract.
+- Academy course list: draft requirements → publication → enrolment/access → archive while preserving learner history.
+- Clinic cashier/accounting workspace: service and price → payment type → QR provider confirmation → reconciliation; accountant-specific receipt/debt/expense/period-close guidance.
+
+The card content is available in Russian, English and Kazakh under `onboarding.coach`. It explains the process only; opening or reading the card never performs an action, changes a business status or grants permissions. Each card uses the same responsive surface, reduced-motion handling, keyboard-accessible expand/collapse control and a warning that calls out the most important status boundary.
+
 ## Additional tests
 
 - `src/lib/roleBusinessProcesses.test.ts`: role-specific process coverage, including clinic role splits, medical/dental lab distinctions, seller-vs-owner guidance, and operational pitfalls.
 - `src/components/onboarding/RoleOnboarding.test.tsx`: opens the business guide from welcome and checks that learned progress is persisted.
+- `src/components/onboarding/WorkflowCoachCard.test.tsx`: checks that contextual guidance stays compact until requested, expands/collapses accessibly and does not imply that reading performs an operation.
+- `src/lib/workflowCoachLocalization.test.ts`: checks that every live workflow-coach string exists in RU/EN/KZ.
 - `dentvision-backend/src/modules/onboarding/onboarding.routes.test.ts`: guide process IDs are accepted only through the fixed server allowlist.
 - `e2e/tests/role-onboarding.spec.ts`: opening the guide, learning a clinic process, returning to the unfinished setup and resuming it is part of the responsive E2E journey.
 
