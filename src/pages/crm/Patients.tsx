@@ -34,6 +34,7 @@ import { extractPaymentQrUrl } from '@/utils/paymentQr'
 import type { Patient, Appointment, Clinic, User as UserType, RoleInfo } from '../../types'
 import { usePatientStore } from '@/store/patient.store'
 import { AiInsightCard } from '@/components/patient/AiInsightCard'
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
 
 const CAT_CFG = PATIENT_CATEGORY
 
@@ -1232,6 +1233,22 @@ export default function Patients() {
           )}
         </div>
       </div>
+
+      {canReadClinicalChart && (
+        <WorkflowCoachCard
+          topic="clinicPatientRecord"
+          title="Карта пациента: одна запись, клинический итог и план лечения"
+          summary="Корректная история начинается с одной карточки пациента и продолжается только подтверждёнными клиническими событиями."
+          steps={[
+            { title: "Сначала найдите существующую карточку", detail: "Поищите по ИИН, телефону и ФИО с учётом доступных полей. Проверьте возможные дубликаты и используйте существующую карточку, если это тот же человек." },
+            { title: "Сверьте личность и контактные данные", detail: "Перед изменением медицинских данных убедитесь, что открыта правильная карточка. Учитывайте доступ к персональным и межклиническим данным: согласие и разрешения не следует обходить." },
+            { title: "Зафиксируйте фактический клинический результат", detail: "Врач записывает жалобы, осмотр, диагноз, назначения и реально выполненные процедуры. Не подменяйте клиническую запись свободным комментарием." },
+            { title: "Разделите план и выполненную работу", detail: "План лечения описывает рекомендуемые будущие этапы. Отмечайте процедуру выполненной только после фактического проведения, затем согласуйте контроль или следующий визит." },
+          ]}
+          warning="План лечения не означает, что процедуры уже выполнены или оплачены. Не создавайте новую карточку только из-за отличия в написании имени."
+          className="mb-4"
+        />
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-5">
         {/* Patient card */}
