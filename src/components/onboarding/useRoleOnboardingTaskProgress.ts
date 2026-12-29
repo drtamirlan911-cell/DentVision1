@@ -27,7 +27,7 @@ export function useRoleOnboardingTaskProgress({
       if (typeof taskId !== "string" || detail?.contextIdentity !== contextIdentity || !tasks.some((item) => item.id === taskId)) return;
       const verifiedId = "verified." + taskId;
       if (!completedSteps.includes(verifiedId)) {
-        persist({ completedStep: verifiedId, currentStep: "checklist" });
+        persist({ completedStep: verifiedId });
       }
     };
     window.addEventListener("dentvision:onboarding:task-verified", handleTaskVerified);
