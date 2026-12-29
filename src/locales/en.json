@@ -2680,6 +2680,19 @@
         "step4Title": "Reconcile payment and visit separately",
         "step4Detail": "Confirm the paid amount is linked to the correct patient and visit. Check the clinical visit status and payment status independently.",
         "warning": "Invoice created does not mean money received. If the provider times out, check the existing payment before creating another."
+      },
+      "clinicAccounting": {
+        "title": "Accounting: receipts, debts and period close",
+        "summary": "The accountant reconciles confirmed receipts, debts, expenses and refunds. A created invoice is not money received.",
+        "step1Title": "Reconcile confirmed receipts",
+        "step1Detail": "Match cashier entries to actual payments and check cash and QR separately. An unconfirmed invoice is not a receipt.",
+        "step2Title": "Review debts and prepayments",
+        "step2Detail": "Match outstanding balances and partial payments to the original visit. A prepayment does not mean the debt is fully settled.",
+        "step3Title": "Review expenses and refunds",
+        "step3Detail": "Check the reason, amount and supporting record. A refund must reference the original payment and preserve its history.",
+        "step4Title": "Close the period",
+        "step4Detail": "Reconcile totals and branch scope. Keep unresolved discrepancies as separate tasks with an owner.",
+        "warning": "Turnover, net result and debt are different metrics. Do not delete the original transaction when recording a refund."
       }
     }
   }
