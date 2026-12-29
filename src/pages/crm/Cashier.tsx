@@ -16,7 +16,7 @@ import { queryKeys } from '../../queries/keys'
 import * as api from '@/utils/api'
 import { Button } from '../../components/ui/ds/Button'
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
-import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification'
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification'
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/ds/Card'
 import { Input, Select } from '../../components/ui/ds/Input'
 import { Badge } from '../../components/ui/ds/Badge'
@@ -95,7 +95,8 @@ export default function Cashier() {
   const prefersReducedMotion = useReducedMotion()
   const navigate = useNavigate()
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
-  const { user, clinic: authClinic, activeWorkspace } = useAuth()
+  const { user, clinic: authClinic, activeWorkspace, effectiveRole, role } = useAuth()
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') })
   const isClinicFinanceWorkspace = String(activeWorkspace?.scopeType || '').toUpperCase() === 'CLINIC'
   const isAccountantWorkspace = isClinicFinanceWorkspace
     && isClinicAccountantOnlyRole(activeWorkspace?.roleKey || activeWorkspace?.role)
@@ -311,7 +312,7 @@ export default function Cashier() {
       toothNumber: form.toothNumber || '',
       items: form.service ? [{ name: form.service, price: Number(form.amount), qty: 1 }] : [],
     })
-    if (status === 'paid') reportRoleOnboardingTaskVerified('clinic.finance');
+    if (status === 'paid') reportRoleOnboardingTaskVerified('clinic.finance', onboardingContextIdentity);
 
     if (form.appointmentId && (status === 'paid' || status === 'partial')) {
       const appt = appointments.find((a) => a.id === form.appointmentId)
