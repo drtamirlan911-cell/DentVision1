@@ -1706,7 +1706,7 @@
     },
     "checklist": {
       "title": "Workspace launch",
-      "progress": "{{completed}} of {{total}} steps · {{percent}}%",
+      "progress": "{{completed}} of {{total}} steps user-confirmed · {{percent}}%",
       "collapse": "Collapse checklist",
       "expand": "Expand checklist",
       "ariaLabel": "DentVision personal launch checklist",
@@ -1715,8 +1715,9 @@
       "showTour": "Show tour",
       "nextStep": "Next step",
       "finished": "Core steps are marked",
-      "completedLabel": "Completed: {{task}}",
-      "markCompleteLabel": "Mark as complete: {{task}}"
+      "completedLabel": "You confirmed: {{task}}",
+      "markCompleteLabel": "Confirm completion: {{task}}",
+      "disclaimer": "Mark a task only after you have actually completed it. This records your confirmation; it does not perform the operation or verify business data in the system."
     },
     "saveError": "Progress could not be saved. Try again when the connection is available.",
     "retrySave": "Retry save",
