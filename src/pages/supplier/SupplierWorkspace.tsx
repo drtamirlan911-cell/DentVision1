@@ -24,6 +24,7 @@ import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
+import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
 import { canAccessSupplierWorkspaceTab, canManageSupplierCashbackRules, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
@@ -526,6 +527,7 @@ export default function SupplierWorkspace() {
     if (!form.name.trim() || !form.price) { toast.error('Введите название и цену'); return }
     setSaving(true)
     try {
+      reportRoleOnboardingTaskVerified('supplier.catalog');
       await api.supplierWs.createProduct(token, {
         name: form.name.trim(),
         price: Number(form.price),
@@ -575,6 +577,7 @@ export default function SupplierWorkspace() {
     setQuickAdding(preset.id)
     try {
       await api.quickAddPreset(preset.id, Number(price), Number(quickStock[preset.id]) || 10)
+      reportRoleOnboardingTaskVerified('supplier.catalog')
       if (!isSupplierTokenCurrent(token)) return
       toast.success(`${preset.name} — добавлен в каталог`)
       setQuickPrice((p) => { const n = { ...p }; delete n[preset.id]; return n })
@@ -648,6 +651,7 @@ export default function SupplierWorkspace() {
     setDeliverySaving(true)
     try {
       await api.supplierWs.confirmDelivery(token, deliveryOrder.id, deliveryForm)
+      reportRoleOnboardingTaskVerified('supplier.orders')
       if (!isSupplierTokenCurrent(token)) return
       toast.success('Вручение подтверждено')
       setDeliveryOrder(null)
