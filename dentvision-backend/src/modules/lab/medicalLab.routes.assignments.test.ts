@@ -10,6 +10,10 @@ const partnerVerification = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/partner-network/partnerReferralVerification.ts'),
   'utf8',
 );
+const partnerReferralAccess = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/partner-network/partnerReferralAccess.ts'),
+  'utf8',
+);
 const migration = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/prisma/migrations/20261204100000_medical_lab_order_assignments/migration.sql'),
   'utf8',
@@ -193,20 +197,22 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(statusRoute).not.toContain('DELETE FROM "medical_lab_order_assignments"');
   });
 
-  it('requires verified organizations and an active partner connection before sharing clinic patient data with a medical lab', () => {
+  it('requires verified organizations and an active scoped partner assignment before sharing clinic patient data with a medical lab', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
     const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
     const route = routes.slice(start, end);
 
-    expect(route).toContain('hasOrganizationVerificationLifecycle(clinicOrganization?.settings)');
-    expect(route).toContain('hasOrganizationVerificationLifecycle(partnerOrganization?.settings)');
-    expect(route).toContain('canExchangeClinicalReferralData(clinicOrganization.settings)');
-    expect(route).toContain('canExchangeClinicalReferralData(partnerOrganization.settings)');
-    expect(route).toContain("status: 'ACTIVE'");
-    expect(route).toContain('PARTNER_CONNECTION_REQUIRED');
-    expect(route).toContain('CLINIC_VERIFICATION_REQUIRED');
-    expect(route).toContain('MEDICAL_LAB_VERIFICATION_REQUIRED');
-    expect(route).toContain('active: true');
+    expect(route).toContain('validatePartnerReferralAssignment({');
+    expect(route).toContain('partnerAssignment.ok === false');
+    expect(route).toContain('partnerAssignment.partnerConnectionId');
+    expect(route).toContain('partnerAssignment.partnerWorkLocationId');
+    expect(route).toContain('partnerAssignment.partnerServiceMappingId');
+    expect(route).toContain('MEDICAL_LAB_PARTNER_ASSIGNMENT_REQUIRED');
+    expect(partnerReferralAccess).toContain('canExchangeClinicalReferralData(clinicOrganization.settings)');
+    expect(partnerReferralAccess).toContain('canExchangeClinicalReferralData(partnerOrganization.settings)');
+    expect(partnerReferralAccess).toContain("connection.status !== 'ACTIVE'");
+    expect(partnerReferralAccess).toContain("publicationStatus: 'VERIFIED'");
+    expect(partnerReferralAccess).toContain("hostApprovalStatus: 'APPROVED'");
 
     expect(partnerVerification).toContain('ACTIVE_VERIFIED');
     expect(partnerVerification).toContain("verification === 'APPROVED'");

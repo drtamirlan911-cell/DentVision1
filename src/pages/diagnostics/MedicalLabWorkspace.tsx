@@ -54,8 +54,11 @@ export default function MedicalLabWorkspace() {
   const isClinicWorkspace = activeScopeType === 'CLINIC';
   const clinicOrganizationId = String(activeWorkspace?.organizationId || context.organizationId || '');
   const clinicEntityId = String(activeWorkspace?.scopeId || user?.clinicId || '');
+  const authenticatedClinicBranchId = String(
+    activeWorkspace?.branchId || (user as any)?.branchId || (user as any)?.assignedBranchId || '',
+  );
   const [clinicBranchId, setClinicBranchId] = useState(
-    String(context.branchId || activeWorkspace?.branchId || (user as any)?.branchId || ''),
+    String(context.branchId || authenticatedClinicBranchId || ''),
   );
   const clinicBranchesQuery = useQuery({
     queryKey: ['medical-lab-clinic-branches', user?.id, clinicOrganizationId, clinicEntityId],
@@ -65,9 +68,22 @@ export default function MedicalLabWorkspace() {
     }),
     enabled: isClinicWorkspace && Boolean(clinicOrganizationId || clinicEntityId),
   });
-  useEffect(() => {
+  const clinicBranchOptions = useMemo(() => {
     const branches = clinicBranchesQuery.data || [];
-    if (!branches.length) return;
+    if (branches.length) return branches;
+    // ASSIGNED-scope clinicians intentionally cannot enumerate the clinic
+    // branch directory. Keep only the branch carried by their authenticated
+    // workspace; the server re-verifies that live assignment on order creation.
+    return authenticatedClinicBranchId
+      ? [{ id: authenticatedClinicBranchId, name: activeWorkspace?.branchName || 'Назначенный филиал' }]
+      : [];
+  }, [clinicBranchesQuery.data, authenticatedClinicBranchId, activeWorkspace?.branchName]);
+  useEffect(() => {
+    const branches = clinicBranchOptions;
+    if (!branches.length) {
+      setClinicBranchId(authenticatedClinicBranchId);
+      return;
+    }
     setClinicBranchId((current) => {
       if (current && branches.some((branch: any) => String(branch.id) === current)) return current;
       const defaults = branches.filter((branch: any) => branch.isDefault === true);
@@ -75,7 +91,7 @@ export default function MedicalLabWorkspace() {
       if (branches.length === 1) return String(branches[0].id);
       return '';
     });
-  }, [clinicBranchesQuery.data, clinicOrganizationId, clinicEntityId]);
+  }, [clinicBranchOptions, authenticatedClinicBranchId]);
   const clinicPartnerAssignmentsQuery = useQuery({
     queryKey: ['medical-lab-clinic-partner-options', user?.id, clinicOrganizationId, clinicBranchId],
     queryFn: () => getPartnerReferralAssignmentOptions(clinicOrganizationId, clinicBranchId),
@@ -823,7 +839,7 @@ export default function MedicalLabWorkspace() {
                 <span>Филиал клиники</span>
                 <select value={clinicBranchId} onChange={(event) => setClinicBranchId(event.target.value)} disabled={clinicBranchesQuery.isLoading} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
                   <option value="">Выберите филиал</option>
-                  {(clinicBranchesQuery.data || []).map((branch: any) => <option key={branch.id} value={branch.id}>{branch.name}{branch.city ? ` · ${branch.city}` : ''}</option>)}
+                  {clinicBranchOptions.map((branch: any) => <option key={branch.id} value={branch.id}>{branch.name}{branch.city ? ` · ${branch.city}` : ''}</option>)}
                 </select>
               </label>
               <label className="space-y-1 text-xs text-txt-secondary">
@@ -839,7 +855,7 @@ export default function MedicalLabWorkspace() {
               </label>
             </div>
             {clinicBranchesQuery.isError && <p role="alert" className="text-xs text-status-danger">Не удалось загрузить филиалы клиники. Повторите загрузку или проверьте доступ.</p>}
-            {!clinicBranchesQuery.isLoading && (clinicBranchesQuery.data || []).length === 0 && <p className="text-xs text-txt-muted">У клиники нет доступных активных филиалов. Создайте или активируйте филиал, прежде чем оформлять направление.</p>}
+            {!clinicBranchesQuery.isLoading && clinicBranchOptions.length === 0 && <p className="text-xs text-txt-muted">У клиники нет доступных активных филиалов. Создайте или активируйте филиал, прежде чем оформлять направление.</p>}
             {clinicPartnerAssignmentsQuery.isLoading && clinicBranchId && <p role="status" className="text-xs text-txt-muted">Проверяем подтверждённые связи, рабочие точки и опубликованные анализы…</p>}
             {clinicPartnerAssignmentsQuery.isError && <p role="alert" className="text-xs text-status-danger">Не удалось загрузить согласованные услуги партнёров.</p>}
             {!clinicPartnerAssignmentsQuery.isLoading && clinicBranchId && clinicPartnerChoices.length === 0 && <p className="text-xs text-txt-muted">Для выбранного филиала пока нет активных медицинских лабораторий с опубликованными и согласованными услугами.</p>}
