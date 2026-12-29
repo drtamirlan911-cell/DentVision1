@@ -796,5 +796,4 @@ export function RoleOnboarding() {
     </>
   );
 }
-
 export default RoleOnboarding;
