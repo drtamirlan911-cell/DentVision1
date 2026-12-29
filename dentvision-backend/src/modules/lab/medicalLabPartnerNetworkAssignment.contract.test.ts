@@ -73,6 +73,8 @@ describe('medical laboratory clinic partner-network assignment', () => {
     expect(workspace).toContain('partnerConnectionId: String(selectedPartnerChoice.partner.connectionId)');
     expect(workspace).toContain('partnerWorkLocationId: String(selectedPartnerChoice.location.locationId)');
     expect(workspace).toContain('partnerServiceMappingId: String(selectedPartnerChoice.service.mappingId)');
+    expect(workspace).toContain('(isLaboratoryWorkspace && canReadOperations) || isClinicWorkspace');
+    expect(workspace).toContain('((isLaboratoryWorkspace && canReadOperations) || isClinicWorkspace) && !!selectedId');
     expect(workspace).not.toContain('setTestName');
     expect(api).toContain('clinicBranchId: string');
     expect(api).toContain('partnerServiceMappingId: string');

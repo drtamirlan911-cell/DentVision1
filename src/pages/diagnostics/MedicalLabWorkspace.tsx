@@ -244,8 +244,8 @@ export default function MedicalLabWorkspace() {
     setCreatedDirectPayment(null);
   }, [workspaceCacheScope]);
   const [creating, setCreating] = useState(false);
-  const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: isLaboratoryWorkspace && canReadOperations });
-  const detailQuery = useQuery({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId], queryFn: () => getMedicalLabOrder(selectedId!), enabled: isLaboratoryWorkspace && canReadOperations && !!selectedId });
+  const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: (isLaboratoryWorkspace && canReadOperations) || isClinicWorkspace });
+  const detailQuery = useQuery({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId], queryFn: () => getMedicalLabOrder(selectedId!), enabled: ((isLaboratoryWorkspace && canReadOperations) || isClinicWorkspace) && !!selectedId });
   const directIntakeCatalogQuery = useQuery({ queryKey: ['medical-lab-direct-intake-catalog', workspaceCacheScope], queryFn: getMedicalLabDirectIntakeCatalog, enabled: isLaboratoryWorkspace && canReadDirectIntakes });
   const directIntakesQuery = useQuery({ queryKey: ['medical-lab-direct-intakes', workspaceCacheScope], queryFn: listMedicalLabDirectIntakes, enabled: isLaboratoryWorkspace && canReadDirectIntakes });
   const canConfigureDirectOrders = medicalLabCapabilities.includes('intake.configure');
