@@ -19,6 +19,7 @@ import { PartnerCashRegister } from './workspace/PartnerCashRegister';
 import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
+import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
@@ -293,7 +294,7 @@ export default function MedicalLabWorkspace() {
     onSuccess: refresh,
   });
   const statusMutation = useMutation({ mutationFn: ({ id, status }: { id: string; status: MedicalLabStatus }) => updateMedicalLabStatus(id, status), onSuccess: refresh });
-  const verifyMutation = useMutation({ mutationFn: (id: string) => verifyMedicalLabOrder(id), onSuccess: refresh });
+  const verifyMutation = useMutation({ mutationFn: (id: string) => verifyMedicalLabOrder(id), onSuccess: () => { reportRoleOnboardingTaskVerified('lab.results'); refresh(); } });
   const interpretationMutation = useMutation({ mutationFn: ({ id, text }: { id: string; text: string }) => saveMedicalLabInterpretation(id, text, 'human'), onSuccess: () => { setInterpretation(''); refresh(); } });
   const resultMutation = useMutation({
     mutationFn: ({ id, results }: { id: string; results: Array<{ id: string; result: string }> }) => saveMedicalLabResults(id, results),
@@ -360,6 +361,7 @@ export default function MedicalLabWorkspace() {
     mutationFn: ({ intakeId, specimenType, identityVerified, preparationConfirmed }: { intakeId: string; specimenType: string; identityVerified: true; preparationConfirmed: boolean }) =>
       convertMedicalLabDirectIntake(intakeId, { specimenType, identityVerified, preparationConfirmed }),
     onSuccess: (order) => {
+      reportRoleOnboardingTaskVerified('lab.direct-channel');
       setConversionIntakeId(null);
       setConversionSpecimenType('');
       setConversionIdentityVerified(false);
