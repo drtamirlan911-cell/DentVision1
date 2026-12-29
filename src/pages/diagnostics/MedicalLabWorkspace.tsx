@@ -18,6 +18,7 @@ import { MedicalLabCashRegister } from './MedicalLabCashRegister';
 import { PartnerCashRegister } from './workspace/PartnerCashRegister';
 import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
@@ -475,6 +476,18 @@ export default function MedicalLabWorkspace() {
       )}
       {isLaboratoryWorkspace && activeSection === 'operations' && canReadDirectIntakes && (
         <section id="medical-lab-direct-intake" data-onboarding="medical-lab-direct-intakes" aria-label="Прямой приём лаборатории" className="space-y-3">
+          <WorkflowCoachCard
+            topic="medicalLabDirect"
+            title="Прямое обращение клиента — ещё не заказ на анализ"
+            summary="Walk-in обращение позволяет лаборатории получать клиентов напрямую, но не отменяет проверку медицинских требований к конкретному тесту."
+            steps={[
+              { title: "Зарегистрируйте обращение", detail: "Проверьте контакт, выбранный анализ и филиал. На этом этапе создаётся обращение, а не разрешение на проведение исследования." },
+              { title: "Проверьте правила выбранного теста", detail: "Убедитесь, что прямой заказ включён для этого анализа и что не требуется назначение врача. Если назначение обязательно, остановите конвертацию и запросите документ." },
+              { title: "Свяжитесь с клиентом и уточните подготовку", detail: "После фактического контакта проверьте подготовку, идентификацию и пригодность обращения. Не переводите запись в заказ только ради закрытия очереди." },
+              { title: "Создайте заказ и свяжите образец", detail: "При подтверждённой допустимости укажите тип биоматериала, оформите заказ и проследите, чтобы каждый образец был связан именно с ним." },
+            ]}
+            warning="PENDING → CONTACTED → CONVERTED — разные состояния. Прямое обращение и согласие на связь не заменяют врачебное назначение, когда оно требуется."
+          />
           <Card className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -683,6 +696,20 @@ export default function MedicalLabWorkspace() {
       )}
       {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
         <section id="medical-lab-operations-panel" aria-label="Операции и образцы" tabIndex={0} className="space-y-6">
+      {isLaboratoryWorkspace && (
+        <WorkflowCoachCard
+          topic="medicalLabRelease"
+          title="Результат лаборатории: готовность, QC и независимая валидация"
+          summary="Сохранённый результат не должен автоматически становиться выданным. Между вводом данных и передачей есть обязательные контрольные точки."
+          steps={[
+            { title: "Убедитесь, что образец принят", detail: "Сверьте маркировку, материал и заказ. При несоответствии или проблеме с образцом остановите обработку и используйте предусмотренный маршрут уточнения или повторного забора." },
+            { title: "Выполните исследование и QC", detail: "Внесите результат и завершите контроль качества. При отклонении укажите причину и верните материал на повторное исследование по установленной процедуре." },
+            { title: "Передайте результат валидатору", detail: "Уполномоченный валидатор независимо сверяет полноту и согласованность результата. Технический исполнитель не должен выпускать результат без нужной роли и назначения." },
+            { title: "Выпустите и передайте проверенный результат", detail: "После успешной валидации выполните предусмотренный выпуск. Врачебная интерпретация, если она нужна, остаётся отдельным этапом." },
+          ]}
+          warning="RESULT_READY не равно VERIFIED. Не выпускайте результат до QC и независимой проверки уполномоченным сотрудником."
+        />
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
         {([
           { id: 'ordered', label: 'Направлено', icon: <Activity size={16} />, tone: 'info' },
