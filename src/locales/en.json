@@ -2697,6 +2697,32 @@
         "step4Title": "Close the period",
         "step4Detail": "Reconcile totals and branch scope. Keep unresolved discrepancies as separate tasks with an owner.",
         "warning": "Turnover, net result and debt are different metrics. Do not delete the original transaction when recording a refund."
+      },
+      "clinicSchedule": {
+        "title": "Appointments: request, confirmation and actual visit",
+        "summary": "The schedule shows the real stage of a visit, not just an available time slot. The next action depends on the patient's response and actual arrival.",
+        "step1Title": "Choose the correct slot",
+        "step1Detail": "Check the patient, branch, clinician, service, duration and chair availability. The price must match the price list and the slot must reflect real clinic capacity.",
+        "step2Title": "Save and confirm the appointment",
+        "step2Detail": "After creating the appointment, send confirmation through an available channel and wait for the patient's response. Scheduled or pending means planned, not confirmed by the patient.",
+        "step3Title": "Record arrival, reschedule or no-show",
+        "step3Detail": "Use arrived only after the patient actually arrives. Reschedule, cancellation and no-show must reflect the real event and must not leave an incorrect active appointment.",
+        "step4Title": "Hand the visit to the clinical team",
+        "step4Detail": "When the patient is in the chair, the clinician records the actual visit and procedures performed. After the visit, create the next follow-up or control appointment.",
+        "warning": "scheduled / confirmed / arrived / in_chair / done are different stages. An appointment record does not prove the patient arrived or that a visit took place."
+      },
+      "clinicPatientRecord": {
+        "title": "Patient record: one profile, clinical outcome and treatment plan",
+        "summary": "A reliable history starts with one patient profile and continues only with confirmed clinical events.",
+        "step1Title": "Search for an existing patient first",
+        "step1Detail": "Search by IIN, phone and name using the fields available to your role. Review possible duplicates and reuse the existing record when it is the same person.",
+        "step2Title": "Verify identity and contact details",
+        "step2Detail": "Before changing medical information, confirm that the correct record is open. Respect access to personal and cross-clinic data; do not bypass consent or permissions.",
+        "step3Title": "Record the actual clinical outcome",
+        "step3Detail": "The clinician records complaints, examination, diagnosis, prescriptions and procedures actually performed. Do not replace a clinical record with an unstructured note.",
+        "step4Title": "Separate the plan from completed work",
+        "step4Detail": "A treatment plan describes recommended future stages. Mark a procedure performed only after it actually happens, then agree on the next follow-up.",
+        "warning": "A treatment plan does not mean procedures have already been performed or paid for. Do not create a duplicate profile because a name is spelled differently."
       }
     }
   }
