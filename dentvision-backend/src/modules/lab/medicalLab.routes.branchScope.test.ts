@@ -18,7 +18,9 @@ describe('medical lab branch isolation contract', () => {
     expect(source).toContain('o."labId" = $1');
     expect(source).not.toContain('o."labId" = ${args.length}');
     expect(source).toContain('branchId: { in: branchIds }');
-    expect(source).toContain('p."branchId" = ANY($${args.length}::text[])');
+    expect(source).toContain('o."clinicBranchId" = ANY(${allowedBranchesParam}::text[])');
+    expect(source).toContain('o."clinicBranchId" IS NULL');
+    expect(source).toContain('p."branchId" = ANY(${allowedBranchesParam}::text[])');
   });
 
   it('keeps optional medical-lab order filters bound after the tenant scope parameter', () => {
