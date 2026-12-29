@@ -39,6 +39,7 @@ import { EmptyState } from '@/components/ui/ds/EmptyState'
 import type { Clinic, User as UserType, RoleInfo } from '@/types'
 import { PageHeader, StatCard, type StatTone } from '@/components/ui/ds/StatCard'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
 import { Avatar } from '@/components/ui/ds/Avatar'
 import { T, APPOINTMENT_STATUS, HOURS, ALL_SERVICES, PAY_METHODS, gid, DENTAL_ICD10, UPPER, LOWER, TOOTH_NAMES } from '@/utils/constants'
 import { tg } from '@/utils/constants'
@@ -1173,6 +1174,19 @@ export default function Schedule() {
 
       {activeTab === 'schedule' ? (
         <>
+          <WorkflowCoachCard
+            topic="clinicSchedule"
+            title="Запись: заявка, подтверждение и фактический визит"
+            summary="Расписание показывает не только свободное время, но и реальный этап визита. Следующее действие зависит от ответа пациента и фактического прибытия."
+            steps={[
+              { title: "Подберите правильный слот", detail: "Проверьте пациента, филиал, врача, услугу, длительность и доступность кресла. Цена должна соответствовать прайсу, а запись — реальной мощности клиники." },
+              { title: "Сохраните запись и подтвердите её", detail: "После создания записи отправьте подтверждение доступным каналом и дождитесь ответа пациента. Статус scheduled или pending означает планирование, а не согласованный визит." },
+              { title: "Отметьте прибытие, перенос или неявку", detail: "Статус arrived используйте только после фактического прибытия. Перенос, отмена и неявка должны отражать реальное событие и не оставаться активной записью по ошибке." },
+              { title: "Передайте визит медицинской команде", detail: "Когда пациент в кресле, врач фиксирует фактический приём и выполненные процедуры. После визита создайте следующий шаг или контрольную запись." },
+            ]}
+            warning="scheduled / confirmed / arrived / in_chair / done — разные этапы. Созданная запись не доказывает, что пациент пришёл или приём состоялся."
+            className="mb-3"
+          />
           {/* Controls bar */}
           <motion.div data-onboarding="clinic-schedule-controls" variants={fadeUp} className="flex flex-col gap-3 rounded-2xl border border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
             <div className="flex items-center gap-2 flex-wrap">
