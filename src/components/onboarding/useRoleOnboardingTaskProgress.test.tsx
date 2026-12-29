@@ -22,7 +22,7 @@ describe("useRoleOnboardingTaskProgress", () => {
     expect(persist).toHaveBeenCalledWith({ completedStep: "lab.results", currentStep: "checklist" });
     expect(result.current.isTaskConfirmed("lab.results")).toBe(false);
 
-    rerender({ completedSteps: ["lab.results"] });
+    rerender({ completedSteps: ["lab.results"], contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" });
     expect(result.current.isTaskConfirmed("lab.results")).toBe(true);
     expect(result.current.isTaskVerified("lab.results")).toBe(false);
     expect(result.current.isTaskDone("lab.results")).toBe(true);
@@ -32,8 +32,8 @@ describe("useRoleOnboardingTaskProgress", () => {
   it("accepts only verified signals for tasks present in the active role", () => {
     const persist = vi.fn<(patch: RoleOnboardingProgressPatch) => void>();
     const { result, rerender } = renderHook(
-      ({ completedSteps }) => useRoleOnboardingTaskProgress({ tasks, completedSteps, persist }),
-      { initialProps: { completedSteps: [] as string[] } },
+      ({ completedSteps, contextIdentity }) => useRoleOnboardingTaskProgress({ tasks, completedSteps, persist, contextIdentity }),
+      { initialProps: { completedSteps: [] as string[], contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" } },
     );
 
     act(() => {
@@ -45,7 +45,7 @@ describe("useRoleOnboardingTaskProgress", () => {
 
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist).toHaveBeenCalledWith({ completedStep: "verified.lab.results", currentStep: "checklist" });
-    rerender({ completedSteps: ["verified.lab.results"] });
+    rerender({ completedSteps: ["verified.lab.results"], contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" });
     expect(result.current.isTaskVerified("lab.results")).toBe(true);
     expect(result.current.isTaskConfirmed("lab.results")).toBe(false);
     expect(result.current.completedCount).toBe(1);
