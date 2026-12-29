@@ -23,6 +23,7 @@ import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
 import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
 import { canAccessSupplierWorkspaceTab, canManageSupplierCashbackRules, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
@@ -1020,6 +1021,18 @@ export default function SupplierWorkspace() {
 
           {tab === 'sales' && (
             <div data-onboarding="supplier-sales" className="space-y-3">
+              <WorkflowCoachCard
+                topic="supplierSale"
+                title="Продажа поставщика: оплата, сборка, отправка и вручение"
+                summary="Заказ клиники становится исполненным только после проверки наличия, корректного платёжного статуса и подтверждённого результата доставки."
+                steps={[
+                  { title: "Проверьте SKU и остаток", detail: "Сверьте позиции и количество с физическим складом. Если товара не хватает, не заменяйте его молча — согласуйте изменение с покупателем." },
+                  { title: "Проверьте статус заказа и оплаты", detail: "Заказ, ожидающий оплату, не равен оплаченному. Перед сборкой убедитесь, что финансовое условие выполнено или явно разрешена другая схема." },
+                  { title: "Соберите и зарегистрируйте отправку", detail: "Проверьте комплектность, упаковку и количество. Укажите перевозчика и трек-номер, когда заказ фактически передан в доставку." },
+                  { title: "Подтвердите вручение и сверку", detail: "После получения укажите имя получателя и доказательство вручения. Затем отдельно сверьте возвраты, удержания и доступную к выплате сумму." },
+                ]}
+                warning="Трек-номер доказывает отправку, а не вручение. Статус «доставлен» не означает, что выплата уже поступила поставщику."
+              />
               <p className="text-sm text-txt-muted">Заказы клиник по вашим товарам</p>
               {(dash?.orders || []).length === 0 ? (
                 <EmptyState icon={<Truck size={28} />} title="Продаж пока нет" description="Когда клиника оформит заказ с вашим товаром, он появится здесь." />
@@ -1150,6 +1163,18 @@ export default function SupplierWorkspace() {
 
           {tab === 'returns' && (
             <div className="space-y-3">
+              <WorkflowCoachCard
+                topic="supplierReturns"
+                title="Претензия и возврат: ответ поставщика не возвращает деньги"
+                summary="Рассмотрение обращения, позиция поставщика и финансовый возврат — разные процедуры. Не обещайте возврат до его подтверждения."
+                steps={[
+                  { title: "Проверьте основание претензии", detail: "Сверьте заказ, позицию, причину, состояние товара и историю доставки. Используйте документы и сообщения, относящиеся к конкретному заказу." },
+                  { title: "Зафиксируйте позицию поставщика", detail: "Подтвердите получение претензии или оспорьте её с конкретным объяснением. Ответ должен быть предметным и относиться к заявленным требованиям." },
+                  { title: "Дождитесь решения по претензии", detail: "Платформа или уполномоченная сторона рассматривает материалы и определяет дальнейшее действие. Не считайте ответ поставщика окончательным финансовым решением." },
+                  { title: "Проверьте отдельную финансовую операцию", detail: "Если возврат одобрен, проследите за отдельной операцией возврата и её статусом. Исходный платёж и история претензии должны сохраниться." },
+                ]}
+                warning="ACKNOWLEDGE_RETURN_REQUEST означает подтверждение получения претензии, а не автоматическое согласие вернуть деньги."
+              />
               <p className="text-sm text-txt-muted">Претензии по заказам и товарам поставщика. Ответ фиксирует вашу позицию для платформенного рассмотрения и не выполняет возврат денег.</p>
               {(dash?.returns || []).length === 0 ? (
                 <EmptyState icon={<RotateCcw size={28} />} title="Претензий нет" description="Обращения по вашим заказам и товарам появятся здесь." />
@@ -1425,6 +1450,18 @@ export default function SupplierWorkspace() {
 
           {tab === 'delivery' && canManageDelivery && (
             <div className="space-y-4">
+              <WorkflowCoachCard
+                topic="supplierDelivery"
+                title="Доставка поставщика: зона, отправка и доказательство вручения"
+                summary="Настройки зоны доставки влияют на предложение покупателю, а отправление и фактическое вручение фиксируются в конкретном заказе."
+                steps={[
+                  { title: "Настройте реальные зоны доставки", detail: "Укажите обслуживаемые города, тариф, порог бесплатной доставки и ожидаемый срок. Не обещайте доставку в регион, который не обслуживается." },
+                  { title: "Создайте отправление по собранному заказу", detail: "Проверьте адрес и комплектность, затем внесите перевозчика и корректный трек-номер после передачи отправления." },
+                  { title: "Отслеживайте ход доставки", detail: "Используйте статус перевозчика и сообщайте о задержке. Не отмечайте заказ вручённым только по появлению трек-номера." },
+                  { title: "Подтвердите фактическое получение", detail: "После вручения укажите имя получателя и ссылку на доказательство доставки. Проверьте, что подтверждение относится к нужному заказу." },
+                ]}
+                warning="Создание отправления и подтверждение вручения — разные действия. Не подтверждайте получение за покупателя."
+              />
               <div>
                 <h2 className="text-base font-semibold text-txt-primary">Зоны доставки</h2>
                 <p className="mt-1 text-sm text-txt-muted">
