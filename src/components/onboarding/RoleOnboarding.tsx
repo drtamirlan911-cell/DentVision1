@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/ds/Button";
 import BusinessProcessGuide from "@/components/onboarding/BusinessProcessGuide";
 import { resolveRoleBusinessProcesses } from "@/lib/roleBusinessProcesses";
 import { useRoleOnboardingTaskProgress } from "@/components/onboarding/useRoleOnboardingTaskProgress";
+import { buildRoleOnboardingContextIdentity } from "@/lib/roleOnboardingVerification";
 import { useAuth } from "@/store/auth.store";
 import { useIam } from "@/iam";
 import { localizeRoleOnboardingScenario } from "@/lib/roleOnboardingLocalization";
@@ -62,13 +63,12 @@ export function RoleOnboarding() {
   const location = useLocation();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const contextIdentity = [
-    user?.id || "anonymous",
-    activeWorkspace?.scopeType || "PERSONAL",
-    activeWorkspace?.organizationId || activeWorkspace?.scopeId || "PERSONAL",
-    activeWorkspace?.branchId || "NO_BRANCH",
-    activeWorkspace?.roleKey || effectiveRole || role || "UNKNOWN",
-  ].join(":");
+  const contextIdentity = buildRoleOnboardingContextIdentity({
+    userId: user?.id,
+    workspace: activeWorkspace,
+    effectiveRole,
+    role: String(role || ""),
+  });
   const queryKey = useMemo(() => ["role-onboarding-progress", contextIdentity], [contextIdentity]);
   const { data, isFetched } = useQuery({
     queryKey,
@@ -338,7 +338,7 @@ export function RoleOnboarding() {
     markTaskConfirmed: markTaskComplete,
     completedCount,
     nextTask,
-  } = useRoleOnboardingTaskProgress({ tasks: localizedScenario.tasks, completedSteps: completed, persist });
+  } = useRoleOnboardingTaskProgress({ tasks: localizedScenario.tasks, completedSteps: completed, persist, contextIdentity });
   const taskCount = localizedScenario.tasks.length;
   const percentage = taskCount ? Math.round((completedCount / taskCount) * 100) : 100;
 
