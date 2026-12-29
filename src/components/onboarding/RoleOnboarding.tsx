@@ -749,6 +749,7 @@ export function RoleOnboarding() {
             {expanded && (
               <div className="max-h-[min(52vh,430px)] overflow-y-auto overscroll-contain p-3.5">
                 <p className="mb-3 text-xs leading-5 text-txt-secondary">{localizedScenario.setupIntro}</p>
+                <p className="mb-3 rounded-xl border border-bdr-subtle bg-surface-2/60 px-3 py-2 text-[11px] leading-5 text-txt-muted">{t("onboarding.checklist.disclaimer")}</p>
                 {localizedScenario.tasks.map((item) => {
                   const done = completed.includes(item.id);
                   return (
