@@ -25,6 +25,7 @@ import { ListSkeleton } from '@/components/ui/ds/Skeleton';
 import { Modal } from '@/components/ui/ds/Modal';
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
 import * as api from '@/utils/api';
 import AcademyTeamTab from './AcademyTeamTab';
 
@@ -595,6 +596,21 @@ function AcademyManagement() {
         </div>
       )}
 
+      {tab === 'courses' && (
+        <WorkflowCoachCard
+          topic="academyCourse"
+          title="Академия: подготовка курса, публикация и учебная история"
+          summary="Публикация открывает набор, а архивация управляет будущими зачислениями. История уже обучающихся должна сохраняться."
+          steps={[
+            { title: "Создайте полноценный черновик", detail: "Заполните описание и первый урок. До публикации проверьте материалы, ссылки и назначенного лектора." },
+            { title: "Проверьте программу и опубликуйте курс", detail: "У каждого модуля должно быть название и хотя бы один заполненный урок. Откройте материалы и убедитесь, что они доступны учащимся." },
+            { title: "Следите за зачислениями и доступом", detail: "Оплата, активный доступ, приостановка и завершение обучения — разные состояния. Для приостановки указывайте причину; восстановление не должно стирать учебный прогресс." },
+            { title: "Архивируйте без потери истории", detail: "Архив скрывает курс от новых учащихся, но не должен удалять историю существующих зачислений, оценок и сертификатов." },
+          ]}
+          warning="Не заменяйте материалы курса с учебной историей без предусмотренной новой редакции. Архивирование не равно удалению данных учащихся."
+          className="mb-4"
+        />
+      )}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard label="Всего курсов" value={courses.length} icon={<BookOpen size={18} />} />
         <StatCard label="Опубликовано" value={publishedCount} icon={<BookOpen size={18} />} tone="success" />
