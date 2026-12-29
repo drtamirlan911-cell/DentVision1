@@ -16,6 +16,7 @@ import { queryKeys } from '../../queries/keys'
 import * as api from '@/utils/api'
 import { Button } from '../../components/ui/ds/Button'
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
+import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification'
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/ds/Card'
 import { Input, Select } from '../../components/ui/ds/Input'
 import { Badge } from '../../components/ui/ds/Badge'
@@ -310,6 +311,7 @@ export default function Cashier() {
       toothNumber: form.toothNumber || '',
       items: form.service ? [{ name: form.service, price: Number(form.amount), qty: 1 }] : [],
     })
+    if (status === 'paid') reportRoleOnboardingTaskVerified('clinic.finance');
 
     if (form.appointmentId && (status === 'paid' || status === 'partial')) {
       const appt = appointments.find((a) => a.id === form.appointmentId)
