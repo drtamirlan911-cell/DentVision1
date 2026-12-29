@@ -21,6 +21,7 @@ import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBr
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
+import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog';
 import { useIam } from '@/iam';
 import { getDentalLabAvailableTabs, hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, resolveDentalLabWorkspaceRole, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
@@ -400,7 +401,10 @@ export default function DentalLabPlatform() {
   });
   const deliveryMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: { proofUrl: string; recipientName: string; note?: string } }) => confirmLabPlatformDelivery(id, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] }); },
+    onSuccess: () => {
+      reportRoleOnboardingTaskVerified('lab.production');
+      qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] });
+    },
   });
   const technicians = (team.data || []).filter((member) => hasDentalLabRole(
     member.role,
