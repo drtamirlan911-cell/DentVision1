@@ -13,7 +13,7 @@ import { isEmployerOwnerWorkspaceRole, resolveEmployerWorkspaceAccess } from '@/
 import { useToast } from '@/components/ui/ds/Toast';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
-import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 import EmployerTeamTab from './EmployerTeamTab';
 import {
@@ -96,7 +96,8 @@ export default function JobsEmployerWorkspace() {
   const candidateMarketRef = useRef<HTMLDivElement>(null);
   const employerTeamRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
-  const { isAuthenticated, loading: authLoading, activeWorkspace } = useAuth();
+  const { isAuthenticated, loading: authLoading, activeWorkspace, user, effectiveRole, role } = useAuth();
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') });
   const iam = useIam();
   const workspaceContextKey = JSON.stringify([
     String(activeWorkspace?.scopeType || ''),
@@ -353,7 +354,7 @@ export default function JobsEmployerWorkspace() {
         setSelectedVacancyId(editingVacancyId);
       } else {
         const created = await createEmployerVacancy(payload);
-        if (created?.id) reportRoleOnboardingTaskVerified('employer.vacancy');
+        if (created?.id) reportRoleOnboardingTaskVerified('employer.vacancy', onboardingContextIdentity);
         toast.success('Вакансия опубликована');
         if (created?.id) setSelectedVacancyId(created.id);
       }
