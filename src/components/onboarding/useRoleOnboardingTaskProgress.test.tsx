@@ -44,7 +44,7 @@ describe("useRoleOnboardingTaskProgress", () => {
     });
 
     expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist).toHaveBeenCalledWith({ completedStep: "verified.lab.results", currentStep: "checklist" });
+    expect(persist).toHaveBeenCalledWith({ completedStep: "verified.lab.results" });
     rerender({ completedSteps: ["verified.lab.results"], contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" });
     expect(result.current.isTaskVerified("lab.results")).toBe(true);
     expect(result.current.isTaskConfirmed("lab.results")).toBe(false);
