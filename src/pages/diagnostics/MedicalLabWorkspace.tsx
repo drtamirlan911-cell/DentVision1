@@ -19,7 +19,7 @@ import { PartnerCashRegister } from './workspace/PartnerCashRegister';
 import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
-import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
@@ -48,12 +48,13 @@ const statusLabel: Record<string, string> = { ordered: 'Направлено', s
 
 export default function MedicalLabWorkspace() {
   const context = useEcosystemUrlContext();
-  const { activeWorkspace, user } = useAuth();
+  const { activeWorkspace, user, effectiveRole, role } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
   const isLaboratoryWorkspace = isMedicalLabWorkspaceScope(activeScopeType);
   const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
     .toLowerCase().split(',').map((value) => value.trim()).filter(Boolean);
   const queryClient = useQueryClient();
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') });
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
   // LABORATORY scopeId is the original Laboratory entity ID; organizationId is the canonical IAM ID.
   const laboratoryEntityId = String(activeWorkspace?.scopeId || '');
@@ -294,7 +295,7 @@ export default function MedicalLabWorkspace() {
     onSuccess: refresh,
   });
   const statusMutation = useMutation({ mutationFn: ({ id, status }: { id: string; status: MedicalLabStatus }) => updateMedicalLabStatus(id, status), onSuccess: refresh });
-  const verifyMutation = useMutation({ mutationFn: (id: string) => verifyMedicalLabOrder(id), onSuccess: () => { reportRoleOnboardingTaskVerified('lab.results'); refresh(); } });
+  const verifyMutation = useMutation({ mutationFn: (id: string) => verifyMedicalLabOrder(id), onSuccess: () => { reportRoleOnboardingTaskVerified('lab.results', onboardingContextIdentity); refresh(); } });
   const interpretationMutation = useMutation({ mutationFn: ({ id, text }: { id: string; text: string }) => saveMedicalLabInterpretation(id, text, 'human'), onSuccess: () => { setInterpretation(''); refresh(); } });
   const resultMutation = useMutation({
     mutationFn: ({ id, results }: { id: string; results: Array<{ id: string; result: string }> }) => saveMedicalLabResults(id, results),
@@ -361,7 +362,7 @@ export default function MedicalLabWorkspace() {
     mutationFn: ({ intakeId, specimenType, identityVerified, preparationConfirmed }: { intakeId: string; specimenType: string; identityVerified: true; preparationConfirmed: boolean }) =>
       convertMedicalLabDirectIntake(intakeId, { specimenType, identityVerified, preparationConfirmed }),
     onSuccess: (order) => {
-      reportRoleOnboardingTaskVerified('lab.direct-channel');
+      reportRoleOnboardingTaskVerified('lab.direct-channel', onboardingContextIdentity);
       setConversionIntakeId(null);
       setConversionSpecimenType('');
       setConversionIdentityVerified(false);
