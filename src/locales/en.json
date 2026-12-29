@@ -1717,10 +1717,10 @@
       "finished": "Core steps are marked",
       "completedLabel": "You confirmed: {{task}}",
       "markCompleteLabel": "Confirm completion: {{task}}",
-      "disclaimer": "Mark a task only after you have actually completed it. This records your confirmation; it does not perform the operation or verify business data in the system.",
-      "verifiedLabel": "System verified: {{task}}",
-      "verifiedBySystem": "The system confirmed the action succeeded",
-      "confirmedByYou": "Marked by you — the system has not verified the result"
+      "disclaimer": "Mark a task only after you have actually performed it. A manual mark records your confirmation; an automatic mark appears after the corresponding operation returns success. This does not replace an independent business-data audit or perform the operation for you.",
+      "verifiedLabel": "Server confirmed a successful operation response: {{task}}",
+      "verifiedBySystem": "A successful response was received for the relevant operation",
+      "confirmedByYou": "Marked by you — the server has not checked the result"
     },
     "saveError": "Progress could not be saved. Try again when the connection is available.",
     "retrySave": "Retry save",
