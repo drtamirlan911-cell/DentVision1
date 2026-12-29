@@ -36,6 +36,9 @@ describe('medical laboratory clinic partner-network assignment', () => {
     expect(route).toContain('tx.partnerConnection.findFirst');
     expect(route).toContain('tx.partnerWorkLocationService.findFirst');
     expect(route).toContain('tx.partnerAgreement.findFirst');
+    expect(route).toContain('partner-connection-lifecycle:');
+    expect(route).toContain('partner-agreement-version:');
+    expect(route).toContain('FOR SHARE OF work_location, service_mapping, lab_test');
     expect(route).toContain('MEDICAL_LAB_PARTNER_ASSIGNMENT_CHANGED');
   });
 

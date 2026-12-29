@@ -1894,6 +1894,45 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
       String(selectedTest.name || ''),
     ].map((value) => value.trim().toLocaleLowerCase('ru-RU')).filter(Boolean);
     const assignmentStillCurrent = await prisma.$transaction(async (tx) => {
+      // Serialize with status, scope and agreement mutations in partner-network routes.
+      // Lock order matches those routes: lifecycle first, then agreement version.
+      await tx.$executeRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-connection-lifecycle:' + partnerAssignment.partnerConnectionId,
+      );
+      await tx.$executeRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-agreement-version:' + partnerAssignment.partnerConnectionId,
+      );
+
+      // Hold the exact published location, service mapping and catalogue test
+      // against concurrent archive/unpublish/deactivation until the order commits.
+      const lockedService = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT service_mapping."id"
+           FROM "partner_work_locations" AS work_location
+           JOIN "partner_work_location_services" AS service_mapping
+             ON service_mapping."location_id" = work_location."id"
+           JOIN "laboratory_tests" AS lab_test
+             ON lab_test."id" = service_mapping."laboratory_test_id"
+          WHERE work_location."id" = $1
+            AND work_location."organization_id" = $2
+            AND work_location."archived_at" IS NULL
+            AND work_location."publication_status" = 'VERIFIED'
+            AND service_mapping."id" = $3
+            AND service_mapping."vertical" = 'MEDICAL_LAB_TEST'
+            AND service_mapping."is_active" = true
+            AND lab_test."id" = $4
+            AND lab_test."labId" = $5
+            AND lab_test."active" = true
+          FOR SHARE OF work_location, service_mapping, lab_test`,
+        partnerAssignment.partnerWorkLocationId,
+        partnerAssignment.partnerOrganizationId,
+        partnerAssignment.partnerServiceMappingId,
+        selectedTest.id,
+        labId,
+      );
+      if (!lockedService.length) return false;
+
       const [liveConnection, liveLocation, liveService, liveAgreement, liveScopes] = await Promise.all([
         tx.partnerConnection.findFirst({
           where: {
