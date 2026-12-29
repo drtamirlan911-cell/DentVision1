@@ -578,8 +578,8 @@ export default function SupplierWorkspace() {
     setQuickAdding(preset.id)
     try {
       await api.quickAddPreset(preset.id, Number(price), Number(quickStock[preset.id]) || 10)
-      reportRoleOnboardingTaskVerified('supplier.catalog')
       if (!isSupplierTokenCurrent(token)) return
+      reportRoleOnboardingTaskVerified('supplier.catalog', onboardingContextIdentity)
       toast.success(`${preset.name} — добавлен в каталог`)
       setQuickPrice((p) => { const n = { ...p }; delete n[preset.id]; return n })
       setQuickStock((s) => { const n = { ...s }; delete n[preset.id]; return n })
@@ -652,8 +652,8 @@ export default function SupplierWorkspace() {
     setDeliverySaving(true)
     try {
       await api.supplierWs.confirmDelivery(token, deliveryOrder.id, deliveryForm)
-      reportRoleOnboardingTaskVerified('supplier.orders', onboardingContextIdentity)
       if (!isSupplierTokenCurrent(token)) return
+      reportRoleOnboardingTaskVerified('supplier.orders', onboardingContextIdentity)
       toast.success('Вручение подтверждено')
       setDeliveryOrder(null)
       setDeliveryForm({ proofUrl: '', recipientName: '', note: '' })
