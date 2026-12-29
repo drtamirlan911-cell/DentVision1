@@ -21,6 +21,20 @@ describe('medical laboratory clinic partner-network assignment', () => {
     expect(route).toContain('MEDICAL_LAB_PATIENT_BRANCH_MISMATCH');
   });
 
+  it('keeps clinic order visibility attached to the originating branch after a patient transfer', () => {
+    const listStart = routes.indexOf("medicalLabLifecycleRouter.get('/orders'");
+    const listEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders'", listStart);
+    const listRoute = routes.slice(listStart, listEnd);
+    expect(listRoute).toContain('o."clinicBranchId" = ANY(');
+    expect(listRoute).toContain('o."clinicBranchId" IS NULL');
+    const accessStart = routes.indexOf('async function canAccessOrder');
+    const accessEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments'", accessStart);
+    const accessRoute = routes.slice(accessStart, accessEnd);
+    expect(accessRoute).toContain('select: { id: true, branchId: true }');
+    expect(accessRoute).toContain('const orderBranchId = order.clinicBranchId || patient.branchId');
+    expect(accessRoute).toContain('branchIds.includes(orderBranchId)');
+  });
+
   it('validates active bilateral connection, verified location, published service and agreement before writing', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
     const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);

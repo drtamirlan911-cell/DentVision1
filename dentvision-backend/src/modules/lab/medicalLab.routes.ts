@@ -1004,9 +1004,15 @@ async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, write 
       clinicId: order.clinicId || undefined,
       ...(organizationWide ? {} : { branchId: { in: branchIds } }),
     },
-    select: { id: true },
+    select: { id: true, branchId: true },
   });
-  return Boolean(patient);
+  if (!patient) return false;
+
+  // New orders keep the originating clinic branch even if the patient is later
+  // transferred. Only historical orders without a branch snapshot fall back
+  // to the patient's current branch.
+  const orderBranchId = order.clinicBranchId || patient.branchId;
+  return organizationWide || Boolean(orderBranchId && branchIds.includes(orderBranchId));
 }
 
 medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthRequest, res) => {
@@ -1689,7 +1695,19 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
       const branchIds = (req.user?.branchIds ?? []).filter(Boolean);
       if (!['SUPERADMIN', 'OWNER', 'ADMIN'].includes(role)) {
         if (branchIds.length === 0) return res.json({ ok: true, data: [] } satisfies ApiResponse);
-        args.push(branchIds); where.push(`EXISTS (SELECT 1 FROM "patients" p WHERE p."id" = o."patientId" AND p."branchId" = ANY($${args.length}::text[]))`);
+        args.push(branchIds);
+        const allowedBranchesParam = args.length;
+        where.push(`(
+          o."clinicBranchId" = ANY(${allowedBranchesParam}::text[])
+          OR (
+            o."clinicBranchId" IS NULL
+            AND EXISTS (
+              SELECT 1 FROM "patients" p
+               WHERE p."id" = o."patientId"
+                 AND p."branchId" = ANY(${allowedBranchesParam}::text[])
+            )
+          )
+        )`);
       }
     } else {
       return res.status(403).json({ ok: false, error: 'Нет рабочего контекста' } satisfies ApiResponse);
