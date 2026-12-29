@@ -3,6 +3,14 @@ import { test, expect, type Page } from '@playwright/test';
 const BASE = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const OWNER_EMAIL = 'owner-a@test.com';
 const PASSWORD = 'Test1234!';
+async function dismissCookieNotice(page: Page) {
+  const acknowledge = page.getByTestId('cookie-notice').getByRole('button', { name: 'Понятно' });
+  await acknowledge.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (await acknowledge.isVisible().catch(() => false)) {
+    await acknowledge.click();
+  }
+}
+
 
 async function login(page: Page, role = 'owner') {
   // A cookie-only reset leaves the persisted Zustand token/context in sessionStorage.
@@ -16,6 +24,7 @@ async function login(page: Page, role = 'owner') {
   });
   await page.reload();
   await page.goto(`${BASE}/login?role=${role}`);
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
@@ -94,6 +103,7 @@ test.describe('DentVision business owner journeys', () => {
       sessionStorage.setItem('dv_tokens', JSON.stringify({ access, refresh }));
     }, { access: registrationAccess, refresh: registrationRefresh });
     await page.reload();
+    await dismissCookieNotice(page);
     await expect.poll(() => page.locator('body').innerText().catch(() => '')).toMatch(/DentVision|создать/i);
     await page.goto(`${BASE}/onboarding?mode=create&kind=diagnostic_center`);
     await expect(page.getByRole('heading', { name: 'Создать диагностический центр' })).toBeVisible({ timeout: 15000 });
