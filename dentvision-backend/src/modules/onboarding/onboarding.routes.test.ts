@@ -6,6 +6,7 @@ vi.mock("../../middleware/auth.js", () => ({ authenticate: (_req: unknown, _res:
 
 import {
   buildOnboardingContextKey,
+  isAllowedOnboardingStep,
   mergeCompletedOnboardingSteps,
 } from "./onboarding.routes.js";
 
@@ -88,6 +89,21 @@ describe("onboarding progress identity", () => {
       "guide.employer.hiring-pipeline",
       "guide.academy.course-lifecycle",
     ]);
+  });
+
+  it("allows verified progress only for explicit task IDs and rejects guide or arbitrary IDs", () => {
+    expect(isAllowedOnboardingStep("verified.lab.results")).toBe(true);
+    expect(isAllowedOnboardingStep("verified.supplier.orders")).toBe(true);
+    expect(isAllowedOnboardingStep("verified.clinic.finance")).toBe(true);
+    expect(isAllowedOnboardingStep("verified.guide.clinic.patient-journey")).toBe(false);
+    expect(isAllowedOnboardingStep("verified.clinic.team")).toBe(false);
+    expect(isAllowedOnboardingStep("verified.not-a-real-task")).toBe(false);
+    expect(mergeCompletedOnboardingSteps([], undefined, [
+      "verified.lab.results",
+      "verified.supplier.orders",
+      "verified.not-a-real-task",
+      "verified.guide.clinic.patient-journey",
+    ])).toEqual(["verified.lab.results", "verified.supplier.orders"]);
   });
 
   it("keeps only valid step ids from persisted JSON", () => {
