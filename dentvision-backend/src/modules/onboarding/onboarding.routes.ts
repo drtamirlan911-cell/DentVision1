@@ -133,8 +133,25 @@ const ONBOARDING_STEP_IDS: ReadonlySet<string> = new Set([
   "support.profile",
 ]);
 
-function isAllowedOnboardingStep(value: unknown): value is string {
-  return typeof value === "string" && ONBOARDING_STEP_IDS.has(value);
+const VERIFIED_ONBOARDING_STEP_IDS: ReadonlySet<string> = new Set([
+  "academy.courses",
+  "clinic.finance",
+  "diagnostic.results",
+  "employer.vacancy",
+  "lab.direct-channel",
+  "lab.production",
+  "lab.results",
+  "supplier.catalog",
+  "supplier.orders",
+]);
+
+export function isAllowedOnboardingStep(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  if (value.startsWith("verified.")) {
+    return VERIFIED_ONBOARDING_STEP_IDS.has(value.slice("verified.".length))
+      && ONBOARDING_STEP_IDS.has(value.slice("verified.".length));
+  }
+  return ONBOARDING_STEP_IDS.has(value);
 }
 
 export interface OnboardingIdentity {
