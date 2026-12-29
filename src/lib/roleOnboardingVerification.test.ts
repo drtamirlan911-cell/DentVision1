@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { isRoleOnboardingTaskVerifiable, reportRoleOnboardingTaskVerified } from "./roleOnboardingVerification";
+import { buildRoleOnboardingContextIdentity, isRoleOnboardingTaskVerifiable, reportRoleOnboardingTaskVerified } from "./roleOnboardingVerification";
 
 describe("role onboarding task verification events", () => {
   beforeEach(() => vi.restoreAllMocks());
@@ -13,14 +13,29 @@ describe("role onboarding task verification events", () => {
     expect(isRoleOnboardingTaskVerifiable("not-a-task")).toBe(false);
   });
 
-  it("emits a minimal task id only for allowlisted verifiable tasks", () => {
+  it("builds the same identity used by the onboarding surface", () => {
+    expect(buildRoleOnboardingContextIdentity({
+      userId: "user-a",
+      workspace: {
+        scopeType: "CLINIC",
+        scopeId: "org-a",
+        organizationId: "org-a",
+        branchId: "branch-a",
+        roleKey: "OWNER",
+      },
+    })).toBe("user-a:CLINIC:org-a:branch-a:OWNER");
+  });
+
+  it("emits only allowlisted tasks with the originating workspace identity", () => {
     const dispatch = vi.spyOn(window, "dispatchEvent");
-    reportRoleOnboardingTaskVerified("supplier.orders");
-    reportRoleOnboardingTaskVerified("clinic.team");
+    const contextIdentity = "user-a:CLINIC:org-a:branch-a:OWNER";
+    reportRoleOnboardingTaskVerified("supplier.orders", contextIdentity);
+    reportRoleOnboardingTaskVerified("clinic.team", contextIdentity);
+    reportRoleOnboardingTaskVerified("supplier.orders", "");
 
     expect(dispatch).toHaveBeenCalledTimes(1);
     const event = dispatch.mock.calls[0][0] as CustomEvent;
     expect(event.type).toBe("dentvision:onboarding:task-verified");
-    expect(event.detail).toEqual({ taskId: "supplier.orders" });
+    expect(event.detail).toEqual({ taskId: "supplier.orders", contextIdentity });
   });
 });
