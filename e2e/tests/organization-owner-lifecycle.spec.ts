@@ -3,6 +3,14 @@ import { makeIin } from '../helpers/iin';
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const PASSWORD = 'Test1234!';
+async function dismissCookieNotice(page: Page) {
+  const acknowledge = page.getByTestId('cookie-notice').getByRole('button', { name: 'Понятно' });
+  await acknowledge.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+  if (await acknowledge.isVisible().catch(() => false)) {
+    await acknowledge.click();
+  }
+}
+
 const OWNER_EMAIL = 'owner-a@test.com';
 
 async function login(page: Page, role = 'owner') {
@@ -14,6 +22,7 @@ async function login(page: Page, role = 'owner') {
     await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
   }
   await page.goto(`${BASE}/login?role=${role}`);
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
