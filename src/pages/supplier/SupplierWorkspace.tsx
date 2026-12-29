@@ -527,7 +527,6 @@ export default function SupplierWorkspace() {
     if (!form.name.trim() || !form.price) { toast.error('Введите название и цену'); return }
     setSaving(true)
     try {
-      reportRoleOnboardingTaskVerified('supplier.catalog');
       await api.supplierWs.createProduct(token, {
         name: form.name.trim(),
         price: Number(form.price),
@@ -537,6 +536,7 @@ export default function SupplierWorkspace() {
         imageUrl: form.imageUrl || undefined,
       })
       if (!isSupplierTokenCurrent(token)) return
+      reportRoleOnboardingTaskVerified('supplier.catalog')
       toast.success('Товар добавлен')
       setAddOpen(false)
       setForm({ name: '', price: '', stock: '', category: '', description: '', imageUrl: '' })
