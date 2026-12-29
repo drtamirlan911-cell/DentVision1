@@ -14,8 +14,8 @@ describe("useRoleOnboardingTaskProgress", () => {
   it("distinguishes a user confirmation from a system verification", () => {
     const persist = vi.fn<(patch: RoleOnboardingProgressPatch) => void>();
     const { result, rerender } = renderHook(
-      ({ completedSteps }) => useRoleOnboardingTaskProgress({ tasks, completedSteps, persist }),
-      { initialProps: { completedSteps: [] as string[] } },
+      ({ completedSteps, contextIdentity }) => useRoleOnboardingTaskProgress({ tasks, completedSteps, persist, contextIdentity }),
+      { initialProps: { completedSteps: [] as string[], contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" } },
     );
 
     act(() => result.current.markTaskConfirmed(tasks[0]));
@@ -37,9 +37,10 @@ describe("useRoleOnboardingTaskProgress", () => {
     );
 
     act(() => {
-      window.dispatchEvent(new CustomEvent("dentvision:onboarding:task-verified", { detail: { taskId: "lab.results" } }));
-      window.dispatchEvent(new CustomEvent("dentvision:onboarding:task-verified", { detail: { taskId: "clinic.finance" } }));
-      window.dispatchEvent(new CustomEvent("dentvision:onboarding:task-verified", { detail: { taskId: "verified.lab.results" } }));
+      window.dispatchEvent(new CustomEvent("dentvision:onboarding:task-verified", { detail: { taskId: "lab.results", contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" } }));
+      window.dispatchEvent(new CustomEvent("dentvision:onboarding:task-verified", { detail: { taskId: "clinic.finance", contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" } }));
+      window.dispatchEvent(new CustomEvent("dentvision:onboarding:task-verified", { detail: { taskId: "lab.results", contextIdentity: "user-b:CLINIC:org-b:branch-b:DOCTOR" } }));
+      window.dispatchEvent(new CustomEvent("dentvision:onboarding:task-verified", { detail: { taskId: "verified.lab.results", contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER" } }));
     });
 
     expect(persist).toHaveBeenCalledTimes(1);
@@ -56,6 +57,7 @@ describe("useRoleOnboardingTaskProgress", () => {
       tasks,
       completedSteps: ["verified.lab.results"],
       persist,
+      contextIdentity: "user-a:CLINIC:org-a:branch-a:OWNER",
     }));
 
     act(() => result.current.markTaskConfirmed(tasks[0]));
