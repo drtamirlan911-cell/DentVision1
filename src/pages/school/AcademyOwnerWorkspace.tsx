@@ -26,7 +26,7 @@ import { Modal } from '@/components/ui/ds/Modal';
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
-import { reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import * as api from '@/utils/api';
 import AcademyTeamTab from './AcademyTeamTab';
 
@@ -209,7 +209,8 @@ export default function AcademyOwnerWorkspace() {
 }
 
 function AcademyManagement() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, user, effectiveRole, role } = useAuth();
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') });
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab: AcademyTab = searchParams.get('tab') === 'students' ? 'students' : searchParams.get('tab') === 'team' || searchParams.get('section') === 'team' ? 'team' : 'courses';
   const [tab, setTab] = useState<AcademyTab>(requestedTab);
@@ -493,7 +494,7 @@ function AcademyManagement() {
     setNotice(null);
     try {
       await api.updateSchoolCoursePublication(course.id, status);
-      if (status === 'published') reportRoleOnboardingTaskVerified('academy.courses');
+      if (status === 'published') reportRoleOnboardingTaskVerified('academy.courses', onboardingContextIdentity);
       setNotice({
         type: 'success',
         text: status === 'published'
