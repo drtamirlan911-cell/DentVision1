@@ -44,7 +44,7 @@ biRouter.use(blockClinicWrites);
 
 biRouter.get('/dashboard', requireBiDashboardAccess, async (req: AuthRequest, res) => {
   try {
-    const isPlatformAggregate = ['SUPERADMIN', 'PLATFORM_OWNER'].includes(String(req.user?.role || ''));
+    const isPlatformAggregate = String(req.user?.role || '') === 'SUPERADMIN';
     const clinicId = isPlatformAggregate ? undefined : req.user?.clinicId;
     const data = await getBIDashboard(clinicId);
     return res.json({ ok: true, data } satisfies ApiResponse);

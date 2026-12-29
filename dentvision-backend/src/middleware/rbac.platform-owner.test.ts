@@ -65,18 +65,18 @@ describe('platform owner / tenant role boundary', () => {
     },
   );
 
-  it('keeps PLATFORM_OWNER out of tenant BI while permitting aggregate dashboard access', async () => {
+  it('denies PLATFORM_OWNER from the clinic BI dashboard even with a legacy clinic assignment', async () => {
     const platformOwnerReq = request('PLATFORM_OWNER', 'clinic-legacy-assignment');
 
     const dashboardRes = response();
     const dashboardNext = vi.fn();
-    requireBiDashboardAccess(platformOwnerReq, dashboardRes, dashboardNext);
-    expect(dashboardNext).toHaveBeenCalledTimes(1);
-    expect(dashboardRes.status).not.toHaveBeenCalled();
+    await requireBiDashboardAccess(platformOwnerReq, dashboardRes, dashboardNext);
+    expect(dashboardRes.status).toHaveBeenCalledWith(403);
+    expect(dashboardNext).not.toHaveBeenCalled();
 
     const clinicBiRes = response();
     const clinicBiNext = vi.fn();
-    requireClinicBiAccess(platformOwnerReq, clinicBiRes, clinicBiNext);
+    await requireClinicBiAccess(platformOwnerReq, clinicBiRes, clinicBiNext);
     expect(clinicBiRes.status).toHaveBeenCalledWith(403);
     expect(clinicBiNext).not.toHaveBeenCalled();
   });
