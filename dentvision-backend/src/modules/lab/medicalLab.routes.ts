@@ -11,7 +11,7 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
-import { assertClinicOrgAccess } from '../../lib/orgContext.js';
+import { assertClinicOrgAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
 import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
@@ -50,13 +50,34 @@ import { validatePartnerReferralAssignment } from '../partner-network/partnerRef
 export const medicalLabLifecycleRouter = Router();
 medicalLabLifecycleRouter.use(authenticate);
 
-const requireClinicMedicalLabRead = requirePermission('lab.read');
+/** Medical-lab staff use the workspace capability gate; clinic staff need live lab.read. */
+async function requireMedicalLabOrderReadContext(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) return res.status(401).json({ ok: false, error: 'Требуется авторизация' });
+    if (String(req.user.organizationType || '').toUpperCase() === 'LABORATORY'
+      || req.user.role === 'SUPERADMIN') return next();
 
-/** Medical-lab staff use the workspace capability gate; clinic staff need lab.read. */
-function requireMedicalLabOrderReadContext(req: AuthRequest, res: Response, next: NextFunction) {
-  if (String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY'
-    || req.user?.role === 'SUPERADMIN') return next();
-  return requireClinicMedicalLabRead(req, res, next);
+    const clinicId = String(req.user.clinicId || '');
+    if (!clinicId || !(await assertClinicOrgAccess(req.user, clinicId))) {
+      return res.status(403).json({ ok: false, error: 'Нет действующего доступа к клинике' } satisfies ApiResponse);
+    }
+    const canonicalOrganizationId = req.user.organizationId || await resolveOrganizationIdForClinic(clinicId);
+    const permissionPolicy = await resolveUserPermissionPolicy(
+      req.user.id,
+      String(canonicalOrganizationId || clinicId),
+      String(req.user.role || ''),
+    );
+    if (
+      permissionPolicy.denied.includes('lab.read')
+      || !permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')
+    ) {
+      return res.status(403).json({ ok: false, error: 'Для просмотра медицинских направлений требуется право lab.read' } satisfies ApiResponse);
+    }
+    return next();
+  } catch (error) {
+    console.error('[medical-lab] clinic read authorization failed', safeErrorKind(error));
+    return res.status(503).json({ ok: false, error: 'Не удалось проверить доступ к медицинским направлениям' } satisfies ApiResponse);
+  }
 }
 
 const STATUSES = ['draft', 'ordered', 'sample_collected', 'received', 'processing', 'result_ready', 'verified', 'cancelled'] as const;
@@ -1740,33 +1761,18 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
           )`);
         }
       } else {
-        if (!(await assertClinicOrgAccess(req.user!, clinicId))) {
-          return res.status(403).json({ ok: false, error: 'Нет действующего доступа к клинике' } satisfies ApiResponse);
-        }
-        const permissionScopeId = String(req.user.organizationId || clinicId);
-        const permissionPolicy = await resolveUserPermissionPolicy(
-          req.user.id,
-          permissionScopeId,
-          String(req.user.role || ''),
-        );
-        if (
-          permissionPolicy.denied.includes('lab.read')
-          || !permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')
-        ) {
-          return res.status(403).json({ ok: false, error: 'Для просмотра медицинских направлений требуется право lab.read' } satisfies ApiResponse);
-        }
-
+        const canonicalOrganizationId = req.user.organizationId || await resolveOrganizationIdForClinic(clinicId);
         const branchInput = {
           userId: req.user.id,
           clinicId,
-          organizationId: req.user.organizationId,
+          organizationId: canonicalOrganizationId || undefined,
           role: String(req.user.role || ''),
           requestedBranchId: requestedBranchId || undefined,
         };
         let branchAccess = await resolveClinicBranchAccess(branchInput);
         if (!branchAccess && !requestedBranchId) {
-          // A multi-branch user with no active branch must explicitly select
-          // one; a scoped listing is allowed only across the live allow-list.
+          // BRANCH roles may list their current live allow-list when the UI has
+          // not selected one yet. ASSIGNED roles receive an empty list here.
           branchAccess = await resolveClinicBranchAccess({
             ...branchInput,
             allowUnselectedBranchList: true,
@@ -1785,13 +1791,13 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
           args.push(branchIds);
           const allowedBranchesParam = args.length;
           where.push(`(
-            o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])
+            o."clinicBranchId" = ANY(${allowedBranchesParam}::text[])
             OR (
               o."clinicBranchId" IS NULL
               AND EXISTS (
                 SELECT 1 FROM "patients" p
                  WHERE p."id" = o."patientId"
-                   AND p."branchId" = ANY($${allowedBranchesParam}::text[])
+                   AND p."branchId" = ANY(${allowedBranchesParam}::text[])
               )
             )
           )`);
@@ -1804,7 +1810,22 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
     if (caseId) { args.push(caseId); where.push(`o."treatmentCaseId" = $${args.length}`); }
     if (status && STATUSES.includes(status as any)) { args.push(status); where.push(`o."status" = $${args.length}`); }
     const rows = await prisma.$queryRawUnsafe<OrderRow[]>(`SELECT o.* FROM "medical_lab_orders" o WHERE ${where.join(' AND ')} ORDER BY o."createdAt" DESC LIMIT 200`, ...args);
-    return res.json({ ok: true, data: serializeBigInt(rows) } satisfies ApiResponse);
+    let visibleRows: OrderRow[] = rows;
+    if (req.user?.role !== 'SUPERADMIN' && String(req.user?.organizationType || '').toUpperCase() !== 'LABORATORY') {
+      const clinicId = String(req.user?.clinicId || '');
+      const canonicalOrganizationId = clinicId
+        ? req.user?.organizationId || await resolveOrganizationIdForClinic(clinicId)
+        : null;
+      const financePolicy = clinicId
+        ? await resolveUserPermissionPolicy(req.user!.id, String(canonicalOrganizationId || clinicId), String(req.user?.role || ''))
+        : { permissions: [], denied: [] };
+      const canReadBilling = !financePolicy.denied.includes('billing.read')
+        && permissionsSatisfy(new Set(financePolicy.permissions), 'billing.read');
+      if (!canReadBilling) {
+        visibleRows = rows.map((order) => ({ ...order, partnerPriceMinorSnapshot: null }));
+      }
+    }
+    return res.json({ ok: true, data: serializeBigInt(visibleRows) } satisfies ApiResponse);
   } catch (e: any) { return res.status(500).json({ ok: false, error: e.message || 'Не удалось получить медицинские анализы' } satisfies ApiResponse); }
 });
 
@@ -2202,26 +2223,38 @@ medicalLabLifecycleRouter.get('/orders/:id', requireMedicalLabOrderReadContext, 
       prisma.$queryRawUnsafe(`SELECT * FROM "medical_lab_specimen_events" WHERE "orderId"=$1 ORDER BY "createdAt" ASC`, order.id),
       resolveMedicalLabRoleKeys(req.user),
     ]);
-    const permissionPolicy = req.user?.organizationId
-      ? await resolveUserPermissionPolicy(req.user.id, req.user.organizationId)
-      : { permissions: [], denied: [] };
+    const isLaboratoryWorkspace = String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY';
+    const permissionPolicy = isLaboratoryWorkspace
+      ? (req.user?.organizationId
+        ? await resolveUserPermissionPolicy(req.user.id, req.user.organizationId)
+        : { permissions: [], denied: [] })
+      : order.clinicId && req.user?.role !== 'SUPERADMIN'
+        ? await resolveUserPermissionPolicy(
+          req.user!.id,
+          String(req.user?.organizationId || await resolveOrganizationIdForClinic(order.clinicId) || order.clinicId),
+          String(req.user?.role || ''),
+        )
+        : { permissions: [], denied: [] };
     const capabilities = medicalLabEffectiveCapabilities(roleKeys, permissionPolicy);
     const canManageAssignments = capabilities.includes('order.assign');
-    const isLaboratoryWorkspace = String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY';
-    const canReadFinancialDetails = !isLaboratoryWorkspace || capabilities.includes('finance.read');
+    const canReadFinancialDetails = isLaboratoryWorkspace
+      ? capabilities.includes('finance.read')
+      : (!order.clinicId || req.user?.role === 'SUPERADMIN'
+        || (!permissionPolicy.denied.includes('billing.read')
+          && permissionsSatisfy(new Set(permissionPolicy.permissions), 'billing.read')));
     const canReadDirectCustomerIdentity = !isLaboratoryWorkspace || capabilities.includes('intake.read');
     const isDirectLabOrder = !order.clinicId
       && order.source !== 'CLINIC_REFERRAL'
       && isLaboratoryWorkspace;
     const visibleOrder = {
       ...order,
-      partnerPriceMinorSnapshot: order.partnerPriceMinorSnapshot?.toString() ?? null,
+      partnerPriceMinorSnapshot: canReadFinancialDetails ? order.partnerPriceMinorSnapshot?.toString() ?? null : null,
       ...(isLaboratoryWorkspace ? {
         directCustomerName: canReadDirectCustomerIdentity ? order.directCustomerName : null,
         directCustomerPhone: canReadDirectCustomerIdentity ? order.directCustomerPhone : null,
       } : {}),
     };
-    const visibleTests = isLaboratoryWorkspace && !canReadFinancialDetails
+    const visibleTests = !canReadFinancialDetails
       ? (tests as Array<Record<string, unknown>>).map((test) => ({ ...test, priceMinor: null }))
       : tests;
     const currentPayment = isDirectLabOrder && capabilities.includes('finance.read')

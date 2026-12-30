@@ -8,7 +8,7 @@ describe('medical lab branch isolation contract', () => {
   it('checks branch membership for clinic medical-lab orders', () => {
     expect(source).toContain("from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('await resolveClinicBranchAccess({');
-    expect(source).toContain('requestedBranchId: user.branchId');
+    expect(source).toContain('requestedBranchId: requestedBranchId || undefined');
     expect(source).toContain("access.roleScope === 'ORGANIZATION'");
     expect(source).toContain("const organizationWide = access.roleScope === 'ORGANIZATION' && access.branchId === null");
     expect(source).toContain('if (!organizationWide && !branchIds.length) return false;');
@@ -23,6 +23,12 @@ describe('medical lab branch isolation contract', () => {
     expect(source).toContain('const branchInput = {');
     expect(source).toContain('requestedBranchId: requestedBranchId || undefined');
     expect(source).toContain('allowUnselectedBranchList: true');
+    expect(source).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
+    expect(source).toContain("requirePermission('patient.read', 'lab.write')");
+    expect(source).toContain("requireMedicalLabOrderReadContext(req, res, next)");
+    expect(source).toContain("!permissionPolicy.denied.includes('billing.read')");
+    expect(source).toContain('partnerPriceMinorSnapshot: canReadFinancialDetails');
+    expect(source).not.toContain('const branchIds = (req.user?.branchIds ?? []).filter(Boolean)');
     expect(source).not.toContain('const branchIds = (req.user?.branchIds ?? []).filter(Boolean)');
   });
 

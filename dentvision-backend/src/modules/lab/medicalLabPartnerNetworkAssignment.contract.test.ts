@@ -85,9 +85,11 @@ describe('medical laboratory clinic partner-network assignment', () => {
   });
 
   it('requires effective clinic lab.read and revalidates branch scope for both list and detail', () => {
-    expect(routes).toContain("const requireClinicMedicalLabRead = requirePermission('lab.read')");
+    expect(routes).toContain('async function requireMedicalLabOrderReadContext(');
     expect(routes).toContain("medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext");
     expect(routes).toContain("medicalLabLifecycleRouter.get('/orders/:id', requireMedicalLabOrderReadContext");
+    expect(routes).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
+    expect(routes).toContain('!permissionPolicy.denied.includes(\'billing.read\')');
     const start = routes.indexOf("medicalLabLifecycleRouter.get('/orders'");
     const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders'", start);
     const listRoute = routes.slice(start, end);
