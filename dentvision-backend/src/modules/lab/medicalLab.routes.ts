@@ -2089,6 +2089,9 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
       partnerConnectionId: partnerAssignment.partnerConnectionId,
       partnerWorkLocationId: partnerAssignment.partnerWorkLocationId,
       partnerServiceMappingId: partnerAssignment.partnerServiceMappingId,
+      partnerAgreementId: partnerAssignment.partnerAgreementId,
+      partnerAgreementVersion: partnerAssignment.partnerAgreementVersion,
+      partnerPriceMinorSnapshot: partnerPriceMinorSnapshot?.toString() ?? null,
       userId: req.user!.id,
     });
     return res.status(201).json({ ok: true, data: serializeBigInt(await getOrder(id)) } satisfies ApiResponse);

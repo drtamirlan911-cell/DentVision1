@@ -77,7 +77,9 @@ describe('medical laboratory clinic partner-network assignment', () => {
     expect(route).toContain('await tx.$executeRawUnsafe');
     expect(route).toContain("publish('medicalLabOrder.created'");
     expect(route).toContain('clinicBranchId,');
+    expect(route).toContain('partnerAgreementId: partnerAssignment.partnerAgreementId');
     expect(route).toContain('partnerAgreementVersion: partnerAssignment.partnerAgreementVersion');
+    expect(route).toContain('partnerPriceMinorSnapshot: partnerPriceMinorSnapshot?.toString() ?? null');
     expect(migration).toContain('medical_lab_orders_partner_assignment_complete_check');
   });
 
