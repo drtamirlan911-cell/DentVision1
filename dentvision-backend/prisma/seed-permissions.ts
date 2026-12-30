@@ -5,6 +5,7 @@ import { PERMISSIONS, ROLE_PERMISSIONS } from '../src/lib/permissions.js';
 import { CLINIC_ROLE_DEFINITIONS } from '../src/lib/clinicRoleAccessRegistry.js';
 import { PARTNER_ROLE_DEFINITIONS } from '../src/lib/roleAccessRegistry.js';
 import { shouldSeedE2EFixtures } from '../src/lib/e2eSeedPolicy.js';
+import { ensureE2ELegalConsentFixtures } from './e2e-legal-consent.js';
 
 const prisma = new PrismaClient();
 
@@ -663,6 +664,20 @@ export async function seedPermissions() {
     await seedE2EClinicCanonicalContexts();
     await seedE2EClinicAccountantContext();
     await seedE2EPartnerFixtures();
+
+    // Partner fixtures are created after seed-e2e.ts runs. Reconcile their
+    // click-wrap evidence here so every generated diagnostic/lab/dental-lab/
+    // supplier/academy identity passes the same legal gate as the core users.
+    const partnerFixtureUsers = await prisma.user.findMany({
+      where: { email: { in: E2E_PARTNER_FIXTURES.map((fixture) => fixture.email) } },
+      select: { id: true, email: true, role: true, clinicId: true },
+    });
+    const e2eSuperadmin = await prisma.user.findFirst({
+      where: { email: 'superadmin@test.com', role: 'SUPERADMIN' },
+      select: { id: true, email: true, role: true, clinicId: true },
+    });
+    if (!e2eSuperadmin) throw new Error('[SEED] E2E superadmin is required to attribute synthetic consent fixtures.');
+    await ensureE2ELegalConsentFixtures(prisma, [e2eSuperadmin, ...partnerFixtureUsers]);
   } else {
     console.log('[SEED] Skipping E2E clinic/partner fixtures outside an explicit test seed.');
   }
