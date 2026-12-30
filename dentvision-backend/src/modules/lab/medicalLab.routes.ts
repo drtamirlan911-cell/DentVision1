@@ -1,5 +1,5 @@
 import { safeErrorKind } from '../../lib/safeError.js';
-import { Router } from 'express';
+import { Router, type NextFunction, type Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
@@ -12,6 +12,7 @@ import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
 import { assertClinicOrgAccess } from '../../lib/orgContext.js';
+import { permissionsSatisfy } from '../../lib/permissions.js';
 import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
@@ -48,6 +49,15 @@ import { validatePartnerReferralAssignment } from '../partner-network/partnerRef
 
 export const medicalLabLifecycleRouter = Router();
 medicalLabLifecycleRouter.use(authenticate);
+
+const requireClinicMedicalLabRead = requirePermission('lab.read');
+
+/** Medical-lab staff use the workspace capability gate; clinic staff need lab.read. */
+function requireMedicalLabOrderReadContext(req: AuthRequest, res: Response, next: NextFunction) {
+  if (String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY'
+    || req.user?.role === 'SUPERADMIN') return next();
+  return requireClinicMedicalLabRead(req, res, next);
+}
 
 const STATUSES = ['draft', 'ordered', 'sample_collected', 'received', 'processing', 'result_ready', 'verified', 'cancelled'] as const;
 
@@ -1632,7 +1642,7 @@ medicalLabLifecycleRouter.post('/finance/period-closes', async (req: AuthRequest
   }
 });
 
-medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
+medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, async (req: AuthRequest, res) => {
   try {
     const patientId = typeof req.query.patientId === 'string' ? req.query.patientId : null;
     const caseId = typeof req.query.caseId === 'string' ? req.query.caseId : null;
@@ -1689,24 +1699,103 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
       }
     } else if (req.user?.clinicId) {
       const clinicId = req.user.clinicId;
-      args.push(clinicId); where.push(`o."clinicId" = $1`);
-      const role = String(req.user?.role || '').toUpperCase();
-      const branchIds = (req.user?.branchIds ?? []).filter(Boolean);
-      if (!['SUPERADMIN', 'OWNER', 'ADMIN'].includes(role)) {
-        if (branchIds.length === 0) return res.json({ ok: true, data: [] } satisfies ApiResponse);
-        args.push(branchIds);
-        const allowedBranchesParam = args.length;
-        where.push(`(
-          o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])
-          OR (
-            o."clinicBranchId" IS NULL
-            AND EXISTS (
-              SELECT 1 FROM "patients" p
-               WHERE p."id" = o."patientId"
-                 AND p."branchId" = ANY($${allowedBranchesParam}::text[])
+      args.push(clinicId);
+      where.push(`o."clinicId" = $1`);
+      const requestedBranchId = String(req.user.branchId || req.user.assignedBranchId || '').trim();
+
+      if (req.user.role === 'SUPERADMIN') {
+        // Super Admin may inspect the selected clinic context, but a selected
+        // branch is still verified against that exact clinic and live status.
+        if (requestedBranchId) {
+          const visibleBranch = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+            `SELECT branch."id"
+               FROM "branches" AS branch
+               LEFT JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+              WHERE branch."id" = $1
+                AND branch."active" = true
+                AND (
+                  branch."clinic_id" = $2
+                  OR (organization."type" = 'CLINIC' AND organization."originalType" = 'Clinic'
+                      AND organization."originalId" = $2 AND organization."archivedAt" IS NULL)
+                )
+              LIMIT 1`,
+            requestedBranchId,
+            clinicId,
+          );
+          if (!visibleBranch.length) {
+            return res.status(403).json({ ok: false, error: 'Выбранный филиал не принадлежит активной клинике' } satisfies ApiResponse);
+          }
+          args.push([requestedBranchId]);
+          const allowedBranchesParam = args.length;
+          where.push(`(
+            o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])
+            OR (
+              o."clinicBranchId" IS NULL
+              AND EXISTS (
+                SELECT 1 FROM "patients" p
+                 WHERE p."id" = o."patientId"
+                   AND p."branchId" = ANY($${allowedBranchesParam}::text[])
+              )
             )
-          )
-        )`);
+          )`);
+        }
+      } else {
+        if (!(await assertClinicOrgAccess(req.user!, clinicId))) {
+          return res.status(403).json({ ok: false, error: 'Нет действующего доступа к клинике' } satisfies ApiResponse);
+        }
+        const permissionScopeId = String(req.user.organizationId || clinicId);
+        const permissionPolicy = await resolveUserPermissionPolicy(
+          req.user.id,
+          permissionScopeId,
+          String(req.user.role || ''),
+        );
+        if (
+          permissionPolicy.denied.includes('lab.read')
+          || !permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')
+        ) {
+          return res.status(403).json({ ok: false, error: 'Для просмотра медицинских направлений требуется право lab.read' } satisfies ApiResponse);
+        }
+
+        const branchInput = {
+          userId: req.user.id,
+          clinicId,
+          organizationId: req.user.organizationId,
+          role: String(req.user.role || ''),
+          requestedBranchId: requestedBranchId || undefined,
+        };
+        let branchAccess = await resolveClinicBranchAccess(branchInput);
+        if (!branchAccess && !requestedBranchId) {
+          // A multi-branch user with no active branch must explicitly select
+          // one; a scoped listing is allowed only across the live allow-list.
+          branchAccess = await resolveClinicBranchAccess({
+            ...branchInput,
+            allowUnselectedBranchList: true,
+          });
+        }
+        if (!branchAccess) {
+          return res.status(403).json({ ok: false, error: 'Выберите активный филиал, к которому у вас есть доступ' } satisfies ApiResponse);
+        }
+
+        const organizationWide = branchAccess.roleScope === 'ORGANIZATION' && branchAccess.branchId === null;
+        const branchIds = branchAccess.branchId
+          ? [branchAccess.branchId]
+          : branchAccess.allowedBranchIds;
+        if (!organizationWide) {
+          if (!branchIds.length) return res.json({ ok: true, data: [] } satisfies ApiResponse);
+          args.push(branchIds);
+          const allowedBranchesParam = args.length;
+          where.push(`(
+            o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])
+            OR (
+              o."clinicBranchId" IS NULL
+              AND EXISTS (
+                SELECT 1 FROM "patients" p
+                 WHERE p."id" = o."patientId"
+                   AND p."branchId" = ANY($${allowedBranchesParam}::text[])
+              )
+            )
+          )`);
+        }
       }
     } else {
       return res.status(403).json({ ok: false, error: 'Нет рабочего контекста' } satisfies ApiResponse);
@@ -1719,7 +1808,7 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
   } catch (e: any) { return res.status(500).json({ ok: false, error: e.message || 'Не удалось получить медицинские анализы' } satisfies ApiResponse); }
 });
 
-medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read', 'lab.write'), async (req: AuthRequest, res) => {
   try {
     const clinicId = String(req.user?.clinicId || '');
     if ((req.user as any)?.organizationType === 'LABORATORY' || !clinicId) {
@@ -2101,7 +2190,7 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
   }
 });
 
-medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
+medicalLabLifecycleRouter.get('/orders/:id', requireMedicalLabOrderReadContext, async (req: AuthRequest, res) => {
   try {
     const order = await getOrder(req.params.id as string);
     if (!order) return res.status(404).json({ ok: false, error: 'Направление не найдено' });

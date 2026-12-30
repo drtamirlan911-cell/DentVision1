@@ -14,6 +14,7 @@ describe('medical laboratory clinic partner-network assignment', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
     const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
     const route = routes.slice(start, end);
+    expect(route).toContain("requirePermission('patient.read', 'lab.write')");
     expect(route).toContain('resolveClinicBranchAccess({');
     expect(route).toContain('requestedBranchId: clinicBranchId');
     expect(route).toContain('branchAccess.allowedBranchIds.includes(clinicBranchId)');
@@ -81,6 +82,19 @@ describe('medical laboratory clinic partner-network assignment', () => {
     expect(route).toContain('partnerAgreementVersion: partnerAssignment.partnerAgreementVersion');
     expect(route).toContain('partnerPriceMinorSnapshot: partnerPriceMinorSnapshot?.toString() ?? null');
     expect(migration).toContain('medical_lab_orders_partner_assignment_complete_check');
+  });
+
+  it('requires effective clinic lab.read and revalidates branch scope for both list and detail', () => {
+    expect(routes).toContain("const requireClinicMedicalLabRead = requirePermission('lab.read')");
+    expect(routes).toContain("medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext");
+    expect(routes).toContain("medicalLabLifecycleRouter.get('/orders/:id', requireMedicalLabOrderReadContext");
+    const start = routes.indexOf("medicalLabLifecycleRouter.get('/orders'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders'", start);
+    const listRoute = routes.slice(start, end);
+    expect(listRoute).toContain('resolveClinicBranchAccess(branchInput)');
+    expect(listRoute).toContain("permissionPolicy.denied.includes('lab.read')");
+    expect(listRoute).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
+    expect(listRoute).not.toContain('req.user?.branchIds');
   });
 
   it('uses the clinic-selected branch and verified partner service in the UI', () => {
