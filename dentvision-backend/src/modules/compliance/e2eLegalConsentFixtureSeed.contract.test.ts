@@ -16,6 +16,8 @@ describe('E2E legal consent fixture coverage', () => {
 
   it('seeds legal evidence for the core E2E users through the shared helper', () => {
     expect(seedE2E).toContain("import { ensureE2ELegalConsentFixtures } from './e2e-legal-consent.js'");
+    expect(seedE2E).toContain('export async function seedE2E()');
+    expect(seedE2E).toContain("process.env.NODE_ENV === 'production'");
     expect(seedE2E).toContain('ensureE2ELegalConsentFixtures(prisma, seededUsers)');
     expect(helper).toContain('tx.consent.upsert');
     expect(helper).toContain('tx.consentEvent.create');

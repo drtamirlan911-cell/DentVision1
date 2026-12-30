@@ -346,7 +346,8 @@ async function ensureE2EBranchContext(clinicId: string, code: string, name: stri
   return branchId;
 }
 
-const E2E_LEGAL_FIXTURE_MARKER = 'DENTVISION E2E-ONLY LEGALTVISION_E2E_FIXTURES === '1' || process.env.SEED_E2E_FIXTURES === 'true') || process.env.NODE_ENV === 'production') {
+export async function seedE2E() {
+  if (!(process.env.DENTVISION_E2E_FIXTURES === '1' || process.env.SEED_E2E_FIXTURES === 'true') || process.env.NODE_ENV === 'production') {
     throw new Error('[SEED:E2E] Set SEED_E2E_FIXTURES=true in a disposable non-production database');
   }
   await ensureAiEmployeeSchema();
