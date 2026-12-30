@@ -1791,13 +1791,13 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
           args.push(branchIds);
           const allowedBranchesParam = args.length;
           where.push(`(
-            o."clinicBranchId" = ANY(${allowedBranchesParam}::text[])
+            o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])
             OR (
               o."clinicBranchId" IS NULL
               AND EXISTS (
                 SELECT 1 FROM "patients" p
                  WHERE p."id" = o."patientId"
-                   AND p."branchId" = ANY(${allowedBranchesParam}::text[])
+                   AND p."branchId" = ANY($${allowedBranchesParam}::text[])
               )
             )
           )`);

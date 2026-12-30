@@ -17,18 +17,17 @@ describe('medical lab branch isolation contract', () => {
     expect(source).not.toContain('o."clinicId" = ${args.length}');
     expect(source).toContain('o."labId" = $1');
     expect(source).not.toContain('o."labId" = ${args.length}');
-    expect(source).toContain('o."clinicBranchId" = ANY(${allowedBranchesParam}::text[])');
+    expect(source).toContain('o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])');
     expect(source).toContain('o."clinicBranchId" IS NULL');
-    expect(source).toContain('p."branchId" = ANY(${allowedBranchesParam}::text[])');
+    expect(source).toContain('p."branchId" = ANY($${allowedBranchesParam}::text[])');
     expect(source).toContain('const branchInput = {');
     expect(source).toContain('requestedBranchId: requestedBranchId || undefined');
     expect(source).toContain('allowUnselectedBranchList: true');
     expect(source).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
     expect(source).toContain("requirePermission('patient.read', 'lab.write')");
-    expect(source).toContain("requireMedicalLabOrderReadContext(req, res, next)");
+    expect(source).toContain("async function requireMedicalLabOrderReadContext(req: AuthRequest, res: Response, next: NextFunction)");
     expect(source).toContain("!permissionPolicy.denied.includes('billing.read')");
     expect(source).toContain('partnerPriceMinorSnapshot: canReadFinancialDetails');
-    expect(source).not.toContain('const branchIds = (req.user?.branchIds ?? []).filter(Boolean)');
     expect(source).not.toContain('const branchIds = (req.user?.branchIds ?? []).filter(Boolean)');
   });
 
