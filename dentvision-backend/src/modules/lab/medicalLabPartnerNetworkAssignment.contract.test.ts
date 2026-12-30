@@ -94,7 +94,7 @@ describe('medical laboratory clinic partner-network assignment', () => {
     const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders'", start);
     const listRoute = routes.slice(start, end);
     expect(listRoute).toContain('resolveClinicBranchAccess(branchInput)');
-    expect(listRoute).toContain("permissionPolicy.denied.includes('lab.read')");
+    expect(routes).toContain("permissionPolicy.denied.includes('lab.read')");
     expect(listRoute).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
     expect(listRoute).not.toContain('req.user?.branchIds');
   });

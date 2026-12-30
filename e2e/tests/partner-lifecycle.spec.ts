@@ -68,6 +68,7 @@ function buildDicomPart10Fixture(ids: { study: string; series: string; sop: stri
 test.describe('Partner operational lifecycle', () => {
   let api: APIRequestContext;
   let ownerToken = '';
+  let clinicAssistantToken = '';
   let superadminToken = '';
   let doctorToken = '';
   let crossClinicDoctorToken = '';
@@ -117,6 +118,7 @@ test.describe('Partner operational lifecycle', () => {
   test.beforeAll(async ({ playwright }) => {
     api = await playwright.request.newContext();
     ownerToken = await login(api, 'owner-a@test.com');
+    clinicAssistantToken = await login(api, 'assistant-a@test.com');
     superadminToken = await login(api, 'superadmin@test.com');
     doctorToken = await login(api, 'doctor-a@test.com');
     crossClinicDoctorToken = await login(api, 'doctor-b@test.com');
@@ -2207,6 +2209,21 @@ test.describe('Partner operational lifecycle', () => {
     });
     const clinicBranchId = clinicPatientContext?.branchId || clinicBranches[0]?.id;
     expect(clinicBranchId).toBeTruthy();
+    if (clinicPatientContext?.branchId !== clinicBranchId) {
+      await prisma.patient.update({ where: { id: patientId }, data: { branchId: clinicBranchId! } });
+    }
+
+    // Exercise the same scoped clinic context used by the UI. ASSISTANT has
+    // lab.read but intentionally has no billing.read permission.
+    const assistantClinicContext = await api.post(BASE + '/api/iam/switch-context', {
+      headers: auth(clinicAssistantToken),
+      data: { scopeType: 'CLINIC', scopeId: clinicId, branchId: clinicBranchId },
+    });
+    const assistantClinicContextBody = await assistantClinicContext.json();
+    expect(assistantClinicContext.status(), JSON.stringify(assistantClinicContextBody)).toBe(200);
+    const assistantScopedToken = assistantClinicContextBody.data.accessToken as string;
+    expect(assistantScopedToken).toBeTruthy();
+
     const medicalLabBranch = await prisma.branch.findFirst({
       where: { organizationId: fixtureLabOrganizationId, active: true },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -2283,15 +2300,26 @@ test.describe('Partner operational lifecycle', () => {
     expect(medicalLabReferralQueue.status(), await medicalLabReferralQueue.text()).toBe(200);
     expect((await medicalLabReferralQueue.json()).data.items.some((item: any) => item.id === medicalLabReferralId)).toBe(true);
 
+    const activeAgreement = await prisma.partnerAgreement.findUnique({
+      where: { id: medicalLabNetwork.agreementId },
+      select: { id: true, version: true, status: true },
+    });
+    expect(activeAgreement).toMatchObject({ id: medicalLabNetwork.agreementId, status: 'ACTIVE' });
+
     const orderResponse = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders', {
       headers: auth(ownerToken),
       data: {
         clinicId,
         patientId,
+        clinicBranchId,
         labId: fixtureLabId,
+        partnerConnectionId: medicalLabNetwork.connectionId,
+        partnerWorkLocationId: medicalLabNetwork.workLocationId,
+        partnerServiceMappingId: medicalLabNetwork.serviceMappingId,
+        category: 'BLOOD',
+        studyType: medicalLabServiceName,
         priority: 'routine',
         specimenType: 'blood',
-        tests: [{ name: 'Глюкоза' }],
       },
     });
     const orderPayload = await orderResponse.json();
@@ -2300,6 +2328,80 @@ test.describe('Partner operational lifecycle', () => {
     const orderId = order.id as string;
     medicalLabOrderIds.push(orderId);
     expect(order.status).toBe('ordered');
+    expect(order.clinicBranchId).toBe(clinicBranchId);
+    expect(order.partnerConnectionId).toBe(medicalLabNetwork.connectionId);
+    expect(order.partnerWorkLocationId).toBe(medicalLabNetwork.workLocationId);
+    expect(order.partnerServiceMappingId).toBe(medicalLabNetwork.serviceMappingId);
+
+    const savedOrderAssignment = await prisma.$queryRawUnsafe<Array<{
+      clinicBranchId: string;
+      partnerConnectionId: string;
+      partnerWorkLocationId: string;
+      partnerServiceMappingId: string;
+      partnerAgreementId: string | null;
+      partnerAgreementVersion: number | null;
+      partnerPriceMinorSnapshot: string | null;
+    }>>(
+      `SELECT "clinicBranchId","partnerConnectionId","partnerWorkLocationId","partnerServiceMappingId",
+              "partnerAgreementId","partnerAgreementVersion",
+              "partnerPriceMinorSnapshot"::text AS "partnerPriceMinorSnapshot"
+         FROM "medical_lab_orders" WHERE "id"=$1`,
+      orderId,
+    );
+    expect(savedOrderAssignment).toHaveLength(1);
+    expect(savedOrderAssignment[0]).toMatchObject({
+      clinicBranchId,
+      partnerConnectionId: medicalLabNetwork.connectionId,
+      partnerWorkLocationId: medicalLabNetwork.workLocationId,
+      partnerServiceMappingId: medicalLabNetwork.serviceMappingId,
+      partnerAgreementId: activeAgreement!.id,
+      partnerAgreementVersion: activeAgreement!.version,
+      partnerPriceMinorSnapshot: '150000',
+    });
+
+    const clinicOrderList = await api.get(BASE + '/api/lab-orders/medical-laboratory/orders', {
+      headers: auth(ownerToken),
+      params: { patientId },
+    });
+    const clinicOrderListBody = await clinicOrderList.json();
+    expect(clinicOrderList.status(), JSON.stringify(clinicOrderListBody)).toBe(200);
+    const clinicOrderRow = (clinicOrderListBody.data || []).find((item: any) => item.id === orderId);
+    expect(clinicOrderRow).toBeTruthy();
+    expect(clinicOrderRow.partnerPriceMinorSnapshot).toBe('150000');
+
+    const clinicOrderDetail = await api.get(
+      BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId,
+      { headers: auth(ownerToken) },
+    );
+    const clinicOrderDetailBody = await clinicOrderDetail.json();
+    expect(clinicOrderDetail.status(), JSON.stringify(clinicOrderDetailBody)).toBe(200);
+    expect(clinicOrderDetailBody.data.order.partnerPriceMinorSnapshot).toBe('150000');
+    expect(clinicOrderDetailBody.data.tests[0].priceMinor).toBe('150000');
+
+    const assistantOrderList = await api.get(BASE + '/api/lab-orders/medical-laboratory/orders', {
+      headers: auth(assistantScopedToken),
+      params: { patientId },
+    });
+    const assistantOrderListBody = await assistantOrderList.json();
+    expect(assistantOrderList.status(), JSON.stringify(assistantOrderListBody)).toBe(200);
+    const assistantOrderRow = (assistantOrderListBody.data || []).find((item: any) => item.id === orderId);
+    expect(assistantOrderRow).toBeTruthy();
+    expect(assistantOrderRow.partnerPriceMinorSnapshot).toBeNull();
+
+    const assistantOrderDetail = await api.get(
+      BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId,
+      { headers: auth(assistantScopedToken) },
+    );
+    const assistantOrderDetailBody = await assistantOrderDetail.json();
+    expect(assistantOrderDetail.status(), JSON.stringify(assistantOrderDetailBody)).toBe(200);
+    expect(assistantOrderDetailBody.data.order.partnerPriceMinorSnapshot).toBeNull();
+    expect(assistantOrderDetailBody.data.tests[0].priceMinor).toBeNull();
+
+    const crossClinicOrderDetail = await api.get(
+      BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId,
+      { headers: auth(crossClinicDoctorToken) },
+    );
+    expect([403, 404]).toContain(crossClinicOrderDetail.status());
 
     expect(order.accessionRequired).toBe(true);
     const moveTo = async (token: string, status: string) => api.post(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId + '/status', {
