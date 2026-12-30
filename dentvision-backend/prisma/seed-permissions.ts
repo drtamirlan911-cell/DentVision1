@@ -670,14 +670,18 @@ export async function seedPermissions() {
     // supplier/academy identity passes the same legal gate as the core users.
     const partnerFixtureUsers = await prisma.user.findMany({
       where: { email: { in: E2E_PARTNER_FIXTURES.map((fixture) => fixture.email) } },
-      select: { id: true, email: true, role: true, clinicId: true },
+      select: { id: true, email: true, role: true },
     });
     const e2eSuperadmin = await prisma.user.findFirst({
       where: { email: 'superadmin@test.com', role: 'SUPERADMIN' },
-      select: { id: true, email: true, role: true, clinicId: true },
+      select: { id: true, email: true, role: true },
     });
     if (!e2eSuperadmin) throw new Error('[SEED] E2E superadmin is required to attribute synthetic consent fixtures.');
-    await ensureE2ELegalConsentFixtures(prisma, [e2eSuperadmin, ...partnerFixtureUsers]);
+    const consentFixtureUsers = [e2eSuperadmin, ...partnerFixtureUsers].map((user) => ({
+      ...user,
+      clinicId: null,
+    }));
+    await ensureE2ELegalConsentFixtures(prisma, consentFixtureUsers);
   } else {
     console.log('[SEED] Skipping E2E clinic/partner fixtures outside an explicit test seed.');
   }

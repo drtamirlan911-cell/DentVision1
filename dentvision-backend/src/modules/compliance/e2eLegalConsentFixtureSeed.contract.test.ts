@@ -30,5 +30,12 @@ describe('E2E legal consent fixture coverage', () => {
     expect(consentSeed).toBeGreaterThan(partnerSeed);
     expect(seedPermissions).toContain('E2E_PARTNER_FIXTURES.map((fixture) => fixture.email)');
     expect(seedPermissions).toContain("email: 'superadmin@test.com', role: 'SUPERADMIN'");
+    expect(seedPermissions).toContain('const consentFixtureUsers = [e2eSuperadmin, ...partnerFixtureUsers].map((user) => ({');
+    expect(seedPermissions).toContain('clinicId: null');
+    const selectedPartnerUsers = seedPermissions.slice(
+      seedPermissions.indexOf('const partnerFixtureUsers = await prisma.user.findMany('),
+      seedPermissions.indexOf('const consentFixtureUsers ='),
+    );
+    expect(selectedPartnerUsers).not.toContain('clinicId: true');
   });
 });
