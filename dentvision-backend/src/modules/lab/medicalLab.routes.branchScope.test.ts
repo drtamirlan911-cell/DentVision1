@@ -28,6 +28,9 @@ describe('medical lab branch isolation contract', () => {
     expect(source).toContain("async function requireMedicalLabOrderReadContext(req: AuthRequest, res: Response, next: NextFunction)");
     expect(source).toContain("!permissionPolicy.denied.includes('billing.read')");
     expect(source).toContain('partnerPriceMinorSnapshot: canReadFinancialDetails');
+    expect(source).toContain("const canReadFinance = capabilities.includes('finance.read')");
+    expect(source).toContain("const canReadDirectCustomerIdentity = capabilities.includes('intake.read')");
+    expect(source).toContain("...(!canReadDirectCustomerIdentity ? {");
     expect(source).not.toContain('const branchIds = (req.user?.branchIds ?? []).filter(Boolean)');
   });
 

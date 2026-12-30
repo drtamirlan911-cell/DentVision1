@@ -1811,7 +1811,26 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
     if (status && STATUSES.includes(status as any)) { args.push(status); where.push(`o."status" = $${args.length}`); }
     const rows = await prisma.$queryRawUnsafe<OrderRow[]>(`SELECT o.* FROM "medical_lab_orders" o WHERE ${where.join(' AND ')} ORDER BY o."createdAt" DESC LIMIT 200`, ...args);
     let visibleRows: OrderRow[] = rows;
-    if (req.user?.role !== 'SUPERADMIN' && String(req.user?.organizationType || '').toUpperCase() !== 'LABORATORY') {
+    const isLaboratoryWorkspace = String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY';
+    if (req.user?.role !== 'SUPERADMIN' && isLaboratoryWorkspace) {
+      const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+      const permissionPolicy = req.user?.organizationId
+        ? await resolveUserPermissionPolicy(req.user.id, req.user.organizationId)
+        : { permissions: [], denied: [] };
+      const capabilities = medicalLabEffectiveCapabilities(roleKeys, permissionPolicy);
+      const canReadFinance = capabilities.includes('finance.read');
+      const canReadDirectCustomerIdentity = capabilities.includes('intake.read');
+      if (!canReadFinance || !canReadDirectCustomerIdentity) {
+        visibleRows = rows.map((order) => ({
+          ...order,
+          ...(!canReadFinance ? { partnerPriceMinorSnapshot: null } : {}),
+          ...(!canReadDirectCustomerIdentity ? {
+            directCustomerName: null,
+            directCustomerPhone: null,
+          } : {}),
+        }));
+      }
+    } else if (req.user?.role !== 'SUPERADMIN') {
       const clinicId = String(req.user?.clinicId || '');
       const canonicalOrganizationId = clinicId
         ? req.user?.organizationId || await resolveOrganizationIdForClinic(clinicId)
