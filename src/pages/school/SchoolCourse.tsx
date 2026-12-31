@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, ChevronRight, Play, Clock, Users, Star, BookOpen, Check, FileText, Video, HelpCircle, Award, CheckCircle2, Sparkles, Send } from 'lucide-react';
@@ -65,6 +65,10 @@ export default function SchoolCourse() {
   const toast = useToast();
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const identityKey = `${id || ''}:${user?.id || 'anonymous'}:${activeClinic?.id || 'personal'}`;
+  const identityRef = useRef(identityKey);
+  const isCurrentIdentity = (identity: string) => identityRef.current === identity;
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [enrolled, setEnrolled] = useState(false);
   const [enrollmentId, setEnrollmentId] = useState<string | null>(null);
@@ -89,59 +93,109 @@ export default function SchoolCourse() {
   const [pendingPay, setPendingPay] = useState<any>(null);
   const [payBusy, setPayBusy] = useState(false);
 
+  // Clear protected course state before the next identity/context paints. This
+  // prevents the previous learner's lesson content, exam, progress, or payment
+  // snapshot from flashing while the new request is in flight.
+  useLayoutEffect(() => {
+    identityRef.current = identityKey;
+    setCourse(null);
+    setLoading(true);
+    setLoadError(false);
+    setActiveLesson(null);
+    setEnrolled(false);
+    setEnrollmentId(null);
+    setCompletedLessons([]);
+    setProgress(0);
+    setCertificate(null);
+    setExpandedModules({});
+    setExam(null);
+    setExamAnswers({});
+    setExamResult(null);
+    setExamLoading(false);
+    setExamSubmitting(false);
+    setTutorOpen(false);
+    setTutorInput('');
+    setTutorBusy(false);
+    setTutorMessages([]);
+    setTutorSuggestions(['Объясни простыми словами', 'Свяжи с клиническим кейсом', 'Подготовь к тесту']);
+    setPendingPay(null);
+    setPayBusy(false);
+  }, [identityKey]);
+
   useEffect(() => {
-    if (!id) return;
+    const identity = identityKey;
+    let cancelled = false;
+    if (!id) {
+      setLoading(false);
+      setLoadError(true);
+      return () => { cancelled = true; };
+    }
+
+    setLoading(true);
+    setLoadError(false);
     Promise.all([
       api.getSchoolCourse(id),
       user ? api.getEnrollments(user.id) : Promise.resolve([]),
     ]).then(([c, enr]: [CourseDetail, any]) => {
-      setCourse(c);
-      const list = Array.isArray(enr) ? enr : (enr?.data || []);
+      if (cancelled || !isCurrentIdentity(identity)) return;
+      setCourse(c || null);
+      const list = Array.isArray(enr) ? enr : (Array.isArray(enr?.data) ? enr.data : []);
       const e = list.find((x: any) => x.courseId === id);
-      if (e) {
-        setEnrolled(true);
-        setEnrollmentId(e.id);
-        setProgress(e.progress || 0);
-        setCompletedLessons(parseLessons(e.completedLessons));
-      }
-      if (c.modules?.[0]?.lessons?.[0]) setActiveLesson(c.modules[0].lessons[0]);
-    }).catch(() => {}).finally(() => setLoading(false));
-  }, [id, user]);
+      setEnrolled(Boolean(e));
+      setEnrollmentId(e?.id || null);
+      setProgress(Number(e?.progress || 0));
+      setCompletedLessons(parseLessons(e?.completedLessons));
+      if (c?.modules?.[0]?.lessons?.[0]) setActiveLesson(c.modules[0].lessons[0]);
+    }).catch(() => {
+      if (cancelled || !isCurrentIdentity(identity)) return;
+      setCourse(null);
+      setLoadError(true);
+    }).finally(() => {
+      if (!cancelled && isCurrentIdentity(identity)) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [identityKey]);
 
   useEffect(() => {
+    let cancelled = false;
     setExam(null);
     setExamAnswers({});
     setExamResult(null);
     const type = String(activeLesson?.type || '').toLowerCase();
-    if (!activeLesson || !['test', 'exam', 'quiz'].includes(type)) return;
-    if (!enrolled) return;
+    if (!activeLesson || !['test', 'exam', 'quiz'].includes(type) || !enrolled) {
+      setExamLoading(false);
+      return () => { cancelled = true; };
+    }
     setExamLoading(true);
     api.getLessonExam(activeLesson.id)
-      .then((payload) => setExam(payload || null))
-      .catch(() => setExam(null))
-      .finally(() => setExamLoading(false));
-  }, [activeLesson, enrolled]);
+      .then((payload) => { if (!cancelled) setExam(payload || null); })
+      .catch(() => { if (!cancelled) setExam(null); })
+      .finally(() => { if (!cancelled) setExamLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeLesson, enrolled, identityKey]);
 
   const allLessons = course?.modules?.flatMap(m => m.lessons || []) || [];
   const totalLessons = allLessons.length;
 
   const reloadEnrollment = async () => {
+    const identity = identityKey;
     if (!user || !id) return;
     const enr = await api.getEnrollments(user.id).catch(() => []);
-    const list = Array.isArray(enr) ? enr : (enr?.data || []);
+    if (!isCurrentIdentity(identity)) return;
+    const list = Array.isArray(enr) ? enr : (Array.isArray(enr?.data) ? enr.data : []);
     const e = list.find((x: any) => x.courseId === id);
-    if (e) {
-      setEnrolled(true);
-      setEnrollmentId(e.id);
-      setProgress(e.progress || 0);
-      setCompletedLessons(parseLessons(e.completedLessons));
-    }
+    setEnrolled(Boolean(e));
+    setEnrollmentId(e?.id || null);
+    setProgress(Number(e?.progress || 0));
+    setCompletedLessons(parseLessons(e?.completedLessons));
   };
 
   const handleEnroll = async () => {
     if (!user) { toast.showToast('Войдите, чтобы записаться', 'error'); return; }
+    const identity = identityKey;
     try {
       const res = await api.enrollCourse({ courseId: id, course_id: id, clinic_id: activeClinic?.id || null });
+      if (!isCurrentIdentity(identity)) return;
       if (res?.requiresPayment && res?.payment?.id) {
         const qr = extractPaymentQrUrl(res.payment);
         setPendingPay({ ...res.payment, qr: qr || res.payment.qr, title: course?.title, price: course?.price });
@@ -151,30 +205,34 @@ export default function SchoolCourse() {
       setEnrolled(true);
       setEnrollmentId(res.id);
       toast.showToast('Вы записаны на курс', 'success');
-    } catch { toast.showToast('Не удалось записаться', 'error'); }
+    } catch { if (isCurrentIdentity(identity)) toast.showToast('Не удалось записаться', 'error'); }
   };
 
   const confirmCoursePay = async () => {
     if (!pendingPay?.id) return;
+    const identity = identityKey;
     setPayBusy(true);
     try {
       const res = await api.confirmPayment(pendingPay.id);
+      if (!isCurrentIdentity(identity)) return;
       if (res?.status === 'paid' || res?.settled || res?.alreadyPaid) {
         setPendingPay(null);
         await reloadEnrollment();
+        if (!isCurrentIdentity(identity)) return;
         // The pre-purchase detail response is intentionally a safe preview.
         // Fetch again only after provider settlement so the server can verify
         // the new entitlement and return the protected lesson content.
         const unlocked = await api.getSchoolCourse(id!);
+        if (!isCurrentIdentity(identity)) return;
         setCourse(unlocked?.data || unlocked);
         toast.showToast('Оплата прошла — курс открыт', 'success');
       } else {
         toast.showToast('Оплата ещё не подтверждена', 'info');
       }
     } catch (e: any) {
-      toast.showToast(e?.message || 'Оплата не подтверждена', 'error');
+      if (isCurrentIdentity(identity)) toast.showToast(e?.message || 'Оплата не подтверждена', 'error');
     } finally {
-      setPayBusy(false);
+      if (isCurrentIdentity(identity)) setPayBusy(false);
     }
   };
 
@@ -182,10 +240,12 @@ export default function SchoolCourse() {
     if (!enrollmentId) { toast.showToast('Сначала запишитесь на курс', 'error'); return; }
     if (completedLessons.includes(lessonId)) { toast.showToast('Урок уже пройден', 'info'); return; }
 
+    const identity = identityKey;
     const previousLessons = completedLessons;
     const nextLessons = [...previousLessons, lessonId];
     try {
       const response = await api.updateEnrollment(enrollmentId, { completedLessons: nextLessons });
+      if (!isCurrentIdentity(identity)) return;
       const saved = response?.data || response;
       const savedLessons = parseLessons(saved?.completedLessons);
       setCompletedLessons(savedLessons);
@@ -196,11 +256,13 @@ export default function SchoolCourse() {
       // credential only after a successful, persisted final assessment.
       if (saved?.completed === true) {
         const certResponse = await api.getSchoolCertificates(user!.id);
+        if (!isCurrentIdentity(identity)) return;
         const certs = Array.isArray(certResponse) ? certResponse : certResponse?.data || [];
         const issued = certs.find((item: any) => item.courseId === id);
         if (issued) setCertificate(issued);
       }
     } catch {
+      if (!isCurrentIdentity(identity)) return;
       setCompletedLessons(previousLessons);
       toast.showToast('Не удалось сохранить прогресс. Попробуйте ещё раз.', 'error');
     }
@@ -209,9 +271,11 @@ export default function SchoolCourse() {
   const submitExam = async () => {
     if (!activeLesson) return;
     if (!enrolled) { toast.showToast('Сначала запишитесь на курс', 'error'); return; }
+    const identity = identityKey;
     setExamSubmitting(true);
     try {
       const result = await api.submitLessonExam(activeLesson.id, examAnswers, id);
+      if (!isCurrentIdentity(identity)) return;
       setExamResult(result);
       if (result.passed) {
         await reloadEnrollment();
@@ -221,15 +285,16 @@ export default function SchoolCourse() {
         toast.showToast(`Не сдано: ${result.score}% (нужно ${result.passingScore || result.passScore || 70}%)`, 'warning');
       }
     } catch {
-      toast.showToast('Не удалось отправить экзамен', 'error');
+      if (isCurrentIdentity(identity)) toast.showToast('Не удалось отправить экзамен', 'error');
     } finally {
-      setExamSubmitting(false);
+      if (isCurrentIdentity(identity)) setExamSubmitting(false);
     }
   };
 
   const askTutor = async (text?: string) => {
     const message = (text || tutorInput).trim();
     if (!message || tutorBusy) return;
+    const identity = identityKey;
     setTutorOpen(true);
     setTutorBusy(true);
     setTutorInput('');
@@ -242,15 +307,17 @@ export default function SchoolCourse() {
         lessonId: activeLesson?.id,
         history: nextHistory.slice(-8),
       });
+      if (!isCurrentIdentity(identity)) return;
       setTutorMessages((prev) => [...prev, { role: 'assistant', content: res.reply || 'Готов помочь с материалом.' }]);
       if (Array.isArray(res.suggestions) && res.suggestions.length) {
         setTutorSuggestions(res.suggestions.slice(0, 4));
       }
     } catch {
+      if (!isCurrentIdentity(identity)) return;
       setTutorMessages((prev) => [...prev, { role: 'assistant', content: 'Не удалось связаться с AI Tutor. Попробуйте ещё раз.' }]);
       toast.showToast('AI Tutor недоступен', 'error');
     } finally {
-      setTutorBusy(false);
+      if (isCurrentIdentity(identity)) setTutorBusy(false);
     }
   };
 
@@ -262,7 +329,16 @@ export default function SchoolCourse() {
     <div className="space-y-4"><Skeleton className="h-40" /><Skeleton variant="text" lines={4} /></div>
   );
 
-  if (!course) return <div className="py-10 text-center text-txt-muted">Курс не найден</div>;
+  if (!course) return (
+    <div className="mx-auto flex min-h-[40vh] max-w-xl flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+      <p role="alert" className="text-sm leading-6 text-txt-muted">
+        {loadError ? 'Не удалось загрузить курс. Проверьте подключение и повторите попытку.' : 'Курс не найден или больше недоступен.'}
+      </p>
+      <Button type="button" className="min-h-11" variant="secondary" onClick={() => navigate('/school')}>
+        Вернуться в Academy OS
+      </Button>
+    </div>
+  );
 
   return (
     <div className="min-h-[calc(100dvh-var(--dv-topbar-height,3.5rem)-var(--dv-chrome-bottom,0px))] max-w-full overflow-x-hidden">
