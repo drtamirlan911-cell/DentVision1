@@ -755,7 +755,7 @@ export function RoleOnboarding() {
                         aria-label={verified ? t("onboarding.checklist.verifiedLabel", { task: item.title }) : done ? t("onboarding.checklist.completedLabel", { task: item.title }) : t("onboarding.checklist.markCompleteLabel", { task: item.title })}
                         aria-pressed={done}
                         disabled={verified}
-                        className={"mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors " + (done ? "border-dv-gold bg-dv-gold text-dv-gold-on" : "border-bdr-strong text-transparent hover:border-dv-gold")}
+                        className={"mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors " + (done ? "border-dv-gold bg-dv-gold text-dv-gold-on" : "border-bdr-strong text-transparent hover:border-dv-gold")}
                       >
                         <Check size={12} />
                       </button>
