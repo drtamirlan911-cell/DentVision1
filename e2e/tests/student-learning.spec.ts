@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, request as apiRequest } from '@playwright/test';
 import { cleanupTestUser, prisma } from '../helpers/db';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const API = process.env.VITE_API_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -32,6 +33,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
     const registrationBody = await registration.json();
     studentToken = registrationBody.data?.accessToken || registrationBody.accessToken;
     expect(studentToken).toBeTruthy();
+    await acceptRequiredPlatformConsents(api, API, studentToken);
 
     const otherRegistration = await api.post(`${API}/api/auth/register`, {
       data: { email: otherEmail, password: PASSWORD, firstName: 'Other', lastName: 'Learner', role: 'STUDENT' },
@@ -40,6 +42,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
     const otherBody = await otherRegistration.json();
     otherStudentToken = otherBody.data?.accessToken || otherBody.accessToken;
     expect(otherStudentToken).toBeTruthy();
+    await acceptRequiredPlatformConsents(api, API, otherStudentToken);
 
     courseTitle = `Student OS E2E Course ${stamp}`;
     const course = await prisma.course.create({
