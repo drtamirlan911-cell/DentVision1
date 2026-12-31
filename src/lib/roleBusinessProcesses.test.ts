@@ -71,6 +71,28 @@ describe("role business process learning paths", () => {
     expect(technician[0].pitfalls.join(" ")).toContain("контроль качества");
   });
 
+  it("keeps legacy combined laboratory technicians on a specialization-neutral workflow", () => {
+    const legacy = resolveRoleOnboardingScenario({
+      permissions: ["lab.read", "lab.write"],
+      workspace: {
+        scopeType: "LABORATORY",
+        roleKey: "laboratory_technician,medical_lab_technician,dental_technician",
+        roleLabel: "Лаборант",
+      },
+    });
+    const guide = resolveRoleBusinessProcesses(legacy);
+    expect(guide.map((item) => item.id)).toEqual(["laboratory.shared-technician-workflow"]);
+    const content = guide.flatMap((item) => [
+      item.title,
+      item.purpose,
+      ...item.steps.map((step) => step.instruction),
+      ...item.pitfalls,
+    ]).join(" ");
+    expect(content).not.toContain("биоматериал");
+    expect(content).not.toContain("зуботехническ");
+    expect(guide[0].steps.every((step) => ["lab.orders", "lab.production", "lab.results"].includes(step.taskId || ""))).toBe(true);
+  });
+
   it("separates dental lab production staff from owners and QC specialists", () => {
     const owner = resolveRoleBusinessProcesses(scenario("LABORATORY", "dental_lab_owner"));
     const technician = resolveRoleBusinessProcesses(scenario("LABORATORY", "dental_technician"));
