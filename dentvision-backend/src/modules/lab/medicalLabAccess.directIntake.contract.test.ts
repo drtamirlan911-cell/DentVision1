@@ -79,7 +79,11 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(detailRoute).toContain('priceMinor: null');
     expect(detailRoute).toContain('order: visibleOrder');
     expect(detailRoute).toContain('tests: serializeBigInt(visibleTests)');
-    expect(detailRoute).toContain("const canReadFinancialDetails = !isLaboratoryWorkspace || capabilities.includes('finance.read')");
+    expect(detailRoute).toContain('const canReadFinancialDetails = isLaboratoryWorkspace');
+    expect(detailRoute).toContain("? capabilities.includes('finance.read')");
+    expect(detailRoute).toContain("!permissionPolicy.denied.includes('billing.read')");
+    expect(detailRoute).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'billing.read')");
+    expect(detailRoute).toContain('partnerPriceMinorSnapshot: canReadFinancialDetails ? order.partnerPriceMinorSnapshot?.toString() ?? null : null');
     expect(detailRoute).toContain("const canReadDirectCustomerIdentity = !isLaboratoryWorkspace || capabilities.includes('intake.read')");
   });
 
