@@ -206,6 +206,18 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
     expect(certificatesBeforeExam.status()).toBe(200);
     expect((await certificatesBeforeExam.json()).data.some((item: any) => item.courseId === courseId)).toBe(false);
 
+    // An ordinary lesson must never be promoted into a certification exam
+    // by calling the assessment endpoint directly.
+    const ordinaryLessonExam = await api.get(`${API}/api/school/lessons/${encodeURIComponent(lessonId)}/exam`, {
+      headers: auth(studentToken),
+    });
+    expect(ordinaryLessonExam.status(), 'ordinary lesson cannot expose an exam').toBe(404);
+    const ordinaryLessonSubmit = await api.post(`${API}/api/school/lessons/${encodeURIComponent(lessonId)}/exam/submit`, {
+      headers: auth(studentToken),
+      data: { answers: { q1: 1, q2: 2, q3: 1, q4: 2 } },
+    });
+    expect(ordinaryLessonSubmit.status(), 'ordinary lesson cannot issue a certificate').toBe(404);
+
     const examId = `exam-${courseId}`;
     const examResponse = await api.get(`${API}/api/school/lessons/${encodeURIComponent(examId)}/exam`, {
       headers: auth(studentToken),
