@@ -93,10 +93,12 @@ export async function acceptRequiredLegalConsents(page: Page) {
   const readyWorkspace = page.locator(
     '[data-onboarding="workspace-main"], [data-onboarding="patient-content"], [data-testid="ai-workspace"][data-briefing-ready="true"]',
   );
+  const readyAiHome = page.getByRole("heading", { name: "Ваш рабочий день под контролем" });
 
   await expect.poll(async () => {
     if (await heading.isVisible().catch(() => false)) return "consent-required";
     if (await readyWorkspace.first().isVisible().catch(() => false)) return "workspace-ready";
+    if (await readyAiHome.isVisible().catch(() => false)) return "workspace-ready";
     return "loading";
   }, {
     timeout: 15000,
@@ -114,5 +116,8 @@ export async function acceptRequiredLegalConsents(page: Page) {
   }
 
   await expect(heading, "All required published legal documents should be explicitly accepted").toBeHidden({ timeout: 15000 });
-  await expect(readyWorkspace.first(), "Workspace must render after explicit consent acceptance").toBeVisible({ timeout: 15000 });
+  await expect.poll(async () =>
+    (await readyWorkspace.first().isVisible().catch(() => false)) || (await readyAiHome.isVisible().catch(() => false)),
+    { timeout: 15000, message: "Workspace must render after explicit consent acceptance" },
+  ).toBe(true);
 }
