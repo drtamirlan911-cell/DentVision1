@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { dismissCookieNotice } from "../helpers/legal-consent";
+import { prisma } from "../helpers/db";
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || "http://localhost:3000";
 const PASSWORD = "Test1234!";
@@ -23,6 +24,18 @@ function waitForProgressSave(page: Page) {
 }
 
 test.describe("Role-aware onboarding persistence and responsive UX", () => {
+  test.beforeEach(async () => {
+    // This identity exists solely for the first-run onboarding acceptance.
+    // Clear progress in the disposable E2E database so retries never inherit
+    // the checklist/tour state left behind by a failed prior attempt.
+    const user = await prisma.user.findUnique({
+      where: { email: OWNER_EMAIL },
+      select: { id: true },
+    });
+    expect(user?.id, "dedicated onboarding E2E owner must exist").toBeTruthy();
+    await prisma.onboardingProgress.deleteMany({ where: { userId: user!.id } });
+  });
+
   test("ONBOARDING-001: role welcome, setup and checklist fit supported viewports and survive reload", async ({ page }, testInfo) => {
     await loginAsClinicOwner(page);
 
