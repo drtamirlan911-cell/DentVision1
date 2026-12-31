@@ -131,14 +131,22 @@ describe("RoleOnboarding", () => {
     });
     updateProgressMock.mockReset();
     updateProgressMock
+      .mockResolvedValueOnce({})
       .mockReturnValueOnce(previousWrite)
       .mockResolvedValueOnce({});
 
     const view = render(<RoleOnboarding />);
     fireEvent.click(await screen.findByRole("button", { name: /изучить бизнес-процессы/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /отметить как изученное/i }));
     await waitFor(() => expect(updateProgressMock).toHaveBeenCalledTimes(1));
+    // Opening the guide persists its own setup state before learning is marked.
     expect(updateProgressMock.mock.calls[0][0]).toEqual(expect.objectContaining({
+      currentStep: "setup",
+      welcomeDismissed: true,
+    }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /отметить как изученное/i }));
+    await waitFor(() => expect(updateProgressMock).toHaveBeenCalledTimes(2));
+    expect(updateProgressMock.mock.calls[1][0]).toEqual(expect.objectContaining({
       completedSteps: ["guide.clinic.patient-journey"],
     }));
 
@@ -157,12 +165,12 @@ describe("RoleOnboarding", () => {
     view.rerender(<RoleOnboarding />);
 
     fireEvent.click(await screen.findByRole("button", { name: /начать настройку/i }));
-    await waitFor(() => expect(updateProgressMock).toHaveBeenCalledTimes(2));
-    expect(updateProgressMock.mock.calls[1][0]).toEqual(expect.objectContaining({
+    await waitFor(() => expect(updateProgressMock).toHaveBeenCalledTimes(3));
+    expect(updateProgressMock.mock.calls[2][0]).toEqual(expect.objectContaining({
       currentStep: "setup",
       wizardStep: 0,
     }));
-    expect(updateProgressMock.mock.calls[1][0]).not.toHaveProperty("completedSteps");
+    expect(updateProgressMock.mock.calls[2][0]).not.toHaveProperty("completedSteps");
 
     rejectPreviousWrite(new Error("Previous organization save failed"));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Рабочий контекст" })).toBeInTheDocument());
