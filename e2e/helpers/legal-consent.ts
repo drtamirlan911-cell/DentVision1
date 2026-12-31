@@ -65,8 +65,19 @@ export async function acceptRequiredPlatformConsents(
 export async function dismissRoleOnboardingWelcome(page: Page) {
   const welcomeDialog = page.locator('[role="dialog"][aria-labelledby="dv-onboarding-welcome-title"]');
   const welcomeTitle = page.locator("#dv-onboarding-welcome-title");
+  const checklist = page.locator('aside[aria-label*="чек-лист" i], aside[aria-label*="checklist" i]');
+
+  // RoleOnboarding loads its server-persisted state after the route shell.
+  // Wait for either the welcome surface or the persisted closed/checklist state;
+  // checking only immediately after URL navigation races the React query.
+  await expect.poll(async () =>
+    (await welcomeTitle.isVisible().catch(() => false))
+      || (await checklist.first().isVisible().catch(() => false)),
+    { timeout: 10000, message: "Role onboarding must hydrate before cabinet interactions" },
+  ).toBe(true);
+
   if (await welcomeTitle.isVisible().catch(() => false)) {
-    const closeButton = welcomeDialog.locator("button[aria-label]").first();
+    const closeButton = welcomeDialog.getByTestId("onboarding-welcome-close");
     await expect(closeButton, "Welcome panel must expose its accessible close control").toBeVisible();
     await closeButton.click();
     await expect(welcomeTitle).toBeHidden({ timeout: 5000 });
@@ -97,15 +108,22 @@ export async function acceptRequiredLegalConsents(page: Page) {
     '[data-onboarding="workspace-main"], [data-onboarding="patient-content"], [data-testid="ai-workspace"][data-briefing-ready="true"]',
   );
   const readyAiHome = page.getByRole("heading", { name: "Ваш рабочий день под контролем" });
+  const authenticatedMain = page.locator("main").first();
 
   await expect.poll(async () => {
     if (await heading.isVisible().catch(() => false)) return "consent-required";
     if (await readyWorkspace.first().isVisible().catch(() => false)) return "workspace-ready";
     if (await readyAiHome.isVisible().catch(() => false)) return "workspace-ready";
+    const url = new URL(page.url());
+    const authenticatedRoute = !/\\/(?:login|register)(?:$|[/?#])/i.test(url.pathname);
+    if (authenticatedRoute && await authenticatedMain.isVisible().catch(() => false)) {
+      const text = await authenticatedMain.innerText().catch(() => "");
+      if (text.trim().length >= 20) return "workspace-ready";
+    }
     return "loading";
   }, {
     timeout: 15000,
-    message: "Authentication must resolve to either the legal-consent gate or a ready workspace",
+    message: "Authentication must resolve to either the legal-consent gate or a hydrated role workspace",
   }).not.toBe("loading");
 
   if (!(await heading.isVisible().catch(() => false))) return;
