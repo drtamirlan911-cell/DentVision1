@@ -1533,14 +1533,14 @@ async function resolveExamLesson(lessonId: string) {
     // A virtual final exam is only the fallback for courses without an
     // explicitly designated assessment lesson. It must not create a second
     // route around the course's configured exam.
-    if (course.lessons.some((lesson) => /\\[(?:EXAM|TEST)\\]/i.test(String(lesson.content || '')))) return null;
+    if (course.lessons.some((lesson) => /\[(?:EXAM|TEST)\]/i.test(String(lesson.content || '')))) return null;
     return { id: lessonId, courseId: course.id, virtual: true as const };
   }
   const lesson = await prisma.lesson.findUnique({
     where: { id: lessonId },
     select: { id: true, courseId: true, content: true },
   });
-  if (!lesson || !/\\[(?:EXAM|TEST)\\]/i.test(String(lesson.content || ''))) return null;
+  if (!lesson || !/\[(?:EXAM|TEST)\]/i.test(String(lesson.content || ''))) return null;
   return { id: lesson.id, courseId: lesson.courseId, virtual: false as const };
 }
 
