@@ -95,7 +95,12 @@ describe('medical laboratory clinic partner-network assignment', () => {
     const listRoute = routes.slice(start, end);
     expect(listRoute).toContain('resolveClinicBranchAccess(branchInput)');
     expect(routes).toContain("permissionPolicy.denied.includes('lab.read')");
-    expect(listRoute).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
+    const readContextStart = routes.indexOf('async function requireMedicalLabOrderReadContext(');
+    const readContextEnd = routes.indexOf('const STATUSES', readContextStart);
+    const readContext = routes.slice(readContextStart, readContextEnd);
+    expect(readContext).toContain("permissionPolicy.denied.includes('lab.read')");
+    expect(readContext).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
+    expect(readContext).toContain('assertClinicOrgAccess(req.user, clinicId)');
     expect(listRoute).not.toContain('req.user?.branchIds');
   });
 
