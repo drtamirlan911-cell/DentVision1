@@ -121,6 +121,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
   test('WELCOME-007: new dental-lab owner creates only the selected partner workspace', async ({ page }) => {
     const unique = Date.now();
     await page.goto(BASE + '/login?role=dental_lab&register=1');
+    await dismissCookieNotice(page);
     await page.getByLabel('Имя и фамилия').fill('E2E Dental Owner ' + unique);
     await page.getByLabel('Email для входа').fill('dental-owner-' + unique + '@example.test');
     await page.getByLabel('Телефон').fill('+7701000' + String(unique).slice(-4));
@@ -138,6 +139,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
   test('WELCOME-008: new medical-lab owner lands directly in the medical-lab workspace', async ({ page }) => {
     const unique = Date.now();
     await page.goto(BASE + '/login?role=medical_lab&register=1');
+    await dismissCookieNotice(page);
     await page.getByLabel('Имя и фамилия').fill('E2E Medical Owner ' + unique);
     await page.getByLabel('Email для входа').fill('medical-owner-' + unique + '@example.test');
     await page.getByLabel('Телефон').fill('+7702000' + String(unique).slice(-4));
@@ -158,7 +160,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.locator('input[autocomplete="email"]').fill('legal-pending@test.com');
     await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти в DentVision' }).click();
-    await expect(page).toHaveURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
+    await expect(page).toHaveURL(/\/school(?:$|[?#])/, { timeout: 20000 });
 
     const legalHeading = page.getByRole('heading', { name: 'Юридические документы рабочего пространства' });
     await expect(legalHeading).toBeVisible({ timeout: 15000 });
