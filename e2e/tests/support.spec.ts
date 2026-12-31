@@ -1,4 +1,5 @@
 import { test, expect, APIRequestContext, request as apiRequest } from '@playwright/test';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = ['Test', '1234!'].join('');
