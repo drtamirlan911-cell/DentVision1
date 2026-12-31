@@ -15,12 +15,13 @@ async function loginAsClinicOwner(page: Page) {
   await expect(page).toHaveURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
 }
 
-function waitForProgressSave(page: Page) {
-  return page.waitForResponse((response) =>
-    response.url().includes("/api/onboarding/progress")
-      && response.request().method() === "PATCH"
-      && response.status() === 200,
+async function waitForProgressSave(page: Page) {
+  const response = await page.waitForResponse((candidate) =>
+    candidate.url().includes("/api/onboarding/progress")
+      && candidate.request().method() === "PATCH",
   );
+  const responseBody = await response.text().catch(() => "");
+  expect(response.ok(), "onboarding progress PATCH failed: " + response.status() + " " + responseBody).toBe(true);
 }
 
 test.describe("Role-aware onboarding persistence and responsive UX", () => {
@@ -94,11 +95,14 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await saved;
     await expect(businessGuide.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeVisible();
     await businessGuide.getByRole("button", { name: "Вернуться в кабинет" }).click();
+    await expect(page.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeHidden();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
     const setupDialog = page.getByRole("dialog");
     await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
     await expect(setupDialog.locator("div.sticky").first()).toBeVisible();
     await expect(setupDialog.getByRole("button", { name: "Далее" })).toBeVisible();
+    // Let the outgoing guide animation finish before capturing the next layer.
+    await page.waitForTimeout(280);
     await page.screenshot({ path: testInfo.outputPath("setup-phone.png") });
 
     saved = waitForProgressSave(page);
@@ -120,11 +124,11 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await expect(page.getByLabel("Персональный чек-лист DentVision")).toBeVisible();
 
     saved = waitForProgressSave(page);
-    await page.getByRole("button", { name: "Отметить выполненным: Проверьте профиль клиники" }).click();
+    await page.getByRole("button", { name: "Подтвердить выполнение: Проверьте профиль клиники" }).click();
     await saved;
 
     await page.reload();
-    await expect(page.getByRole("button", { name: "Выполнено: Проверьте профиль клиники" }))
+    await expect(page.getByRole("button", { name: "Вы подтвердили: Проверьте профиль клиники" }))
       .toBeVisible({ timeout: 20000 });
   });
 });
