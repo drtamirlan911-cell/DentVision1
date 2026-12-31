@@ -133,7 +133,15 @@ export async function acceptRequiredLegalConsents(page: Page) {
     const count = await accept.count();
     if (count === 0) break;
     await expect(accept.first(), "A required legal document must be published before E2E can accept it").toBeVisible();
+    const responsePromise = page.waitForResponse((response) =>
+      response.url().includes("/api/compliance/consents")
+      && response.request().method() === "POST",
+    );
     await accept.first().click();
+    const response = await responsePromise;
+    expect(response.ok(), "The explicit click-wrap acceptance endpoint must succeed").toBe(true);
+    await expect(accept, "The accepted document must leave the pending list before the next click")
+      .toHaveCount(count - 1, { timeout: 15000 });
   }
 
   await expect(heading, "All required published legal documents should be explicitly accepted").toBeHidden({ timeout: 15000 });

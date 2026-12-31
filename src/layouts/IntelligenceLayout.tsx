@@ -24,6 +24,7 @@ import { ClinicalAIContextBridge } from '@/components/superapp/ClinicalAIContext
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { WorkspaceWorkflowBridge } from '@/components/WorkspaceWorkflowBridge';
+import { RequiredLegalConsentsGate } from '@/components/auth/RequiredLegalConsentsGate';
 
 import { shouldCompleteFirstRunOnNavigation } from '@/lib/firstRunNavigation';
 
@@ -58,6 +59,9 @@ export const IntelligenceLayout: React.FC = () => {
 
   const roleLabel = roleInfo?.label || getRoleDisplayLabel(effectiveRole || (user as any)?.platformRole || user?.role);
   const isLoginRoute = ['/login', '/register', '/forgot-password', '/booking'].some(p => location.pathname.startsWith(p));
+  const platformIdentityRoles = [user?.role, (user as any)?.platformRole, effectiveRole, (activeWorkspace as any)?.roleKey]
+    .map((value) => String(value || '').trim().toUpperCase());
+  const requiresLegalClickWrap = isAuthenticated && !platformIdentityRoles.some((role) => role === 'SUPERADMIN' || role === 'PLATFORM_OWNER');
   const isPublicWelcome = location.pathname === '/';
   const isAIWorkspaceRoute = location.pathname === '/ai';
   const isPatient = String(user?.role || '').toLowerCase() === 'patient';
@@ -213,7 +217,7 @@ export const IntelligenceLayout: React.FC = () => {
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className={cn('dv-premium-route', isAIWorkspaceRoute && 'h-full min-h-0')}
             >
-              <ErrorBoundary>{outlet}</ErrorBoundary>
+              <ErrorBoundary>{requiresLegalClickWrap ? <RequiredLegalConsentsGate>{outlet}</RequiredLegalConsentsGate> : outlet}</ErrorBoundary>
             </motion.div>
           </AnimatePresence>
           <WorkspaceWorkflowBridge />

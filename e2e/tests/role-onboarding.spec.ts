@@ -96,6 +96,8 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await expect(businessGuide.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeVisible();
     await businessGuide.getByRole("button", { name: "Вернуться в кабинет" }).click();
     await expect(page.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeHidden();
+    // The onboarding checklist is intentionally compact on first entry.
+    await page.getByRole("button", { name: "Развернуть чек-лист" }).click();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
     const setupDialog = page.getByRole("dialog");
     await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();

@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/ds/Toast'
 import OrganizationLegalPanel from '@/components/legal/OrganizationLegalPanel'
 import * as api from '@/utils/api'
 import type { RequiredConsentItem } from '@/utils/api'
+import { useAuth } from '@/store/auth.store'
 
 /**
  * One role-derived legal gate for every authenticated workspace.
@@ -18,9 +19,20 @@ import type { RequiredConsentItem } from '@/utils/api'
 export function RequiredLegalConsentsGate({ children }: { children: React.ReactNode }) {
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { user, isAuthenticated, activeWorkspace, effectiveRole } = useAuth()
+  // Consent applicability is user- and workspace-context-specific. Reusing a
+  // single cache key across account/organization switches can display another
+  // person's previous legal decision.
+  const queryKey = [
+    'required-consents',
+    user?.id || 'anonymous',
+    activeWorkspace?.id || activeWorkspace?.scopeId || 'personal',
+    activeWorkspace?.roleKey || effectiveRole || user?.role || 'unknown',
+  ] as const
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ['required-consents'],
+    queryKey,
     queryFn: () => api.getRequiredConsents(),
+    enabled: Boolean(isAuthenticated && user?.id),
     retry: false,
     staleTime: 15_000,
   })
@@ -29,13 +41,15 @@ export function RequiredLegalConsentsGate({ children }: { children: React.ReactN
     mutationFn: ({ type, version }: { type: string; version: string }) => api.updateConsent(type, true, version),
     onSuccess: () => {
       toast.success('Согласие сохранено')
-      void queryClient.invalidateQueries({ queryKey: ['required-consents'] })
+      void queryClient.invalidateQueries({ queryKey })
     },
     onError: (error: any) => {
       if (error?.code === 'STALE_CONSENT_VERSION') void queryClient.invalidateQueries({ queryKey: ['required-consents'] })
       toast.error(error?.message || 'Не удалось сохранить согласие')
     },
   })
+
+  if (!isAuthenticated || !user?.id) return <>{children}</>
 
   if (isLoading) {
     return (
