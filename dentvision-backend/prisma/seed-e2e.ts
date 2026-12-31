@@ -152,9 +152,9 @@ language: ru
     });
     const alreadyReady = existing.some((template) =>
       template.versions.some((version) => {
-        const closingMarker = version.content.indexOf('\\n---', 4);
+        const closingMarker = version.content.indexOf('\n---', 4);
         if (closingMarker < 0 || version.content.length < 300) return false;
-        const metadata = version.content.slice(4, closingMarker).split('\\n').map((line) => line.trim());
+        const metadata = version.content.slice(4, closingMarker).split('\n').map((line) => line.trim());
         return metadata.includes('status: PUBLISHED')
           && metadata.includes('requires_legal_review: false')
           && metadata.includes('language: ru');
