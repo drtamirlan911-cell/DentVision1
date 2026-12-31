@@ -159,7 +159,7 @@ export async function upsertConsent(
   return prisma.$transaction(async (tx) => {
     // Serialize same-user/same-purpose state transitions, including first
     // acceptance before the Consent row exists.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}), hashtext(${type}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}), hashtext(${type}))`;
 
     const existing = await tx.consent.findUnique({
       where: { userId_type: { userId, type } },
