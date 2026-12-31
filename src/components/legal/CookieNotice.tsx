@@ -27,7 +27,7 @@ export default function CookieNotice() {
 
   return (
     <aside role="note" aria-label="Уведомление о cookie и внешних сервисах" aria-live="polite" data-testid="cookie-notice"
-      className="fixed inset-x-3 bottom-3 z-floating mx-auto max-w-5xl rounded-2xl border border-bdr-subtle bg-surface-1 p-4 shadow-elev-3 sm:inset-x-5 sm:p-5">
+      className="fixed inset-x-3 top-3 bottom-auto z-floating mx-auto max-h-[min(35vh,16rem)] max-w-5xl overflow-y-auto rounded-2xl border border-bdr-subtle bg-surface-1 p-4 shadow-elev-3 sm:inset-x-5 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-txt-primary">Cookie и технологии хранения</p>
