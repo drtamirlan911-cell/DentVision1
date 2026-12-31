@@ -177,25 +177,37 @@ export default function School() {
 
   const buy = async (productId: string, format: BuyFormat) => {
     if (!isAuthenticated) { toast.error(format === 'textbook' ? 'Войдите, чтобы купить учебник' : 'Войдите, чтобы купить место'); navigate('/login'); return }
+    const requestEpoch = identityEpochRef.current
     setBuyingId(productId)
     try {
       const res = await api.registerAcademyProduct({ productId, format })
+      if (identityEpochRef.current !== requestEpoch) return
       if (res?.requiresPayment && res?.payment?.id) {
         const qr = extractPaymentQrUrl(res.payment)
         setPendingPay({ ...res.payment, title: res.title, price: res.price, currency: res.currency || res.payment?.currency || 'KZT', qr: qr || res.payment.qr })
         toast.success(qr ? 'Счёт создан — отсканируйте QR ниже' : 'Счёт создан — завершите оплату ниже')
       } else toast.success(res.message || (format === 'textbook' ? 'Учебник открыт' : 'Место подтверждено'))
-    } catch (e: any) { toast.error(e?.message || 'Не удалось оформить покупку') } finally { setBuyingId(null) }
+    } catch (e: any) {
+      if (identityEpochRef.current === requestEpoch) toast.error(e?.message || 'Не удалось оформить покупку')
+    } finally {
+      if (identityEpochRef.current === requestEpoch) setBuyingId(null)
+    }
   }
 
   const confirmEventPay = async () => {
     if (!pendingPay?.id) return
+    const requestEpoch = identityEpochRef.current
     setPayBusy(true)
     try {
       const res = await api.confirmPayment(pendingPay.id)
+      if (identityEpochRef.current !== requestEpoch) return
       if (res?.status === 'paid' || res?.settled || res?.alreadyPaid) { setPendingPay(null); toast.success('Оплата прошла — доступ открыт') }
       else toast.info('Оплата ещё не подтверждена')
-    } catch (e: any) { toast.error(e?.message || 'Оплата не подтверждена') } finally { setPayBusy(false) }
+    } catch (e: any) {
+      if (identityEpochRef.current === requestEpoch) toast.error(e?.message || 'Оплата не подтверждена')
+    } finally {
+      if (identityEpochRef.current === requestEpoch) setPayBusy(false)
+    }
   }
 
   const submitHomework = async () => {
