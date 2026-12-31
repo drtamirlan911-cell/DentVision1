@@ -10,6 +10,7 @@ describe('requiredLegalDocumentTypes', () => {
     ['DENTAL_LAB', ['LABORATORY_AGREEMENT', 'NDA']],
     ['SUPPLIER', ['SUPPLIER_AGREEMENT', 'NDA']],
     ['EDUCATION_CENTER', ['ACADEMY_AGREEMENT', 'NDA']],
+    ['ACADEMY', ['ACADEMY_AGREEMENT', 'NDA']],
   ])('returns the complete required template list for %s', (type, expected) => {
     expect(requiredLegalDocumentTypes(type)).toEqual(expected);
   });
