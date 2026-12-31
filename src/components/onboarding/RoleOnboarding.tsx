@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, BookOpenCheck, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Compass, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -99,13 +99,17 @@ export function RoleOnboarding() {
   const [saveError, setSaveError] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const pendingPatchRef = useRef<api.RoleOnboardingProgressPatch | null>(null);
-  const savingRef = useRef(false);
+  const saveEpochRef = useRef(0);
+  const savingEpochRef = useRef<number | null>(null);
   const initializedContext = useRef<string | null>(null);
   const lastContextIdentity = useRef(contextIdentity);
   const panelOriginPathRef = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (lastContextIdentity.current === contextIdentity) return;
     lastContextIdentity.current = contextIdentity;
+    // A pending write belongs only to the identity that created it. Advance the
+    // generation before the new context can render or accept another action.
+    saveEpochRef.current += 1;
     pendingPatchRef.current = null;
     setSaveError(false);
     setRetrying(false);
@@ -132,16 +136,20 @@ export function RoleOnboarding() {
     }
   }, [contextIdentity, isFetched, isAuthenticated, location.pathname, progress.currentStep, progress.welcomeDismissed, progress.tourStep, localizedScenario]);
   const flushPending = useCallback(async () => {
-    if (savingRef.current) return;
-    savingRef.current = true;
+    const epoch = saveEpochRef.current;
+    if (savingEpochRef.current === epoch) return;
+    savingEpochRef.current = epoch;
     let hadFailure = false;
     try {
-      while (pendingPatchRef.current) {
+      while (epoch === saveEpochRef.current && pendingPatchRef.current) {
         const patchToSave = pendingPatchRef.current;
         pendingPatchRef.current = null;
         try {
           await api.updateRoleOnboardingProgress(patchToSave);
         } catch {
+          // Never merge a failed write from an old user/workspace into the
+          // queue belonging to the newly active context.
+          if (epoch !== saveEpochRef.current) return;
           const newer: api.RoleOnboardingProgressPatch = pendingPatchRef.current || {};
           const completedSteps = Array.from(new Set([
             ...(patchToSave.completedSteps || []),
@@ -156,10 +164,11 @@ export function RoleOnboarding() {
           break;
         }
       }
+      if (epoch !== saveEpochRef.current) return;
       setSaveError(hadFailure);
       if (!hadFailure) void queryClient.invalidateQueries({ queryKey });
     } finally {
-      savingRef.current = false;
+      if (savingEpochRef.current === epoch) savingEpochRef.current = null;
     }
   }, [queryClient, queryKey]);
   const persist = useCallback((patch: api.RoleOnboardingProgressPatch) => {

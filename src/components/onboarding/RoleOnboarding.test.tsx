@@ -124,6 +124,50 @@ describe("RoleOnboarding", () => {
     expect(screen.getByRole("button", { name: /далее/i })).toBeInTheDocument();
   });
 
+  it("does not carry a failed onboarding write into a different organization context", async () => {
+    let rejectPreviousWrite!: (reason?: unknown) => void;
+    const previousWrite = new Promise<unknown>((_resolve, reject) => {
+      rejectPreviousWrite = reject;
+    });
+    updateProgressMock.mockReset();
+    updateProgressMock
+      .mockReturnValueOnce(previousWrite)
+      .mockResolvedValueOnce({});
+
+    const view = render(<RoleOnboarding />);
+    fireEvent.click(await screen.findByRole("button", { name: /изучить бизнес-процессы/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /отметить как изученное/i }));
+    await waitFor(() => expect(updateProgressMock).toHaveBeenCalledTimes(1));
+    expect(updateProgressMock.mock.calls[0][0]).toEqual(expect.objectContaining({
+      completedSteps: ["guide.clinic.patient-journey"],
+    }));
+
+    const previousAuth = useAuthMock.mock.results[useAuthMock.mock.results.length - 1]?.value;
+    expect(previousAuth).toBeTruthy();
+    useAuthMock.mockReturnValue({
+      ...previousAuth,
+      activeWorkspace: {
+        ...previousAuth.activeWorkspace,
+        id: "CLINIC:clinic-2",
+        scopeId: "clinic-2",
+        organizationId: "org-2",
+        name: "Другая клиника",
+      },
+    });
+    view.rerender(<RoleOnboarding />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /начать настройку/i }));
+    await waitFor(() => expect(updateProgressMock).toHaveBeenCalledTimes(2));
+    expect(updateProgressMock.mock.calls[1][0]).toEqual(expect.objectContaining({
+      currentStep: "setup",
+      wizardStep: 0,
+    }));
+    expect(updateProgressMock.mock.calls[1][0]).not.toHaveProperty("completedSteps");
+
+    rejectPreviousWrite(new Error("Previous organization save failed"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Рабочий контекст" })).toBeInTheDocument());
+  });
+
   it("allows a user to skip the introduction without losing access to the workspace", async () => {
     render(<RoleOnboarding />);
     await waitFor(() => expect(screen.getByRole("button", { name: /закрыть знакомство/i })).toBeInTheDocument());
