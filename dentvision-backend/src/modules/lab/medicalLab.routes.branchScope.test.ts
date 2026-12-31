@@ -47,7 +47,7 @@ describe('medical lab branch isolation contract', () => {
 
 
   it('uses the canonical Clinic.id → Organization.id resolver for clinic-scoped access', () => {
-    expect(source).toContain("import { assertClinicOrgAccess } from '../../lib/orgContext.js';");
+    expect(source).toContain("import { assertClinicOrgAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';");
     // A direct-origin laboratory order has no clinic tenant and must never
     // become visible through a retained clinic membership.
     expect(source).toContain('if (!order.clinicId || !user?.id || user.clinicId !== order.clinicId) return false;');
