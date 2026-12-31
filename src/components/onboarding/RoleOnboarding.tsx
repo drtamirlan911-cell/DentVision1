@@ -404,7 +404,9 @@ export function RoleOnboarding() {
                       type="button"
                       onClick={skipWelcome}
                       className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
-                      aria-label={t("onboarding.welcome.close")}
+                      aria-label={t("onboarding.welcome.close", { defaultValue: "Закрыть знакомство" })}
+                      title={t("onboarding.welcome.close", { defaultValue: "Закрыть знакомство" })}
+                      data-testid="onboarding-welcome-close"
                     >
                       <X size={18} />
                     </button>
@@ -449,7 +451,7 @@ export function RoleOnboarding() {
                     <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={openBusinessGuide}>
                       <BookOpenCheck size={16} /> {t("onboarding.guide.open", { defaultValue: "Изучить бизнес-процессы" })}
                     </Button>
-                    <Button type="button" size="lg" className="min-h-12 shadow-[0_10px_26px_rgba(190,145,55,0.18)]" onClick={startSetup}>
+                    <Button type="button" size="lg" className="h-12 min-h-12 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:w-auto" onClick={startSetup}>
                       {t("onboarding.welcome.start")}
                       <ArrowRight size={16} />
                     </Button>
