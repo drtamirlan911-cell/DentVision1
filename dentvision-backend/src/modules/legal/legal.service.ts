@@ -133,6 +133,9 @@ export async function changeDocumentStatus(documentId: string, newStatus: string
   SUPPLIER: ['SUPPLIER_AGREEMENT', 'NDA'],
   LECTURER: ['LECTURER_AGREEMENT', 'NDA'],
   EDUCATION_CENTER: ['ACADEMY_AGREEMENT', 'NDA'],
+  // Academy self-service persists the legal partner type as ACADEMY.
+  // Keep it distinct from the broader EDUCATION_CENTER organization category.
+  ACADEMY: ['ACADEMY_AGREEMENT', 'NDA'],
   RESELLER: ['SUPPLIER_AGREEMENT', 'NDA'],
   CORPORATE: ['CLINIC_AGREEMENT', 'NDA'],
 };
