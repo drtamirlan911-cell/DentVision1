@@ -25,7 +25,7 @@ describe('E2E legal consent fixture coverage', () => {
 
   it('seeds legal evidence again after partner fixtures create additional identities', () => {
     const partnerSeed = seedPermissions.indexOf('await seedE2EPartnerFixtures();');
-    const consentSeed = seedPermissions.indexOf('await ensureE2ELegalConsentFixtures(prisma, [e2eSuperadmin, ...partnerFixtureUsers]);');
+    const consentSeed = seedPermissions.indexOf('await ensureE2ELegalConsentFixtures(prisma, consentFixtureUsers);');
     expect(partnerSeed).toBeGreaterThanOrEqual(0);
     expect(consentSeed).toBeGreaterThan(partnerSeed);
     expect(seedPermissions).toContain('E2E_PARTNER_FIXTURES.map((fixture) => fixture.email)');
