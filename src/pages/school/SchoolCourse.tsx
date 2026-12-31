@@ -66,7 +66,8 @@ export default function SchoolCourse() {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const identityKey = `${id || ''}:${user?.id || 'anonymous'}:${activeClinic?.id || 'personal'}`;
+  const requestedUserId = user?.id;
+  const identityKey = `${id || ''}:${requestedUserId || 'anonymous'}:${activeClinic?.id || 'personal'}`;
   const identityRef = useRef(identityKey);
   const isCurrentIdentity = useCallback((identity: string) => identityRef.current === identity, []);
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
@@ -135,7 +136,7 @@ export default function SchoolCourse() {
     setLoadError(false);
     Promise.all([
       api.getSchoolCourse(id),
-      user ? api.getEnrollments(user.id) : Promise.resolve([]),
+      requestedUserId ? api.getEnrollments(requestedUserId) : Promise.resolve([]),
     ]).then(([c, enr]: [CourseDetail, any]) => {
       if (cancelled || !isCurrentIdentity(identity)) return;
       setCourse(c || null);
@@ -154,7 +155,7 @@ export default function SchoolCourse() {
       if (!cancelled && isCurrentIdentity(identity)) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [identityKey, id, user?.id, isCurrentIdentity]);
+  }, [identityKey, id, requestedUserId, isCurrentIdentity]);
 
   useEffect(() => {
     let cancelled = false;
