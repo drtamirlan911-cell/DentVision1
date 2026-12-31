@@ -91,7 +91,7 @@ export function RoleOnboarding() {
     [scenario, t],
   );
   const [mode, setMode] = useState<PanelMode>("closed");
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const [tourSteps, setTourSteps] = useState<RoleOnboardingTourStep[]>([]);
   const businessProcesses = useMemo(() => resolveRoleBusinessProcesses(scenario), [scenario]);
   const [tourIndex, setTourIndex] = useState(0);
@@ -362,7 +362,7 @@ export function RoleOnboarding() {
     <Link
       to={item.href}
       onClick={() => setMode("closed")}
-      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-dv-gold transition-colors hover:bg-dv-gold/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-dv-gold transition-colors hover:bg-dv-gold/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
     >
       {t("onboarding.openSection")}
       <ArrowRight size={13} aria-hidden="true" />
@@ -403,7 +403,7 @@ export function RoleOnboarding() {
                     <button
                       type="button"
                       onClick={skipWelcome}
-                      className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
                       aria-label={t("onboarding.welcome.close", { defaultValue: "Закрыть знакомство" })}
                       title={t("onboarding.welcome.close", { defaultValue: "Закрыть знакомство" })}
                       data-testid="onboarding-welcome-close"
@@ -451,7 +451,7 @@ export function RoleOnboarding() {
                     <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={openBusinessGuide}>
                       <BookOpenCheck size={16} /> {t("onboarding.guide.open", { defaultValue: "Изучить бизнес-процессы" })}
                     </Button>
-                    <Button type="button" size="lg" className="h-12 min-h-12 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:w-auto" onClick={startSetup}>
+                    <Button type="button" size="lg" className="h-14 min-h-14 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:w-auto" onClick={startSetup}>
                       {t("onboarding.welcome.start")}
                       <ArrowRight size={16} />
                     </Button>
@@ -570,7 +570,7 @@ export function RoleOnboarding() {
         {mode === "setup" && (
           <motion.div
             key="role-onboarding-setup"
-            className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-surface-0/30 p-3 backdrop-blur-[2px] sm:p-6"
+            className="pointer-events-auto fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-surface-0/85 p-3 backdrop-blur-md sm:p-6"
             initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -636,6 +636,7 @@ export function RoleOnboarding() {
                   onClick={() => {
                     if (currentWizardStep >= 2) {
                       persist({ currentStep: "checklist", wizardStep: 0 });
+                      setExpanded(true);
                       setMode("closed");
                     } else {
                       persist({ currentStep: "setup", wizardStep: currentWizardStep + 1 });
@@ -736,7 +737,7 @@ export function RoleOnboarding() {
                 <span className="block text-sm font-semibold">{t("onboarding.checklist.title")}</span>
                 <span className="mt-0.5 block text-xs text-txt-muted">{t("onboarding.checklist.progress", { completed: completedCount, total: taskCount, percent: percentage })}</span>
               </button>
-              <button type="button" onClick={openBusinessGuide} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary" aria-label={t("onboarding.guide.open", { defaultValue: "Бизнес-процессы" })}><BookOpenCheck size={16} /></button>
+              <button type="button" onClick={openBusinessGuide} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary" aria-label={t("onboarding.guide.open", { defaultValue: "Бизнес-процессы" })}><BookOpenCheck size={16} /></button>
               <button type="button" onClick={() => setExpanded((value) => !value)} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold" aria-label={expanded ? t("onboarding.checklist.collapse") : t("onboarding.checklist.expand")}>
                 <motion.span animate={{ rotate: expanded ? 180 : 0 }} transition={motionTransition}><ChevronDown size={17} /></motion.span>
               </button>
@@ -757,7 +758,7 @@ export function RoleOnboarding() {
                         aria-label={verified ? t("onboarding.checklist.verifiedLabel", { task: item.title }) : done ? t("onboarding.checklist.completedLabel", { task: item.title }) : t("onboarding.checklist.markCompleteLabel", { task: item.title })}
                         aria-pressed={done}
                         disabled={verified}
-                        className={"mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors " + (done ? "border-dv-gold bg-dv-gold text-dv-gold-on" : "border-bdr-strong text-transparent hover:border-dv-gold")}
+                        className={"mt-0.5 flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border transition-colors " + (done ? "border-dv-gold bg-dv-gold text-dv-gold-on" : "border-bdr-strong text-transparent hover:border-dv-gold")}
                       >
                         <Check size={12} />
                       </button>
@@ -778,7 +779,7 @@ export function RoleOnboarding() {
                   )}
                   <Button type="button" size="sm" variant="secondary" onClick={openBusinessGuide}><BookOpenCheck size={14} /> {t("onboarding.guide.open", { defaultValue: "Бизнес-процессы" })}</Button>
                   <Button type="button" size="sm" variant="secondary" onClick={startTour}><Compass size={14} /> {progress.tourCompleted ? t("onboarding.checklist.repeatTour") : t("onboarding.checklist.showTour")}</Button>
-                  {nextTask && <Link to={nextTask.href} onClick={() => setMode("closed")} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-dv-gold hover:bg-dv-gold/10">{t("onboarding.checklist.nextStep")} <ArrowRight size={13} /></Link>}
+                  {nextTask && <Link to={nextTask.href} onClick={() => setMode("closed")} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-dv-gold hover:bg-dv-gold/10">{t("onboarding.checklist.nextStep")} <ArrowRight size={13} /></Link>}
                   {!nextTask && <p className="text-xs font-semibold text-dv-gold">{t("onboarding.checklist.finished")}</p>}
                 </div>
               </div>
