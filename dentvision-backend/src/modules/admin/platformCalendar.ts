@@ -39,9 +39,17 @@ export function startOfZonedDay(date: Date, timeZone = 'Asia/Almaty'): Date {
 
 export function startOfNextZonedDay(date: Date, timeZone = 'Asia/Almaty'): Date {
   const start = startOfZonedDay(date, timeZone);
-  // Add a calendar day in local parts, not a fixed 24 hours (DST may change it).
+  // Advance the local calendar date using UTC date arithmetic so month/year
+  // rollover is normalized before zonedMidnightUtc validates the wall clock.
+  // Adding 24 hours to the instant would be wrong across DST transitions.
   const { year, month, day } = datePartsInTimeZone(start, timeZone);
-  return zonedMidnightUtc(year, month, day + 1, timeZone);
+  const nextCalendarDate = new Date(Date.UTC(year, month - 1, day + 1));
+  return zonedMidnightUtc(
+    nextCalendarDate.getUTCFullYear(),
+    nextCalendarDate.getUTCMonth() + 1,
+    nextCalendarDate.getUTCDate(),
+    timeZone,
+  );
 }
 
 export function startOfZonedMonth(date: Date, timeZone = 'Asia/Almaty'): Date {
