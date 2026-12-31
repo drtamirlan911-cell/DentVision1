@@ -34,7 +34,7 @@ export const IntelligenceLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const prefersReducedMotion = useReducedMotion();
-  const { user, isAuthenticated, roleInfo, effectiveRole, logout, activeClinic, clinic, loading: authLoading } = useAuth();
+  const { user, isAuthenticated, roleInfo, effectiveRole, logout, activeClinic, activeWorkspace, clinic, loading: authLoading } = useAuth();
   const { isGuest, isGuestRoute, requiresAuth, initGuest, showRegistrationModal, setRegistrationModal } = useGuestStore();
   const isMobile = useCompactShell();
   const {
