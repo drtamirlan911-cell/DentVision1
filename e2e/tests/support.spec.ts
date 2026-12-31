@@ -409,6 +409,7 @@ test.describe('Ecosystem support API', () => {
     const secondSupportContext = await apiRequest.newContext({ baseURL: BASE_URL });
     try {
       const secondSupportToken = await login(secondSupportContext, email, createdUser.tempPassword as string);
+      await acceptRequiredPlatformConsents(secondSupportContext, BASE_URL, secondSupportToken);
       const secondSupport: AuthenticatedUser = { context: secondSupportContext, token: secondSupportToken };
 
       const assignResponse = await support.context.patch('/api/support/tickets/' + ticket.id, {
