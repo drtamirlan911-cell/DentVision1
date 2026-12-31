@@ -110,6 +110,73 @@ async function upsertProducts() {
   }
 }
 
+/**
+ * Publish synthetic legal templates only in the disposable E2E database.
+ * They are explicitly non-binding fixtures, not Kazakhstan legal content.
+ * Production seed-legal.ts remains create-only and keeps source templates in DRAFT.
+ */
+async function ensureE2ELegalPartnerTemplateFixtures(createdBy: string) {
+  const fixtures = [
+    { type: 'ACADEMY_AGREEMENT' as const, name: '[E2E ONLY] Academy agreement fixture' },
+    { type: 'NDA' as const, name: '[E2E ONLY] NDA fixture' },
+  ];
+
+  const syntheticContent = `---
+status: PUBLISHED
+requires_legal_review: false
+language: ru
+---
+ТЕСТОВЫЙ ДОКУМЕНТ ДЛЯ ИЗОЛИРОВАННОЙ СРЕДЫ AUTOMATED E2E. НЕ ЯВЛЯЕТСЯ ДОГОВОРОМ, ОФЕРТОЙ, СОГЛАСИЕМ ИЛИ ЮРИДИЧЕСКИМ ЗАКЛЮЧЕНИЕМ. Не использовать в production, не подписывать, не предъявлять партнёрам и не считать основанием для обработки персональных или медицинских данных.
+
+Документ существует исключительно для проверки технического жизненного цикла создания организации, формирования черновиков документов, привязки юридического пакета к организации и разграничения доступа в автоматизированных тестах. Все названия, стороны, условия и сведения являются синтетическими. Никаких реальных обязательств, денежных расчётов, лицензий, поручений на обработку данных или прав на интеллектуальную собственность этот текст не создаёт.
+
+Любые заявления о публикации, согласовании или действии документа относятся только к изолированной тестовой базе. Для коммерческого запуска DentVision должны использоваться отдельно проверенные юристом документы, утверждённые уполномоченным лицом и опубликованные штатным процессом юридического кабинета. Этот тестовый текст не заменяет такую процедуру и не предоставляет её результат.
+`;
+
+  for (const fixture of fixtures) {
+    const existing = await prisma.legalTemplate.findMany({
+      where: { type: fixture.type },
+      include: { versions: { where: { status: 'PUBLISHED' }, select: { content: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const alreadyReady = existing.some((template) =>
+      template.versions.some((version) =>
+        version.content.length >= 300
+        && /^---\\s*\\r?\\n[\\s\\S]*?status:\\s*['"]?PUBLISHED['"]?\\s*$/im.test(version.content)
+        && /^---\\s*\\r?\\n[\\s\\S]*?requires_legal_review:\\s*['"]?false['"]?\\s*$/im.test(version.content)
+        && /^---\\s*\\r?\\n[\\s\\S]*?language:\\s*['"]?ru['"]?\\s*$/im.test(version.content),
+      ),
+    );
+    if (alreadyReady) continue;
+
+    const template = await prisma.legalTemplate.create({
+      data: {
+        id: randomUUID(),
+        type: fixture.type,
+        name: fixture.name,
+        description: 'Synthetic, non-binding fixture for disposable automated E2E only.',
+        blocks: [],
+        variables: {},
+        currentVersion: 1,
+        createdBy,
+      },
+    });
+    await prisma.legalTemplateVersion.create({
+      data: {
+        id: randomUUID(),
+        templateId: template.id,
+        version: 1,
+        content: syntheticContent,
+        changelog: 'E2E-only synthetic non-binding fixture; never use outside disposable test databases.',
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
+        createdBy,
+        approvedBy: createdBy,
+      },
+    });
+  }
+}
+
 async function upsertAcademyFixtures() {
   const fixtures = [
     {
@@ -374,6 +441,9 @@ export async function seedE2E() {
   }
 
   await ensureE2ELegalConsentFixtures(prisma, seededUsers);
+  const e2eApprover = seededUsers.find((user) => user.email === 'superadmin@test.com');
+  if (!e2eApprover) throw new Error('[SEED:E2E] Dedicated Super Admin identity is required for test-only legal fixtures');
+  await ensureE2ELegalPartnerTemplateFixtures(e2eApprover.id);
   await ensureE2EBranchContext(clinicA.id, 'E2E-A-MAIN', `${E2E_CLINIC_A} — Main`);
   const patientUser = await prisma.user.findUniqueOrThrow({ where: { email: 'patient@dentvision.kz' }, select: { id: true, email: true } });
   await ensureE2EPatientFixture(clinicA.id, patientUser);
