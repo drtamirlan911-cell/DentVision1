@@ -53,7 +53,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
         category: 'E2E',
         price: 0,
         format: 'course',
-        meta: { audiences: ['ALL', 'PUBLIC'], certificateEnabled: true },
+        meta: { audiences: ['GENERAL', 'DENTAL_STUDENT'], certificateEnabled: true },
       },
     });
     courseId = course.id;
@@ -72,7 +72,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
         price: 25000,
         format: 'course',
         fileUrl: 'https://private.example.test/course-material.pdf',
-        meta: { audiences: ['ALL', 'PUBLIC'], certificateEnabled: true },
+        meta: { audiences: ['GENERAL', 'DENTAL_STUDENT'], certificateEnabled: true },
       },
     });
     previewCourseId = previewCourse.id;
