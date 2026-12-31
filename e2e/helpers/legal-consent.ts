@@ -1,4 +1,74 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+
+/**
+ * Accept only the general platform terms and privacy notice through the real
+ * click-wrap API. Patient medical-data and AI-purpose consents are deliberately
+ * excluded: those require their own linked-patient/age/consent journeys.
+ */
+export async function acceptRequiredPlatformConsents(
+  request: APIRequestContext,
+  baseUrl: string,
+  token: string,
+) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+  };
+  const endpoint = `${baseUrl.replace(/\/$/, "")}/api/compliance/consents`;
+  const requiredUrl = `${endpoint}/required`;
+
+  const readCurrent = async () => {
+    const response = await request.get(requiredUrl, { headers });
+    const body = await response.json().catch(() => null) as any;
+    if (!response.ok() || body?.ok === false || !body?.data || !Array.isArray(body.data.items)) {
+      throw new Error(`Unable to read required E2E click-wrap documents: HTTP ${response.status()} ${JSON.stringify(body)}`);
+    }
+    return body.data as {
+      allSatisfied: boolean;
+      items: Array<{
+        type: string;
+        mandatory: boolean;
+        status: string;
+        requiredVersion?: string | null;
+        documentStatus?: string | null;
+      }>;
+    };
+  };
+
+  const current = await readCurrent();
+  const allowedTypes = new Set(["terms_of_service", "privacy_policy"]);
+  for (const item of current.items) {
+    if (!item.mandatory || !allowedTypes.has(item.type) || item.status === "accepted") continue;
+    if (item.documentStatus !== "PUBLISHED" || !item.requiredVersion) {
+      throw new Error(`E2E cannot accept unpublished or unversioned legal text: ${item.type}`);
+    }
+    const accepted = await request.post(endpoint, {
+      headers,
+      data: { type: item.type, accepted: true, version: item.requiredVersion },
+    });
+    const acceptedBody = await accepted.json().catch(() => null) as any;
+    if (!accepted.ok() || acceptedBody?.ok === false) {
+      throw new Error(`Real click-wrap acceptance failed for ${item.type}: HTTP ${accepted.status()} ${JSON.stringify(acceptedBody)}`);
+    }
+  }
+
+  const verified = await readCurrent();
+  const pendingGeneral = verified.items.filter((item) =>
+    item.mandatory && allowedTypes.has(item.type) && item.status !== "accepted",
+  );
+  if (pendingGeneral.length) {
+    throw new Error(`E2E general legal click-wrap remains incomplete: ${pendingGeneral.map((item) => item.type).join(", ")}`);
+  }
+}
+
+/** Close the first-run welcome panel before a test interacts with the cabinet behind it. */
+export async function dismissRoleOnboardingWelcome(page: Page) {
+  const welcomeTitle = page.locator("#dv-onboarding-welcome-title");
+  if (await welcomeTitle.isVisible().catch(() => false)) {
+    await page.keyboard.press("Escape");
+    await expect(welcomeTitle).toBeHidden({ timeout: 5000 });
+  }
+}
 
 /** The cookie notice is an informational UI banner, not a consent manager. */
 export async function dismissCookieNotice(page: Page) {
@@ -20,9 +90,6 @@ export async function dismissCookieNotice(page: Page) {
  */
 export async function acceptRequiredLegalConsents(page: Page) {
   const heading = page.getByRole("heading", { name: "Юридические документы рабочего пространства" });
-  // /ai is the canonical first destination for authenticated sessions. The
-  // AI workspace marker is set only after its initial context/briefing is ready.
-  // Keep the onboarding markers for other authenticated workspace families.
   const readyWorkspace = page.locator(
     '[data-onboarding="workspace-main"], [data-onboarding="patient-content"], [data-testid="ai-workspace"][data-briefing-ready="true"]',
   );
