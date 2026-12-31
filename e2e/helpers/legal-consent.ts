@@ -63,9 +63,12 @@ export async function acceptRequiredPlatformConsents(
 
 /** Close the first-run welcome panel before a test interacts with the cabinet behind it. */
 export async function dismissRoleOnboardingWelcome(page: Page) {
+  const welcomeDialog = page.locator('[role="dialog"][aria-labelledby="dv-onboarding-welcome-title"]');
   const welcomeTitle = page.locator("#dv-onboarding-welcome-title");
   if (await welcomeTitle.isVisible().catch(() => false)) {
-    await page.keyboard.press("Escape");
+    const closeButton = welcomeDialog.locator("button[aria-label]").first();
+    await expect(closeButton, "Welcome panel must expose its accessible close control").toBeVisible();
+    await closeButton.click();
     await expect(welcomeTitle).toBeHidden({ timeout: 5000 });
   }
 }
