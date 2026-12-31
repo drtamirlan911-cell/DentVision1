@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, ChevronRight, Play, Clock, Users, Star, BookOpen, Check, FileText, Video, HelpCircle, Award, CheckCircle2, Sparkles, Send } from 'lucide-react';
@@ -68,7 +68,7 @@ export default function SchoolCourse() {
   const [loadError, setLoadError] = useState(false);
   const identityKey = `${id || ''}:${user?.id || 'anonymous'}:${activeClinic?.id || 'personal'}`;
   const identityRef = useRef(identityKey);
-  const isCurrentIdentity = (identity: string) => identityRef.current === identity;
+  const isCurrentIdentity = useCallback((identity: string) => identityRef.current === identity, []);
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [enrolled, setEnrolled] = useState(false);
   const [enrollmentId, setEnrollmentId] = useState<string | null>(null);
