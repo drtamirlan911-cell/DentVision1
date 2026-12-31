@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/ds/Button";
 import BusinessProcessGuide from "@/components/onboarding/BusinessProcessGuide";
 import { resolveRoleBusinessProcesses } from "@/lib/roleBusinessProcesses";
 import { useRoleOnboardingTaskProgress } from "@/components/onboarding/useRoleOnboardingTaskProgress";
+import { findVisibleTourTarget, taskAt } from "@/components/onboarding/roleOnboardingDom";
 import { buildRoleOnboardingContextIdentity } from "@/lib/roleOnboardingVerification";
 import { useAuth } from "@/store/auth.store";
 import { useIam } from "@/iam";
@@ -33,21 +34,6 @@ const DEFAULT_PROGRESS: api.RoleOnboardingProgress = {
   tourCompleted: false,
   updatedAt: null,
 };
-function taskAt(tasks: readonly RoleOnboardingTask[], index: number): RoleOnboardingTask | null {
-  if (!tasks.length) return null;
-  if (index === 0) return tasks[0];
-  if (index === 1) return tasks[1] || tasks[0];
-  return tasks[tasks.length - 1];
-}
-function findVisibleTourTarget(selector: string): HTMLElement | null {
-  if (typeof document === "undefined" || typeof window === "undefined") return null;
-  const element = document.querySelector<HTMLElement>(selector);
-  if (!element) return null;
-  const rect = element.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return null;
-  if (rect.right <= 0 || rect.left >= window.innerWidth || rect.bottom <= 0 || rect.top >= window.innerHeight) return null;
-  return element;
-}
 export function RoleOnboarding() {
   const {
     user,
