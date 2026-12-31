@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
+import { acceptRequiredPlatformConsents } from './legal-consent';
 
 export type PartnerNetworkServiceVertical =
   | 'DIAGNOSTIC_STUDY'
@@ -70,6 +71,11 @@ export async function createPartnerNetworkFixture(input: PartnerNetworkFixtureIn
     serviceVertical,
     serviceCategory,
   } = input;
+
+  // Partner workspace routes are protected by the platform terms gate.
+  // Accept only the published general terms/privacy documents, not medical consent.
+  await acceptRequiredPlatformConsents(request, baseUrl, clinicAccessToken);
+  await acceptRequiredPlatformConsents(request, baseUrl, partnerAccessToken);
 
   const unique = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
   const locationResponse = await request.post(`${baseUrl}/api/partner-network/locations`, {
