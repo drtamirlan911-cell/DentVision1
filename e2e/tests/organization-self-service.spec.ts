@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { cleanupTestUser, prisma } from '../helpers/db';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const API = process.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -24,6 +25,7 @@ test.describe('Universal organization self-service onboarding', () => {
     let refreshToken = registered.data?.refreshToken || registered.refreshToken;
     expect(token).toBeTruthy();
     expect(refreshToken).toBeTruthy();
+    await acceptRequiredPlatformConsents(request, API, token);
 
     const types = ['clinic', 'dental_lab', 'medical_lab', 'diagnostic_center', 'supplier', 'academy', 'employer'] as const;
 
