@@ -115,7 +115,7 @@ export async function acceptRequiredLegalConsents(page: Page) {
     if (await readyWorkspace.first().isVisible().catch(() => false)) return "workspace-ready";
     if (await readyAiHome.isVisible().catch(() => false)) return "workspace-ready";
     const url = new URL(page.url());
-    const authenticatedRoute = !/\\/(?:login|register)(?:$|[/?#])/i.test(url.pathname);
+    const authenticatedRoute = !/^\/(?:login|register)(?:$|[/?#])/i.test(url.pathname);
     if (authenticatedRoute && await authenticatedMain.isVisible().catch(() => false)) {
       const text = await authenticatedMain.innerText().catch(() => "");
       if (text.trim().length >= 20) return "workspace-ready";
