@@ -20,7 +20,12 @@ export async function dismissCookieNotice(page: Page) {
  */
 export async function acceptRequiredLegalConsents(page: Page) {
   const heading = page.getByRole("heading", { name: "Юридические документы рабочего пространства" });
-  const readyWorkspace = page.locator('[data-onboarding="workspace-main"], [data-onboarding="patient-content"]');
+  // /ai is the canonical first destination for authenticated sessions. The
+  // AI workspace marker is set only after its initial context/briefing is ready.
+  // Keep the onboarding markers for other authenticated workspace families.
+  const readyWorkspace = page.locator(
+    '[data-onboarding="workspace-main"], [data-onboarding="patient-content"], [data-testid="ai-workspace"][data-briefing-ready="true"]',
+  );
 
   await expect.poll(async () => {
     if (await heading.isVisible().catch(() => false)) return "consent-required";
