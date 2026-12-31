@@ -1,18 +1,16 @@
 name: CI
 
 on:
+  # Validate proposed changes once, through the PR event. A separate main push
+  # run validates the merged result; feature-branch pushes must not race PR checks.
   push:
-    branches:
-      - main
-      - 'integrate/**'
-      - 'feature/**'
-      - 'audit/**'
+    branches: [main]
   pull_request:
     branches: [main]
 
 concurrency:
-  # Coalesce push and pull_request runs against the same source branch.
-  group: dentvision-ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  # New commits supersede older runs for the same PR; main has its own group.
+  group: dentvision-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
