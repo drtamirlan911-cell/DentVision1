@@ -1,5 +1,16 @@
 name: Quality Gate
-on: [push, pull_request]
+
+on:
+  # Run on the proposed PR, then again on main after an accepted merge.
+  # Feature-branch push runs duplicate PR checks and are intentionally excluded.
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: dentvision-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   quality:
     runs-on: ubuntu-latest
