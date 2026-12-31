@@ -2,6 +2,7 @@ import { test, expect, APIRequestContext, request as apiRequest } from '@playwri
 // See helpers/db.ts for why this isn't the bare `@prisma/client` specifier —
 // it would resolve to a dead legacy schema at the repo root, not this backend.
 import { PrismaClient } from '../../dentvision-backend/node_modules/@prisma/client/index.js';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const prisma = new PrismaClient();
@@ -53,6 +54,7 @@ test.describe('Payout Workflow', () => {
     });
     expect(regRes.status()).toBe(201);
     const baseToken = await login(api, LECTURER_EMAIL, LECTURER_PASSWORD);
+    await acceptRequiredPlatformConsents(api, BASE_URL, baseToken);
 
     // Self-serve: POST /lecturer/register needs no prior context, per
     // lecturer.routes.ts's own comment on that route.
