@@ -4,6 +4,7 @@ import { makeIin } from '../helpers/iin';
 import { PrismaClient } from '../../dentvision-backend/node_modules/@prisma/client/default.js';
 import { createTestUser } from '../helpers/factories';
 import { createPartnerNetworkFixture, type PartnerNetworkFixture } from '../helpers/partner-network';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -12,7 +13,10 @@ async function login(api: APIRequestContext, email: string) {
   const res = await api.post(`${BASE}/api/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok()).toBeTruthy();
   const body = await res.json();
-  return (body.data || body).accessToken as string;
+  const token = (body.data || body).accessToken as string;
+  expect(token).toBeTruthy();
+  await acceptRequiredPlatformConsents(api, BASE, token);
+  return token;
 }
 function auth(token: string) { return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }; }
 
