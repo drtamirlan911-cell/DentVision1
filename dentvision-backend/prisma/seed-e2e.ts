@@ -115,8 +115,19 @@ async function upsertProducts() {
  * They are explicitly non-binding fixtures, not Kazakhstan legal content.
  * Production seed-legal.ts remains create-only and keeps source templates in DRAFT.
  */
+/**
+ * Publish synthetic legal templates only in the disposable E2E database.
+ * They are explicitly non-binding fixtures, not Kazakhstan legal content.
+ * Production seed-legal.ts remains create-only and keeps source templates in DRAFT.
+ */
 async function ensureE2ELegalPartnerTemplateFixtures(createdBy: string) {
   const fixtures = [
+    { type: 'CLINIC_AGREEMENT' as const, name: '[E2E ONLY] Clinic agreement fixture' },
+    { type: 'DPA' as const, name: '[E2E ONLY] Data processing agreement fixture' },
+    { type: 'DIAGNOSTICS_AGREEMENT' as const, name: '[E2E ONLY] Diagnostics agreement fixture' },
+    { type: 'LABORATORY_AGREEMENT' as const, name: '[E2E ONLY] Laboratory agreement fixture' },
+    { type: 'SUPPLIER_AGREEMENT' as const, name: '[E2E ONLY] Supplier agreement fixture' },
+    { type: 'LECTURER_AGREEMENT' as const, name: '[E2E ONLY] Lecturer agreement fixture' },
     { type: 'ACADEMY_AGREEMENT' as const, name: '[E2E ONLY] Academy agreement fixture' },
     { type: 'NDA' as const, name: '[E2E ONLY] NDA fixture' },
   ];
@@ -140,12 +151,14 @@ language: ru
       orderBy: { createdAt: 'desc' },
     });
     const alreadyReady = existing.some((template) =>
-      template.versions.some((version) =>
-        version.content.length >= 300
-        && /^---\\s*\\r?\\n[\\s\\S]*?status:\\s*['"]?PUBLISHED['"]?\\s*$/im.test(version.content)
-        && /^---\\s*\\r?\\n[\\s\\S]*?requires_legal_review:\\s*['"]?false['"]?\\s*$/im.test(version.content)
-        && /^---\\s*\\r?\\n[\\s\\S]*?language:\\s*['"]?ru['"]?\\s*$/im.test(version.content),
-      ),
+      template.versions.some((version) => {
+        const closingMarker = version.content.indexOf('\\n---', 4);
+        if (closingMarker < 0 || version.content.length < 300) return false;
+        const metadata = version.content.slice(4, closingMarker).split('\\n').map((line) => line.trim());
+        return metadata.includes('status: PUBLISHED')
+          && metadata.includes('requires_legal_review: false')
+          && metadata.includes('language: ru');
+      }),
     );
     if (alreadyReady) continue;
 
