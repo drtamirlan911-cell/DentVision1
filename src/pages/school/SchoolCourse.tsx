@@ -154,7 +154,7 @@ export default function SchoolCourse() {
       if (!cancelled && isCurrentIdentity(identity)) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [identityKey]);
+  }, [identityKey, id, user?.id, isCurrentIdentity]);
 
   useEffect(() => {
     let cancelled = false;
