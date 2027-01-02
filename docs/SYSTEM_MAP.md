@@ -5,10 +5,10 @@
 ## Summary
 
 - Mounted routers: **74**
-- Unique route declarations reachable from the backend entrypoint: **884**
-- Mounted route occurrences after router prefixes: **902**
-- Extracted client request contracts: **954** across **56** source files
-- Routes with static client path and HTTP-method matches: **402**
+- Unique route declarations reachable from the backend entrypoint: **885**
+- Mounted route occurrences after router prefixes: **903**
+- Extracted client request contracts: **958** across **57** source files
+- Routes with static client path and HTTP-method matches: **403**
 - Routes with dynamic/template client and HTTP-method matches: **356**
 - Routes with a path match but incompatible client HTTP method: **0**
 - Routes without a detected client path/method contract: **144**
@@ -79,7 +79,7 @@
 | /api/ai-admin/webhook | webhookGatewayRouter | dentvision-backend/src/modules/ai-admin/webhook/webhook.gateway.ts | 4 | 0 | 0 | 0 | 4 |
 | /api/ai-governance | aiGovernanceRouter | dentvision-backend/src/modules/ai-governance/ai-governance.routes.ts | 3 | 1 | 1 | 0 | 1 |
 | /api/meta | metaRouter | dentvision-backend/src/modules/meta-oauth/meta.routes.ts | 5 | 2 | 1 | 0 | 2 |
-| /api/organizations | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts | 25 | 9 | 7 | 0 | 9 |
+| /api/organizations | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts | 26 | 10 | 7 | 0 | 9 |
 | /api/persons | personsRouter | dentvision-backend/src/modules/persons/persons.routes.ts | 5 | 2 | 3 | 0 | 0 |
 | /api/branches | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts | 10 | 2 | 7 | 0 | 1 |
 | /api/patient-portal/ai | aiPatientRouter | dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts | 4 | 4 | 0 | 0 | 0 |
