@@ -19,7 +19,8 @@ describe('medical lab branch isolation contract', () => {
     expect(source).not.toContain('o."labId" = ${args.length}');
     expect(source).toContain('o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])');
     expect(source).toContain('o."clinicBranchId" IS NULL');
-    expect(source).toContain('p."branchId" = ANY($${allowedBranchesParam}::text[])');
+    expect(source).toContain('p.branch_id = ANY(${allowedBranchesParam}::text[])');
+    expect(source).not.toContain('p."branchId" = ANY(${allowedBranchesParam}::text[])');
     expect(source).toContain('const branchInput = {');
     expect(source).toContain('requestedBranchId: requestedBranchId || undefined');
     expect(source).toContain('allowUnselectedBranchList: true');
