@@ -109,7 +109,9 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     // the last control, and Escape dismisses it without losing setup progress.
     await page.keyboard.press("Shift+Tab");
     await expect(setupDialog.getByRole("button", { name: "Далее" })).toBeFocused();
+    saved = waitForProgressSave(page);
     await page.keyboard.press("Escape");
+    await saved;
     await expect(setupDialog).toBeHidden();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
     setupDialog = page.getByRole("dialog");
