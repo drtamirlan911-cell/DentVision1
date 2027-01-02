@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
+import { createTestUser } from '../helpers/factories';
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const PASSWORD = 'Test1234!';
@@ -155,9 +156,16 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
   });
 
   test('WELCOME-011: unpublished or missing legal acceptance blocks workspace until explicit click-wrap', async ({ page }) => {
+    // Use a fresh synthetic identity on every retry so a previous successful
+    // click-wrap cannot make the next attempt start with accepted evidence.
+    const legalPendingUser = await createTestUser({
+      firstName: 'Legal',
+      lastName: 'Pending E2E',
+      role: 'STUDENT' as any,
+    });
     await page.goto(BASE + '/login?role=student');
     await dismissCookieNotice(page);
-    await page.locator('input[autocomplete="email"]').fill('legal-pending@test.com');
+    await page.locator('input[autocomplete="email"]').fill(legalPendingUser.email);
     await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти в DentVision' }).click();
     await expect(page).toHaveURL(/\/school(?:$|[?#])/, { timeout: 20000 });
