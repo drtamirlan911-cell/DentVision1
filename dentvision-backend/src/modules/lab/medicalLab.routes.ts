@@ -1748,6 +1748,7 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
           }
           args.push([requestedBranchId]);
           const allowedBranchesParam = args.length;
+          const patientBranchPlaceholder = '$' + String(allowedBranchesParam);
           where.push(`(
             o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])
             OR (
@@ -1755,7 +1756,7 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
               AND EXISTS (
                 SELECT 1 FROM "patients" p
                  WHERE p."id" = o."patientId"
-                   AND p.branch_id = ANY(${allowedBranchesParam}::text[])
+                   AND p.branch_id = ANY(${patientBranchPlaceholder}::text[])
               )
             )
           )`);
@@ -1790,6 +1791,7 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
           if (!branchIds.length) return res.json({ ok: true, data: [] } satisfies ApiResponse);
           args.push(branchIds);
           const allowedBranchesParam = args.length;
+          const patientBranchPlaceholder = '$' + String(allowedBranchesParam);
           where.push(`(
             o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])
             OR (
@@ -1797,7 +1799,7 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
               AND EXISTS (
                 SELECT 1 FROM "patients" p
                  WHERE p."id" = o."patientId"
-                   AND p.branch_id = ANY(${allowedBranchesParam}::text[])
+                   AND p.branch_id = ANY(${patientBranchPlaceholder}::text[])
               )
             )
           )`);
