@@ -5,6 +5,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/ds/Button";
+import { useModalFocusTrap } from "@/components/onboarding/useModalFocusTrap";
 import BusinessProcessGuide from "@/components/onboarding/BusinessProcessGuide";
 import { resolveRoleBusinessProcesses } from "@/lib/roleBusinessProcesses";
 import { useRoleOnboardingTaskProgress } from "@/components/onboarding/useRoleOnboardingTaskProgress";
@@ -209,14 +210,10 @@ export function RoleOnboarding() {
   }, [location.pathname, mode, persist]);
 
   useEffect(() => {
-    if (mode !== "welcome" && mode !== "setup") return;
+    if (mode !== "welcome") return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (mode === "welcome") {
-        persist({ welcomeDismissed: true, currentStep: "checklist" });
-      } else {
-        persist({ currentStep: "setup" });
-      }
+      persist({ welcomeDismissed: true, currentStep: "checklist" });
       setMode("closed");
     };
     window.addEventListener("keydown", onKeyDown);
@@ -240,6 +237,7 @@ export function RoleOnboarding() {
   };
 
   const currentWizardStep = Math.max(0, Math.min(2, progress.wizardStep || 0));
+  const setupDialogRef = useModalFocusTrap<HTMLElement>(mode === "setup", closeForLater);
   const wizardTask = taskAt(localizedScenario.tasks, currentWizardStep);
   const wizardTitle = [
     t("onboarding.setup.steps.workspace"),
@@ -461,18 +459,8 @@ export function RoleOnboarding() {
                 >
                   <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_16%,color-mix(in_srgb,var(--dv-gold)_27%,transparent),transparent_35%),radial-gradient(circle_at_84%_78%,color-mix(in_srgb,var(--dv-info)_17%,transparent),transparent_38%),linear-gradient(145deg,var(--dv-surface-0),var(--dv-surface-1)_52%,var(--dv-surface-2))]" />
                   <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(var(--dv-border-subtle)_1px,transparent_1px),linear-gradient(90deg,var(--dv-border-subtle)_1px,transparent_1px)] [background-size:34px_34px] [mask-image:linear-gradient(to_bottom,black,transparent_88%)]" />
-                  <motion.div
-                    aria-hidden="true"
-                    className="absolute -left-16 -top-16 h-64 w-64 rounded-full border border-dv-gold/20"
-                    animate={prefersReducedMotion ? undefined : { rotate: 360, scale: [1, 1.045, 1] }}
-                    transition={{ rotate: { duration: 34, repeat: Infinity, ease: "linear" }, scale: { duration: 7, repeat: Infinity, ease: "easeInOut" } }}
-                  />
-                  <motion.div
-                    aria-hidden="true"
-                    className="absolute -bottom-24 -right-16 h-72 w-72 rounded-full border border-info/20"
-                    animate={prefersReducedMotion ? undefined : { rotate: -360, scale: [1, 1.06, 1] }}
-                    transition={{ rotate: { duration: 42, repeat: Infinity, ease: "linear" }, scale: { duration: 8, repeat: Infinity, ease: "easeInOut" } }}
-                  />
+                  <div aria-hidden="true" className="absolute -left-16 -top-16 h-64 w-64 rounded-full border border-dv-gold/20" />
+                  <div aria-hidden="true" className="absolute -bottom-24 -right-16 h-72 w-72 rounded-full border border-info/20" />
 
                   <div className="relative z-10 w-full max-w-md">
                     <div className="mb-4 flex items-center justify-between gap-3">
@@ -572,9 +560,11 @@ export function RoleOnboarding() {
             transition={motionTransition}
           >
             <motion.section
+              ref={setupDialogRef}
               role="dialog"
-              aria-modal="false"
+              aria-modal="true"
               aria-labelledby="dv-onboarding-setup-title"
+              tabIndex={-1}
               className="pointer-events-auto my-auto max-h-[min(90dvh,760px)] w-full max-w-2xl overflow-y-auto rounded-[28px] border border-bdr bg-surface-1 text-txt-primary shadow-[0_28px_90px_rgba(2,6,23,0.3)]"
               initial={prefersReducedMotion ? false : { y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -592,7 +582,7 @@ export function RoleOnboarding() {
                 <div className="px-5 pt-5 sm:px-7 sm:pt-7">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-xs font-semibold uppercase tracking-[0.12em] text-dv-gold">{t("onboarding.setup.label")}</p>
-                  <button type="button" onClick={closeForLater} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" aria-label={t("onboarding.setup.later")}><X size={18} /></button>
+                  <button type="button" onClick={closeForLater} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" aria-label={t("onboarding.setup.later")}><X size={18} /></button>
                 </div>
                 <div className="mt-5 flex items-center gap-2" role="group" aria-label={t("onboarding.setup.step", { current: currentWizardStep + 1, total: 3 })}>
                   {[0, 1, 2].map((stepIndex) => (
@@ -696,7 +686,7 @@ export function RoleOnboarding() {
             >
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-dv-gold">{t("onboarding.tour.counter", { current: tourIndex + 1, total: tourSteps.length })}</p>
-                <button type="button" className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-txt-muted hover:bg-surface-2" onClick={finishTour} aria-label={t("onboarding.tour.skip")}><X size={16} /></button>
+                <button type="button" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-2" onClick={finishTour} aria-label={t("onboarding.tour.skip")}><X size={16} /></button>
               </div>
               <h2 id="dv-onboarding-tour-title" className="mt-2 text-base font-semibold">{tourSteps[tourIndex]?.title}</h2>
               <p className="mt-1 text-sm leading-6 text-txt-secondary">{tourSteps[tourIndex]?.description}</p>
@@ -733,7 +723,7 @@ export function RoleOnboarding() {
                 <span className="mt-0.5 block text-xs text-txt-muted">{t("onboarding.checklist.progress", { completed: completedCount, total: taskCount, percent: percentage })}</span>
               </button>
               <button type="button" onClick={openBusinessGuide} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary" aria-label={t("onboarding.guide.open", { defaultValue: "Бизнес-процессы" })}><BookOpenCheck size={16} /></button>
-              <button type="button" onClick={() => setExpanded((value) => !value)} className="flex min-h-10 min-w-10 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold" aria-label={expanded ? t("onboarding.checklist.collapse") : t("onboarding.checklist.expand")}>
+              <button type="button" onClick={() => setExpanded((value) => !value)} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold" aria-label={expanded ? t("onboarding.checklist.collapse") : t("onboarding.checklist.expand")}>
                 <motion.span animate={{ rotate: expanded ? 180 : 0 }} transition={motionTransition}><ChevronDown size={17} /></motion.span>
               </button>
             </div>
