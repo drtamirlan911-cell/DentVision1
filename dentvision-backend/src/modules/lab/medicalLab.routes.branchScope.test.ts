@@ -37,6 +37,13 @@ describe('medical lab branch isolation contract', () => {
     expect(source).not.toContain('const branchIds = (req.user?.branchIds ?? []).filter(Boolean)');
   });
 
+  it('serializes bigint fields in barcode receipt scan responses', () => {
+    const start = source.indexOf("medicalLabLifecycleRouter.post('/orders/:id/specimens/scan'");
+    const end = source.indexOf('/** Create a child aliquot', start);
+    const scanRoute = source.slice(start, end);
+    expect(scanRoute).toContain('serializeBigInt({ specimen, order: await getOrder(order.id), orderAdvanced })');
+  });
+
   it('keeps optional medical-lab order filters bound after the tenant scope parameter', () => {
     expect(source).toContain('o."patientId" = $${args.length}');
     expect(source).toContain('o."treatmentCaseId" = $${args.length}');
