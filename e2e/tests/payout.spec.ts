@@ -44,6 +44,7 @@ test.describe('Payout Workflow', () => {
   let lecturerToken: string; // token carrying lecturerId, after switch-context
   let lecturerId: string;
   let walletId: string;
+  const lecturerPayoutIdempotencyKey = 'e2e-lecturer-payout-retry';
 
   test.beforeAll(async () => {
     api = await apiRequest.newContext();
@@ -123,14 +124,31 @@ test.describe('Payout Workflow', () => {
 
   test('PAYOUT-003: Request payout within balance → 201, status requested', async () => {
     await setWalletBalance(walletId, 1_000_000n);
-    const res = await api.post(`${BASE_URL}/api/lecturer/payouts`, {
-      headers: auth(lecturerToken),
-      data: { amountMinor: 300000 },
-    });
+    const payload = { amountMinor: 300000 };
+    const headers = {
+      ...auth(lecturerToken),
+      'Idempotency-Key': lecturerPayoutIdempotencyKey,
+    };
+    const res = await api.post(`${BASE_URL}/api/lecturer/payouts`, { headers, data: payload });
     expect(res.status()).toBe(201);
     const payout = (await res.json()).data;
     expect(payout.status).toBe('requested');
     expect(payout.amount).toBe('300000');
+
+    // A transport retry with the same key replays the original payout and
+    // must not reserve another 300,000 minor units.
+    const retry = await api.post(`${BASE_URL}/api/lecturer/payouts`, { headers, data: payload });
+    expect(retry.status()).toBe(201);
+    expect((await retry.json()).data.id).toBe(payout.id);
+
+    // Reusing the key with a different amount is not a retry; it is a
+    // conflicting command and must fail closed.
+    const conflict = await api.post(`${BASE_URL}/api/lecturer/payouts`, {
+      headers,
+      data: { amountMinor: 250000 },
+    });
+    expect(conflict.status()).toBe(409);
+    expect((await conflict.json()).code).toBe('IDEMPOTENCY_CONFLICT');
   });
 
   test('PAYOUT-004: Second request beyond what remains after the first → 409', async () => {
