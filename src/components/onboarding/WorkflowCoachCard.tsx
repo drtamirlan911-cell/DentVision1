@@ -58,7 +58,7 @@ export function WorkflowCoachCard({
           aria-expanded={expanded}
           aria-controls={`workflow-coach-${topic}-details`}
           onClick={() => setExpanded((value) => !value)}
-          className="flex min-h-10 shrink-0 items-center gap-1 rounded-xl px-2 text-xs font-semibold text-txt-secondary transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
+          className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-2 text-xs font-semibold text-txt-secondary transition-colors hover:bg-surface-2 hover:text-txt-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold"
         >
           <span>{expanded
             ? t("onboarding.coach.collapse", { defaultValue: "Свернуть" })
