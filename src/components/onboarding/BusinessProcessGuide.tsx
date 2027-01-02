@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/ds/Button";
+import { useModalFocusTrap } from "@/components/onboarding/useModalFocusTrap";
 import type { RoleBusinessProcess } from "@/lib/roleBusinessProcesses";
 import type { RoleOnboardingScenario, RoleOnboardingTask } from "@/lib/roleOnboarding";
 
@@ -40,11 +41,12 @@ export function BusinessProcessGuide({
     [tasks],
   );
   const transition = reducedMotion ? { duration: 0 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const };
+  const dialogRef = useModalFocusTrap<HTMLElement>(true, onClose);
 
   if (!activeProcess) {
     return (
       <div className="fixed inset-0 z-[95] flex items-center justify-center bg-surface-0/80 p-4 backdrop-blur-md">
-        <section className="w-full max-w-xl rounded-3xl border border-bdr bg-surface-1 p-6 text-txt-primary shadow-2xl" role="dialog" aria-labelledby="dv-business-guide-title">
+        <section ref={dialogRef} className="w-full max-w-xl rounded-3xl border border-bdr bg-surface-1 p-6 text-txt-primary shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="dv-business-guide-title" tabIndex={-1}>
           <div className="flex items-center justify-between gap-3">
             <h2 id="dv-business-guide-title" className="text-lg font-semibold">{t("onboarding.guide.title", { defaultValue: "Бизнес-процессы" })}</h2>
             <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t("onboarding.guide.close", { defaultValue: "Закрыть" })}><X size={17} /></Button>
@@ -75,9 +77,11 @@ export function BusinessProcessGuide({
       transition={transition}
     >
       <motion.section
+        ref={dialogRef}
         role="dialog"
-        aria-modal="false"
+        aria-modal="true"
         aria-labelledby="dv-business-guide-title"
+        tabIndex={-1}
         className="flex min-h-[100dvh] w-full max-w-[1440px] flex-col overflow-hidden border border-bdr bg-surface-1 shadow-[0_32px_100px_rgba(2,6,23,0.34)] sm:min-h-0 sm:rounded-[28px]"
         initial={reducedMotion ? false : { y: 14, scale: 0.99 }}
         animate={{ y: 0, scale: 1 }}
