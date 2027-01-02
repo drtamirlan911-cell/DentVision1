@@ -22,10 +22,12 @@ const VERTICAL_OPTIONS = [
 function formatMinor(value: unknown): string {
   try {
     const minor = BigInt(String(value ?? '0'));
-    const whole = minor / 100n;
-    const fraction = String(minor % 100n).padStart(2, '0');
+    const negative = minor < 0n;
+    const absolute = negative ? -minor : minor;
+    const whole = absolute / 100n;
+    const fraction = String(absolute % 100n).padStart(2, '0');
     const formatted = new Intl.NumberFormat('ru-RU').format(whole);
-    return `${formatted}${fraction === '00' ? '' : `,${fraction}`} ₸`;
+    return `${negative ? '−' : ''}${formatted}${fraction === '00' ? '' : `,${fraction}`} ₸`;
   } catch {
     return '—';
   }
@@ -138,7 +140,12 @@ export function PartnerEconomicsAdminPanel() {
   }
 
   const periodLabel = periodMonth
-    ? new Date(`${periodMonth}-01T00:00:00`).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
+    ? (() => {
+        const [year, month] = periodMonth.split('-').map(Number);
+        return Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12
+          ? new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+          : 'Некорректный период';
+      })()
     : 'Весь период';
   const alertCount = alerts.length;
   const reconciliationCount = Number(reconciliation.data?.discrepancies || 0);
