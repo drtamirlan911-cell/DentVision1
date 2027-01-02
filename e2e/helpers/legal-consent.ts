@@ -115,7 +115,9 @@ export async function acceptRequiredLegalConsents(page: Page) {
     if (await readyWorkspace.first().isVisible().catch(() => false)) return "workspace-ready";
     if (await readyAiHome.isVisible().catch(() => false)) return "workspace-ready";
     const url = new URL(page.url());
-    const authenticatedRoute = !/^\/(?:login|register)(?:$|[/?#])/i.test(url.pathname);
+    const currentPath = currentUrl.pathname.replace(/\/+$/, "") || "/";
+    const authenticatedRoute = currentPath === legalGatePath
+      && !/^\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
     if (authenticatedRoute && await authenticatedMain.isVisible().catch(() => false)) {
       const text = await authenticatedMain.innerText().catch(() => "");
       if (text.trim().length >= 20) return "workspace-ready";
@@ -127,6 +129,10 @@ export async function acceptRequiredLegalConsents(page: Page) {
   }).not.toBe("loading");
 
   if (!(await heading.isVisible().catch(() => false))) return;
+
+  // The gate is rendered over the already-authenticated role route. Record
+  // it so a redirect to an arbitrary public page cannot satisfy readiness.
+  const legalGatePath = new URL(page.url()).pathname.replace(/\/+$/, "") || "/";
 
   const accept = page.getByRole("button", { name: /Прочитал и принимаю|Принимаю новую версию/ });
   for (let i = 0; i < 8; i += 1) {
