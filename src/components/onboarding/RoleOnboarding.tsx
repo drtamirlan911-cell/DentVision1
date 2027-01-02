@@ -544,7 +544,7 @@ export function RoleOnboarding() {
                     <Button type="button" variant="ghost" size="sm" className="min-h-10 text-xs sm:min-h-12 sm:text-sm" onClick={openBusinessGuide}>
                       <BookOpenCheck size={16} /> {t("onboarding.guide.open", { defaultValue: "Изучить бизнес-процессы" })}
                     </Button>
-                    <Button type="button" size="lg" className="h-12 min-h-12 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:h-14 sm:min-h-14 sm:w-auto" onClick={startSetup}>
+                    <Button type="button" size="lg" className="h-[50px] min-h-[50px] w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:h-14 sm:min-h-14 sm:w-auto" onClick={startSetup}>
                       {t("onboarding.welcome.start")}
                       <ArrowRight size={16} />
                     </Button>
