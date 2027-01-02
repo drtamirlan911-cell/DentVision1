@@ -2508,8 +2508,9 @@ test.describe('Partner operational lifecycle', () => {
     expect(custodyPayload.specimenEvents.map((event: any) => event.eventType)).toEqual(expect.arrayContaining(['COLLECTED', 'RECEIVED', 'ALIQUOT_CREATED']));
 
     const processing = await moveTo(labOwnerToken, 'processing');
-    expect(processing.status()).toBe(200);
-    expect((await processing.json()).data.status).toBe('processing');
+    const processingBody = await processing.json();
+    expect(processing.status(), JSON.stringify(processingBody)).toBe(200);
+    expect(processingBody.data.status).toBe('processing');
     const processingDetail = await api.get(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId, {
       headers: auth(medicalLabTechnicianToken),
     });
