@@ -99,10 +99,21 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     // The onboarding checklist is intentionally compact on first entry.
     await page.getByRole("button", { name: "Развернуть чек-лист" }).click();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
-    const setupDialog = page.getByRole("dialog");
+    let setupDialog = page.getByRole("dialog");
+    await expect(setupDialog).toHaveAttribute("aria-modal", "true");
     await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
     await expect(setupDialog.locator("div.sticky").first()).toBeVisible();
     await expect(setupDialog.getByRole("button", { name: "Далее" })).toBeVisible();
+
+    // The modal owns keyboard focus: Shift+Tab from its first control wraps to
+    // the last control, and Escape dismisses it without losing setup progress.
+    await page.keyboard.press("Shift+Tab");
+    await expect(setupDialog.getByRole("button", { name: "Далее" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(setupDialog).toBeHidden();
+    await page.getByRole("button", { name: "Продолжить настройку" }).click();
+    setupDialog = page.getByRole("dialog");
+    await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
     // Let the outgoing guide animation finish before capturing the next layer.
     await page.waitForTimeout(280);
     await page.screenshot({ path: testInfo.outputPath("setup-phone.png") });
