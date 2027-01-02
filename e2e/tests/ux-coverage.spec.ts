@@ -1,4 +1,5 @@
 import { test, expect, type Page, type ConsoleMessage, type Response } from '@playwright/test';
+import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const API_BASE_URL = process.env.PLAYWRIGHT_API_URL || 'http://localhost:3001';
@@ -24,10 +25,12 @@ const ROUTES = [
 
 async function login(page: Page) {
   await page.goto(`${BASE_URL}/login?role=owner`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(E2E_USER);
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
+  await acceptRequiredLegalConsents(page);
   await page.waitForTimeout(750);
 }
 

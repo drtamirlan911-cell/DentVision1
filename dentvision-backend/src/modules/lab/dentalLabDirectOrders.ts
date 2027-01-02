@@ -31,8 +31,12 @@ export function canViewDentalLabDirectOrderCommercials(role: unknown): boolean {
 }
 
 /** Free-text workflow notes may contain commercial contacts or terms; share them with managers only. */
-export function projectDentalLabDirectOrderEventNote(note: string | null, role: unknown): string | null {
-  return canViewDentalLabDirectOrderCommercials(role) ? note : null;
+export function projectDentalLabDirectOrderEventNote(
+  note: string | null,
+  role: unknown,
+  hasEffectiveBillingRead = canViewDentalLabDirectOrderCommercials(role),
+): string | null {
+  return canViewDentalLabDirectOrderCommercials(role) && hasEffectiveBillingRead ? note : null;
 }
 
 export function projectDentalLabDirectOrderCommercialFields(
@@ -46,17 +50,20 @@ export function projectDentalLabDirectOrderCommercialFields(
     paymentStatus: string;
   },
   role: unknown,
+  hasEffectiveBillingRead = canViewDentalLabDirectOrderCommercials(role),
 ) {
   const canViewCommercials = canViewDentalLabDirectOrderCommercials(role);
+  const canViewFinancials = canViewCommercials && hasEffectiveBillingRead;
   return {
     contactName: canViewCommercials ? order.contactNameSnapshot : null,
     contactPhone: canViewCommercials ? order.contactPhoneSnapshot : null,
     contactEmail: canViewCommercials ? order.contactEmailSnapshot : null,
     doctorName: canViewCommercials ? order.doctorNameSnapshot : null,
-    acceptedAmountMinor: canViewCommercials ? order.acceptedAmountMinor.toString() : null,
-    quoteNote: canViewCommercials ? order.quoteNoteSnapshot : null,
-    paymentStatus: canViewCommercials ? order.paymentStatus : null,
+    acceptedAmountMinor: canViewFinancials ? order.acceptedAmountMinor.toString() : null,
+    quoteNote: canViewFinancials ? order.quoteNoteSnapshot : null,
+    paymentStatus: canViewFinancials ? order.paymentStatus : null,
     canViewCommercials,
+    canViewFinancials,
   };
 }
 

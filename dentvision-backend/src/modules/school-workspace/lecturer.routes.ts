@@ -328,11 +328,17 @@ lecturerRouter.post('/payouts', requireVerifiedLecturer, async (req: AuthRequest
   // requested any number of times. `requestPayout` checks what is actually
   // available — balance minus everything already requested and unresolved.
   try {
-    const payout = await requestPayout({ ownerType: 'LECTURER', ownerId: req.user!.lecturerId!, amountMinor: minor });
+    const payout = await requestPayout({
+      ownerType: 'LECTURER',
+      ownerId: req.user!.lecturerId!,
+      amountMinor: minor,
+      idempotencyKey: req.get('Idempotency-Key') || undefined,
+    });
     return res.status(201).json({ ok: true, data: serializeBigInt(payout) } satisfies ApiResponse);
   } catch (e: any) {
     if (e instanceof PayoutError) {
-      return res.status(e.code === 'INSUFFICIENT_FUNDS' ? 409 : 400).json({ ok: false, error: e.message } satisfies ApiResponse);
+      const status = ['INSUFFICIENT_FUNDS', 'IDEMPOTENCY_CONFLICT'].includes(e.code) ? 409 : 400;
+      return res.status(status).json({ ok: false, error: e.message, code: e.code } satisfies ApiResponse);
     }
     throw e;
   }

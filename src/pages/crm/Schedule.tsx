@@ -37,8 +37,9 @@ import { Modal, ConfirmModal } from '@/components/ui/ds/Modal'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { EmptyState } from '@/components/ui/ds/EmptyState'
 import type { Clinic, User as UserType, RoleInfo } from '@/types'
-import { PageHeader } from '@/components/ui/ds/StatCard'
+import { PageHeader, StatCard, type StatTone } from '@/components/ui/ds/StatCard'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
 import { Avatar } from '@/components/ui/ds/Avatar'
 import { T, APPOINTMENT_STATUS, HOURS, ALL_SERVICES, PAY_METHODS, gid, DENTAL_ICD10, UPPER, LOWER, TOOTH_NAMES } from '@/utils/constants'
 import { tg } from '@/utils/constants'
@@ -1020,7 +1021,7 @@ export default function Schedule() {
                     e.stopPropagation()
                     openAcceptPayment(appt, { closeVisit: false })
                   }}
-                  className="inline-flex min-h-10 items-center gap-1 rounded-md bg-warning/15 border border-warning/30 px-2 py-1 text-[10px] font-semibold text-warning hover:bg-warning/25 transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-md bg-warning/15 border border-warning/30 px-2 py-1 text-[10px] font-semibold text-warning hover:bg-warning/25 transition-colors"
                 >
                   <Wallet size={10} />
                   Оплатить
@@ -1053,7 +1054,7 @@ export default function Schedule() {
   ]
 
   return (
-    <motion.div data-testid="schedule-page" data-loading={crmLoading ? 'true' : 'false'} variants={stagger} initial="hidden" animate="show" className="dv-page max-w-7xl mx-auto space-y-4 px-3 sm:px-4 lg:px-6 py-4 md:py-6">
+    <motion.div data-onboarding="clinic-schedule" data-testid="schedule-page" data-loading={crmLoading ? 'true' : 'false'} variants={stagger} initial="hidden" animate="show" className="dv-page max-w-7xl mx-auto space-y-4 px-3 sm:px-4 lg:px-6 py-4 md:py-6">
       {crmLoading && (
         <div className="rounded-xl border border-bdr-subtle bg-surface-2/60 px-4 py-3 text-sm text-txt-secondary flex items-center gap-2">
           <Loader2 size={16} className="animate-spin text-dv-gold shrink-0" />
@@ -1078,11 +1079,15 @@ export default function Schedule() {
       {/* Header */}
       <motion.div variants={fadeUp}>
         <PageHeader
+          eyebrow="КЛИНИКА · УПРАВЛЕНИЕ ЗАПИСЬЮ"
           title="Расписание"
           subtitle="Управление записями и лист ожидания"
           icon={<Calendar size={20} />}
           actions={
             <div className="flex flex-wrap gap-2 items-center justify-start sm:justify-end">
+              <Badge variant="outline" className="max-w-[190px] truncate">
+                {activeClinic && 'name' in activeClinic && activeClinic.name ? activeClinic.name : 'Клиника'}
+              </Badge>
               <Button variant="secondary" aria-label="Печать дня" title="Печать дня" onClick={printDaySchedule} icon={<Printer size={14} />}>
                 <span className="hidden sm:inline">Печать дня</span>
               </Button>
@@ -1154,8 +1159,9 @@ export default function Schedule() {
       )}
 
       {/* Tabs */}
-      <motion.div variants={fadeUp}>
+      <motion.div data-onboarding="clinic-schedule-navigation" variants={fadeUp} className="rounded-2xl border border-bdr-subtle bg-surface-1/80 p-1.5 shadow-sm">
         <Tabs
+          ariaLabel="Разделы расписания клиники"
           tabs={[
             { id: 'schedule', label: 'Расписание', icon: <Calendar size={14} /> },
             { id: 'waiting', label: `Лист ожидания`, count: dayWaitList.length },
@@ -1168,8 +1174,21 @@ export default function Schedule() {
 
       {activeTab === 'schedule' ? (
         <>
+          <WorkflowCoachCard
+            topic="clinicSchedule"
+            title="Запись: заявка, подтверждение и фактический визит"
+            summary="Расписание показывает не только свободное время, но и реальный этап визита. Следующее действие зависит от ответа пациента и фактического прибытия."
+            steps={[
+              { title: "Подберите правильный слот", detail: "Проверьте пациента, филиал, врача, услугу, длительность и доступность кресла. Цена должна соответствовать прайсу, а запись — реальной мощности клиники." },
+              { title: "Сохраните запись и подтвердите её", detail: "После создания записи отправьте подтверждение доступным каналом и дождитесь ответа пациента. Статус scheduled или pending означает планирование, а не согласованный визит." },
+              { title: "Отметьте прибытие, перенос или неявку", detail: "Статус arrived используйте только после фактического прибытия. Перенос, отмена и неявка должны отражать реальное событие и не оставаться активной записью по ошибке." },
+              { title: "Передайте визит медицинской команде", detail: "Когда пациент в кресле, врач фиксирует фактический приём и выполненные процедуры. После визита создайте следующий шаг или контрольную запись." },
+            ]}
+            warning="scheduled / confirmed / arrived / in_chair / done — разные этапы. Созданная запись не доказывает, что пациент пришёл или приём состоялся."
+            className="mb-3"
+          />
           {/* Controls bar */}
-          <motion.div variants={fadeUp} className="flex flex-col gap-3 p-3 rounded-xl bg-surface-raised border border-bdr-subtle">
+          <motion.div data-onboarding="clinic-schedule-controls" variants={fadeUp} className="flex flex-col gap-3 rounded-2xl border border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
             <div className="flex items-center gap-2 flex-wrap">
               <Button variant="ghost" size="icon-sm" aria-label="Назад" onClick={() => shiftPeriod(-1)} className="!min-w-11 !min-h-11"><ChevronLeft size={16} /></Button>
               <DatePicker value={selDate} onChange={e => setSelDate(e.target.value)}
@@ -1178,11 +1197,11 @@ export default function Schedule() {
               <Button variant="ghost" size="icon-sm" aria-label="Вперёд" onClick={() => shiftPeriod(1)} className="!min-w-11 !min-h-11"><ChevronRight size={16} /></Button>
               <Button variant="outline" size="sm" onClick={() => setSelDate(today())} className="!min-h-10">Сегодня</Button>
 
-              <div className="flex flex-wrap rounded-lg border border-bdr-subtle overflow-hidden">
+              <div role="group" aria-label="Период расписания" className="inline-flex rounded-xl border border-bdr-subtle bg-surface-2/60 p-1">
                 {([['day', 'День'], ['week', 'Неделя']] as const).map(([key, label]) => (
-                  <button key={key} onClick={() => setPeriodMode(key)}
-                    className={cn('px-3 py-1.5 text-xs font-semibold transition-colors min-h-10',
-                      periodMode === key ? 'bg-dv-gold/15 text-dv-gold' : 'text-txt-muted hover:text-txt-secondary')}>
+                  <button key={key} type="button" aria-pressed={periodMode === key} onClick={() => setPeriodMode(key)}
+                    className={cn('min-h-10 dv-touch-target rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60',
+                      periodMode === key ? 'bg-dv-gold/15 text-dv-gold shadow-sm' : 'text-txt-muted hover:text-txt-secondary')}>
                     {label}
                   </button>
                 ))}
@@ -1200,15 +1219,15 @@ export default function Schedule() {
               )}
 
               {canManageScheduleBoard && (
-                <div className="flex rounded-lg border border-bdr-subtle overflow-x-auto max-w-full">
+                <div role="group" aria-label="Группировка расписания" className="inline-flex max-w-full overflow-x-auto rounded-xl border border-bdr-subtle bg-surface-2/60 p-1">
                   {([
                     { key: 'doctors' as const, label: 'Врачи', labelFull: 'По врачам' },
                     { key: 'chairs' as const, label: 'Кресла', labelFull: 'По креслам' },
                     { key: 'single' as const, label: 'Общий', labelFull: 'Общий' },
                   ]).map(m => (
-                    <button key={m.key} onClick={() => setViewMode(m.key)}
-                      className={cn('px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap min-h-10',
-                        viewMode === m.key ? 'bg-dv-gold/15 text-dv-gold' : 'text-txt-muted hover:text-txt-secondary')}>
+                    <button key={m.key} type="button" aria-pressed={viewMode === m.key} onClick={() => setViewMode(m.key)}
+                      className={cn('min-h-10 dv-touch-target rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60 sm:px-3',
+                        viewMode === m.key ? 'bg-dv-gold/15 text-dv-gold shadow-sm' : 'text-txt-muted hover:text-txt-secondary')}>
                       <span className="sm:hidden">{m.label}</span>
                       <span className="hidden sm:inline">{m.labelFull}</span>
                     </button>
@@ -1227,7 +1246,7 @@ export default function Schedule() {
                   const isToday = d === today()
                   const isSelected = d === selDate
                   return (
-                    <div key={d} className="flex flex-col rounded-xl bg-surface-raised border border-bdr-subtle overflow-hidden min-h-[320px]">
+                    <div key={d} className="flex min-h-[320px] flex-col overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-1 shadow-sm">
                       <button
                         type="button"
                         onClick={() => { setSelDate(d); setPeriodMode('day') }}
@@ -1253,15 +1272,16 @@ export default function Schedule() {
           ) : (
             <>
               {/* Stats */}
-              <motion.div variants={fadeUp} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
+                      <motion.div variants={fadeUp} className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
                 {stats.map((s) => (
-                  <div key={s.label} className="flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-xl bg-surface-raised border border-bdr-subtle min-w-0">
-                    <Badge variant={s.variant as any} size="md">{s.value}</Badge>
-                    <div className="min-w-0">
-                      <p className="text-base sm:text-lg font-bold text-txt-primary leading-none">{s.value}</p>
-                      <p className="text-2xs text-txt-muted mt-0.5 truncate">{s.label}</p>
-                    </div>
-                  </div>
+                  <StatCard
+                    key={s.label}
+                    label={s.label}
+                    value={s.value}
+                    icon={s.icon}
+                    tone={s.variant as StatTone}
+                    className="h-full"
+                  />
                 ))}
               </motion.div>
 
@@ -1281,8 +1301,8 @@ export default function Schedule() {
                       {chairs.map((chair) => {
                         const chairAppts = dayAppts.filter((a) => a.chairId === chair.id)
                         return (
-                          <Card key={chair.id} padding="none" className="overflow-hidden">
-                            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-bdr-subtle bg-dv-gold/[0.03]">
+                          <Card key={chair.id} padding="none" className="overflow-hidden border border-bdr-subtle bg-surface-1 shadow-sm">
+                            <div className="flex items-center gap-2.5 border-b border-bdr-subtle bg-gradient-to-r from-dv-gold/[0.08] to-transparent px-4 py-3">
                               <Stethoscope size={16} className="text-dv-gold" />
                               <div className="min-w-0 flex-1">
                                 <p className="text-sm font-semibold text-txt-primary truncate">{chair.name}</p>
@@ -1370,8 +1390,8 @@ export default function Schedule() {
                   {doctorColumns.map(doc => {
                     const docAppts = dayAppts.filter(a => a.doctorId === doc.id)
                     return (
-                      <Card key={doc.id} padding="none" className="overflow-hidden">
-                        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-bdr-subtle bg-dv-gold/[0.03]">
+                      <Card key={doc.id} padding="none" className="overflow-hidden border border-bdr-subtle bg-surface-1 shadow-sm">
+                        <div className="flex items-center gap-2.5 border-b border-bdr-subtle bg-gradient-to-r from-dv-gold/[0.08] to-transparent px-4 py-3">
                           <Avatar name={doc.name || '?'} size="sm" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold text-txt-primary truncate">{doc.name}</p>

@@ -1,6 +1,6 @@
 ﻿import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
   UserPlus, Search, ArrowLeft, Phone, Mail, MapPin, Calendar, FileText, Camera,
   AlertTriangle, CreditCard, History, Smile, Star, User, Send, Trash2, Receipt, RefreshCw,
@@ -34,6 +34,7 @@ import { extractPaymentQrUrl } from '@/utils/paymentQr'
 import type { Patient, Appointment, Clinic, User as UserType, RoleInfo } from '../../types'
 import { usePatientStore } from '@/store/patient.store'
 import { AiInsightCard } from '@/components/patient/AiInsightCard'
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard'
 
 const CAT_CFG = PATIENT_CATEGORY
 
@@ -100,6 +101,7 @@ interface OutletContext {
 }
 
 export default function Patients() {
+  const prefersReducedMotion = useReducedMotion()
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
   const { user, clinic: authClinic, roleInfo, role, effectiveRole, permissions, pages } = useAuth()
   const activeRole = String(effectiveRole || role || user?.role || '').toUpperCase()
@@ -904,16 +906,24 @@ export default function Patients() {
   // ── List View ──────────────────────────────────────────────
   if (!selected) {
     return (
-      <div data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page max-w-full px-3 sm:px-4 lg:px-6 py-4 md:py-6">
+      <div data-onboarding="clinic-patient-directory" data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page mx-auto w-full max-w-[1680px] min-w-0 px-3 py-4 sm:px-4 md:py-6 lg:px-6">
         <PageHeader
+          eyebrow="КЛИНИКА · ПАЦИЕНТСКАЯ БАЗА"
           title="Пациенты"
           subtitle={`База пациентов клиники · ${patients.length} чел.`}
           icon={<User size={20} />}
-          actions={!readOnly ? (
-            <Button icon={<UserPlus size={16} />} onClick={openNew}>
-              Новый пациент
-            </Button>
-          ) : undefined}
+          actions={
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge variant="outline" className="max-w-[200px] truncate">
+                {clinic.name || 'Клиника'}
+              </Badge>
+              {!readOnly && (
+                <Button className="min-h-11" icon={<UserPlus size={16} />} onClick={openNew}>
+                  Новый пациент
+                </Button>
+              )}
+            </div>
+          }
         />
 
         {crmLoading && (
@@ -929,7 +939,7 @@ export default function Patients() {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2 mb-5 items-center">
+        <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
           <div className="relative flex-1 min-w-[200px]">
             <Input
               value={search}
@@ -939,17 +949,20 @@ export default function Patients() {
               icon={<Search size={16} />}
             />
           </div>
+          <div role="group" aria-label="Фильтр пациентов" className="flex min-w-0 flex-wrap items-center gap-1.5">
           {Object.entries({ all: 'Все', ...Object.fromEntries(Object.entries(CAT_CFG).map(([k, v]) => [k, v.l])), recall: `Recall (${recallList.length})` }).map(([k, label]) => (
             <Button
               key={k}
               variant={filterCat === k ? 'outline' : 'ghost'}
               size="sm"
               onClick={() => setFilterCat(k)}
-              className={cn(filterCat === k ? 'border-dv-gold/50 text-dv-gold' : '', 'min-h-[44px] sm:min-h-0')}
+              aria-pressed={filterCat === k}
+              className={cn(filterCat === k ? 'border-dv-gold/50 bg-dv-gold/10 text-dv-gold shadow-sm' : '', 'min-h-[44px] transition-colors sm:min-h-0')}
             >
               {label}
             </Button>
           ))}
+          </div>
         </div>
 
         {duplicates.length > 0 && (
@@ -969,7 +982,7 @@ export default function Patients() {
         )}
 
         {filterCat === 'recall' && recallList.length > 0 && (
-          <Card padding="md" className="mb-4">
+          <Card padding="md" className="mb-4 border-bdr-subtle bg-surface-1 shadow-sm">
             <p className="text-sm font-bold text-txt-primary mb-3 flex items-center gap-2">
               <RefreshCw size={14} className="text-dv-gold" />
               Smart Recall — нет визита 6+ мес.
@@ -1024,9 +1037,9 @@ export default function Patients() {
           <motion.div
             data-testid="patients-results"
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
-            variants={stagger}
-            initial="hidden"
-            animate="show"
+            variants={prefersReducedMotion ? undefined : stagger}
+            initial={prefersReducedMotion ? false : 'hidden'}
+            animate={prefersReducedMotion ? undefined : 'show'}
           >
             {filtered.map(p => {
               const catKey = p.category || 'regular'
@@ -1038,10 +1051,12 @@ export default function Patients() {
                 .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]
 
               return (
-                <motion.div data-testid="patient-card" key={p.id} variants={fadeUp}>
+                <motion.div data-testid="patient-card" key={p.id} variants={prefersReducedMotion ? undefined : fadeUp}>
                   <Card
                     hover
-                    className="cursor-pointer group"
+                    interactive
+                    aria-label={`Открыть карту пациента ${p.name}`}
+                    className="group h-full border-bdr-subtle bg-surface-1 shadow-sm transition-all duration-200 hover:border-dv-gold/25 hover:shadow-elev-2"
                     onClick={() => {
                       setSelected(p)
                       setTeethState(p.teeth || {})
@@ -1052,23 +1067,23 @@ export default function Patients() {
                       })
                     }}
                   >
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-3">
-                        <Avatar
-                          name={p.name}
-                          size="md"
-                          status={catKey === 'vip' ? 'busy' : 'online'}
-                        />
-                        <div>
-                          <p className="text-sm font-semibold text-txt-primary group-hover:text-dv-gold transition-colors">
+                    <div className="mb-3 flex min-w-0 items-start gap-3">
+                      <Avatar
+                        name={p.name}
+                        size="md"
+                        status={catKey === 'vip' ? 'busy' : 'online'}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <p className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-txt-primary group-hover:text-dv-gold transition-colors">
                             {p.name}
                           </p>
-                          {age && <p className="text-xs text-txt-muted">{age} лет</p>}
+                          <Badge variant={(CAT_BADGE[catKey] || 'default') as any} size="sm" className="shrink-0 whitespace-nowrap">
+                            {cat.l}
+                          </Badge>
                         </div>
+                        {age && <p className="mt-0.5 text-xs text-txt-muted">{age} лет</p>}
                       </div>
-                      <Badge variant={(CAT_BADGE[catKey] || 'default') as any} size="sm">
-                        {cat.l}
-                      </Badge>
                     </div>
 
                     <div className="space-y-1.5 text-xs text-txt-secondary">
@@ -1127,8 +1142,8 @@ export default function Patients() {
   ]
 
   return (
-    <div className="dv-page max-w-full px-3 sm:px-4 lg:px-6 py-4 md:py-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+    <div className="dv-page mx-auto w-full max-w-[1680px] min-w-0 px-3 py-4 sm:px-4 md:py-6 lg:px-6">
+      <div role="group" aria-label="Действия с пациентом" className="mb-6 flex flex-col gap-3 rounded-2xl border border-bdr-subtle bg-surface-1 p-2 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => {
           setSelected(null)
           usePatientStore.getState().closePatient()
@@ -1219,10 +1234,26 @@ export default function Patients() {
         </div>
       </div>
 
+      {canReadClinicalChart && (
+        <WorkflowCoachCard
+          topic="clinicPatientRecord"
+          title="Карта пациента: одна запись, клинический итог и план лечения"
+          summary="Корректная история начинается с одной карточки пациента и продолжается только подтверждёнными клиническими событиями."
+          steps={[
+            { title: "Сначала найдите существующую карточку", detail: "Поищите по ИИН, телефону и ФИО с учётом доступных полей. Проверьте возможные дубликаты и используйте существующую карточку, если это тот же человек." },
+            { title: "Сверьте личность и контактные данные", detail: "Перед изменением медицинских данных убедитесь, что открыта правильная карточка. Учитывайте доступ к персональным и межклиническим данным: согласие и разрешения не следует обходить." },
+            { title: "Зафиксируйте фактический клинический результат", detail: "Врач записывает жалобы, осмотр, диагноз, назначения и реально выполненные процедуры. Не подменяйте клиническую запись свободным комментарием." },
+            { title: "Разделите план и выполненную работу", detail: "План лечения описывает рекомендуемые будущие этапы. Отмечайте процедуру выполненной только после фактического проведения, затем согласуйте контроль или следующий визит." },
+          ]}
+          warning="План лечения не означает, что процедуры уже выполнены или оплачены. Не создавайте новую карточку только из-за отличия в написании имени."
+          className="mb-4"
+        />
+      )}
+
       <div className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-5">
         {/* Patient card */}
         <div className="space-y-4">
-          <Card padding="lg">
+          <Card padding="lg" className="border-bdr-subtle bg-surface-1 shadow-sm">
             <div className="text-center mb-5">
               <Avatar name={selected.name} size="xl" className="mx-auto mb-3" />
               <p className="text-base font-bold text-txt-primary">{selected.name}</p>
@@ -1288,7 +1319,7 @@ export default function Patients() {
             </div>
           </Card>
 
-          <Card padding="md">
+          <Card padding="md" className="border-bdr-subtle bg-surface-1 shadow-sm">
             <p className="text-xs font-bold text-txt-muted uppercase tracking-wider mb-3">Статистика</p>
             <div className="space-y-2">
               {[
@@ -1308,15 +1339,15 @@ export default function Patients() {
         </div>
 
         {/* Right panel */}
-        <Card padding="none" className="overflow-hidden">
+        <Card padding="none" className="overflow-hidden border-bdr-subtle bg-surface-1 shadow-sm">
           <div className="border-b border-bdr-subtle px-3 sm:px-5">
-            <Tabs tabs={PATIENT_TABS} active={activeTab} onChange={setActiveTab} size="sm" />
+            <Tabs tabs={PATIENT_TABS} active={activeTab} onChange={setActiveTab} size="sm" ariaLabel="Разделы карты пациента" />
           </div>
 
           <div className="p-3 sm:p-5">
             <AnimatePresence mode="wait">
               {activeTab === 'info' && (
-                <motion.div key="info" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="info" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-3">Планы и заметки</p>
                   <div className="p-4 rounded-xl border border-dashed border-bdr-subtle text-sm text-txt-secondary mb-5">
                     {selected.notes || 'Нет особых заметок. Для добавления нажмите «Редактировать».'}
@@ -1325,7 +1356,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'odontogram' && (
-                <motion.div key="odonto" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="odonto" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <div className="mb-4">
                     <ToothLegend />
                   </div>
@@ -1377,7 +1408,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'payment' && (
-                <motion.div key="payment" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="payment" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-4">Оплата и финансовые операции</p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
@@ -1569,7 +1600,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'photos' && (
-                <motion.div key="photos" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="photos" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bdr-subtle bg-surface-1/60 px-3 py-2">
                     <p className="m-0 text-xs text-txt-secondary">
                       {photoToothNumber !== null
@@ -1655,7 +1686,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'history' && (
-                <motion.div key="history" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="history" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-4">История посещений</p>
                   {patientAppts.length === 0 ? (
                     <EmptyState
@@ -1727,7 +1758,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'diagnostics' && selected && (
-                <motion.div key="diagnostics" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="diagnostics" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-4">Диагностические направления</p>
                   {patientReferrals.length === 0 ? (
                     <EmptyState icon={<Microscope size={32} />} title="Нет направлений" description="Создайте направление кнопкой ниже" />

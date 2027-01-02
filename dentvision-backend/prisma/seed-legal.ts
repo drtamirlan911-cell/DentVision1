@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { neon } from '@neondatabase/serverless';
+import { getLegalTemplateType } from '../src/modules/legal/legalTemplateManifest.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,30 +15,13 @@ if (!DATABASE_URL) {
 
 const sql = neon(DATABASE_URL);
 
-const FILE_TO_TYPE: Record<string, string> = {
-  'clinic-agreement.md': 'CLINIC_AGREEMENT',
-  'diagnostics-agreement.md': 'DIAGNOSTICS_AGREEMENT',
-  'laboratory-agreement.md': 'LABORATORY_AGREEMENT',
-  'supplier-agreement.md': 'SUPPLIER_AGREEMENT',
-  'lecturer-agreement.md': 'LECTURER_AGREEMENT',
-  'nda.md': 'NDA',
-  'dpa.md': 'DPA',
-  'sla.md': 'SLA',
-  'privacy-policy.md': 'PRIVACY_POLICY',
-  'terms-of-service.md': 'TERMS_OF_SERVICE',
-  'ai-policy.md': 'AI_POLICY',
-  'cookie-policy.md': 'COOKIE_POLICY',
-  'marketplace-offer.md': 'MARKETPLACE_AGREEMENT',
-  'patient-personal-data-consent.md': 'PRIVACY_POLICY',
-  'patient-ai-consent.md': 'AI_POLICY',
-};
-
 const DISPLAY_NAMES: Record<string, string> = {
   'clinic-agreement.md': 'Договор с клиникой (публичная оферта)',
   'diagnostics-agreement.md': 'Договор с диагностическим центром',
   'laboratory-agreement.md': 'Договор с зуботехической лабораторией',
   'supplier-agreement.md': 'Агентский договор с поставщиком',
   'lecturer-agreement.md': 'Договор с лектором',
+  'academy-agreement.md': 'Договор с образовательной организацией',
   'nda.md': 'Соглашение о конфиденциальности (NDA)',
   'dpa.md': 'Data Processing Agreement (DPA)',
   'sla.md': 'Service Level Agreement (SLA)',
@@ -47,7 +31,8 @@ const DISPLAY_NAMES: Record<string, string> = {
   'cookie-policy.md': 'Политика использования Cookie',
   'marketplace-offer.md': 'Оферта маркетплейса',
   'patient-personal-data-consent.md': 'Согласие пациента на обработку ПД',
-  'patient-ai-consent.md': 'Согласие пациента на AI-обработку',
+  'patient-ai-consent.md': 'Согласие пациента на использование AI-ассистента',
+  'patient-ai-image-consent.md': 'Согласие пациента на AI-анализ медицинских изображений',
 };
 
 const EXTRAS: Record<string, { description: string; category: string }> = {
@@ -56,6 +41,7 @@ const EXTRAS: Record<string, { description: string; category: string }> = {
   'laboratory-agreement.md': { description: 'Договор об оказании услуг зуботехнической лаборатории', category: 'core' },
   'supplier-agreement.md': { description: 'Агентский договор с поставщиками маркетплейса', category: 'core' },
   'lecturer-agreement.md': { description: 'Договор услуг + лицензионный договор с лектором Academy OS', category: 'core' },
+  'academy-agreement.md': { description: 'Договор с самостоятельной образовательной организацией / партнёром Academy OS', category: 'core' },
   'nda.md': { description: 'Двустороннее соглашение о конфиденциальности', category: 'legal' },
   'dpa.md': { description: 'Data Processing Agreement — обработка ПД по поручению клиники', category: 'compliance' },
   'sla.md': { description: 'Service Level Agreement — уровень доступности и время реакции', category: 'tech' },
@@ -66,6 +52,7 @@ const EXTRAS: Record<string, { description: string; category: string }> = {
   'marketplace-offer.md': { description: 'Оферта маркетплейса — агрегатор товаров и услуг', category: 'core' },
   'patient-personal-data-consent.md': { description: 'Согласие пациента на обработку персональных данных', category: 'consent' },
   'patient-ai-consent.md': { description: 'Согласие пациента на AI-обработку медицинских данных', category: 'consent' },
+  'patient-ai-image-consent.md': { description: 'Отдельное согласие пациента на AI-анализ медицинских изображений', category: 'consent' },
 };
 
 function extractVariables(content: string): string[] {
@@ -103,7 +90,7 @@ async function main() {
       const filePath = path.join(dirPath, file);
       const content = fs.readFileSync(filePath, 'utf-8');
 
-      const templateType = FILE_TO_TYPE[file];
+      const templateType = getLegalTemplateType(file);
       if (!templateType) {
         console.log(`  [SKIP] ${file} — no mapping`);
         continue;

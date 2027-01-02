@@ -25,8 +25,24 @@ const DOMAIN_LABELS: Record<string, string> = {
   billing: 'Финансы', inventory: 'Склад и материалы', lab: 'Лаборатория',
   diagnostics: 'Диагностика', files: 'Файлы и документы', staff: 'Команда',
   settings: 'Настройки', analytics: 'Аналитика', audit: 'Журнал действий',
-  backup: 'Резервные копии', shop: 'Магазин и заказы', academy: 'Обучение',
-  community: 'Сообщество', dashboard: 'Рабочая панель', jobs: 'Вакансии', profile: 'Профиль',
+  backup: 'Резервные копии', shop: 'Магазин и каталог', orders: 'Заказы и доставка',
+  academy: 'Обучение', community: 'Сообщество', dashboard: 'Рабочая панель',
+  jobs: 'Вакансии', profile: 'Профиль',
+};
+
+const PERMISSION_PRESENTATION: Record<string, { name: string; description: string }> = {
+  'shop.write': {
+    name: 'Изменение каталога',
+    description: 'Создание, редактирование и удаление товаров и управление собственным ассортиментом.',
+  },
+  'orders.read': {
+    name: 'Просмотр заказов',
+    description: 'Просмотр состава заказов, клиники-покупателя, данных получателя и адреса доставки.',
+  },
+  'orders.manage': {
+    name: 'Управление заказами и доставкой',
+    description: 'Смена статусов, оформление отгрузок, подтверждение вручения и ответы на претензии.',
+  },
 };
 
 function toLocalDateTime(value?: string | null): string {
@@ -171,19 +187,22 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
                         const effect = effects[permission.key] || 'INHERIT';
                         const active = effect === 'ALLOW' || (effect === 'INHERIT' && iamPermissionSatisfies(access.effectivePermissions, permission.key));
                         const locked = access.readOnly;
+                        const presentation = PERMISSION_PRESENTATION[permission.key];
+                        const permissionName = presentation?.name || permission.name;
+                        const permissionDescription = presentation?.description || permission.description || permission.key;
                         return (
                           <div key={permission.key} className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <p className="text-sm font-medium text-txt-primary">{permission.name}</p>
+                                <p className="text-sm font-medium text-txt-primary">{permissionName}</p>
                                 <span className={active ? 'rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success' : 'rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-txt-muted'}>
                                   {active ? 'Доступ есть' : 'Доступа нет'}
                                 </span>
                               </div>
-                              <p className="mt-1 text-[11px] text-txt-muted">{permission.description || permission.key}</p>
+                              <p className="mt-1 text-[11px] text-txt-muted">{permissionDescription}</p>
                               <p className="mt-1 font-mono text-[10px] text-txt-muted/80">{permission.key}</p>
                             </div>
-                            <select aria-label={`Права: ${permission.name}`} value={effect} disabled={locked}
+                            <select aria-label={`Права: ${permissionName}`} value={effect} disabled={locked}
                               onChange={(event) => setEffects((current) => ({ ...current, [permission.key]: event.target.value as Effect }))}
                               className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary disabled:opacity-50 sm:w-44">
                               <option value="INHERIT">Наследовать роль</option>

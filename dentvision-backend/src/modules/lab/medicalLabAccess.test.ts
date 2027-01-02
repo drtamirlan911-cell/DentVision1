@@ -1,28 +1,78 @@
 import { describe, expect, it } from 'vitest';
-import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, resolveMedicalLabTeamAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
+import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, resolveMedicalLabTeamAccessScope, resolveMedicalLabFinanceAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
   it('applies individual finance ALLOW and DENY overrides after the role baseline', () => {
     expect(medicalLabCanManageFinance(['medical_lab_owner'], { permissions: [], denied: [] })).toBe(true);
-    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['finance.manage'], denied: [] })).toBe(true);
-    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['finance.manage'], denied: ['finance.manage'] })).toBe(false);
-    expect(medicalLabCanManageFinance(['medical_lab_finance'], { permissions: [], denied: ['finance.manage'] })).toBe(false);
+    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['billing.manage'], denied: [] })).toBe(true);
+    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['billing.manage'], denied: ['billing.manage'] })).toBe(false);
+    expect(medicalLabCanManageFinance(['medical_lab_finance'], { permissions: [], denied: ['billing.manage'] })).toBe(false);
     expect(medicalLabCanManageFinance(['medical_lab_technician'], { permissions: [], denied: [] })).toBe(false);
   });
 
 
   it('exposes effective finance capabilities to the workspace with DENY taking precedence', () => {
     expect(medicalLabEffectiveCapabilities(['medical_lab_manager'], {
-      permissions: ['finance.manage'], denied: [],
+      permissions: ['billing.manage'], denied: [],
     })).toEqual(expect.arrayContaining(['finance.manage', 'finance.read']));
 
     expect(medicalLabEffectiveCapabilities(['medical_lab_owner'], {
-      permissions: [], denied: ['finance.manage'],
+      permissions: [], denied: ['billing.manage'],
     })).not.toContain('finance.manage');
 
     expect(medicalLabEffectiveCapabilities(['medical_lab_technician'], {
-      permissions: ['finance.manage'], denied: ['finance.read'],
+      permissions: ['billing.manage'], denied: ['billing.read'],
     })).not.toContain('finance.read');
+  });
+
+  it('applies canonical organization DENY overrides to operational capabilities', () => {
+    const roles = ['medical_lab_owner'];
+    const baseline = {
+      permissions: ['lab.read', 'lab.write', 'lab.manage', 'medical.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: [],
+    };
+    const deniedWrite = medicalLabEffectiveCapabilities(roles, {
+      ...baseline,
+      permissions: ['lab.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: ['lab.write', 'lab.manage'],
+    });
+    expect(deniedWrite).not.toContain('specimen.collect');
+    expect(deniedWrite).not.toContain('order.assign');
+    expect(deniedWrite).not.toContain('result.write');
+    expect(deniedWrite).toContain('intake.read');
+
+    const deniedClinical = medicalLabEffectiveCapabilities(roles, {
+      ...baseline,
+      permissions: ['lab.read', 'lab.write', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: ['medical.read', 'lab.manage'],
+    });
+    expect(deniedClinical).not.toContain('result.verify');
+    expect(deniedClinical).not.toContain('result.interpret');
+    expect(deniedClinical).not.toContain('quality.perform');
+  });
+
+  it('requires canonical permission keys for role-derived staff and intake capabilities', () => {
+    expect(medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.read', 'lab.write', 'lab.manage', 'medical.read', 'billing.read', 'billing.manage'],
+      denied: ['staff.read', 'staff.write', 'staff.manage'],
+    })).not.toContain('staff.read');
+
+    expect(medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.write', 'lab.manage', 'medical.read', 'billing.read', 'billing.manage'],
+      denied: ['lab.read'],
+    })).not.toContain('intake.read');
+  });
+
+  it('supports canonical billing ALLOW while preserving DENY precedence', () => {
+    expect(medicalLabEffectiveCapabilities(['medical_lab_manager'], {
+      permissions: ['lab.read', 'lab.write', 'billing.read', 'billing.manage'],
+      denied: [],
+    })).toEqual(expect.arrayContaining(['finance.read', 'finance.manage']));
+
+    expect(medicalLabEffectiveCapabilities(['medical_lab_manager'], {
+      permissions: ['lab.read', 'lab.write', 'billing.manage'],
+      denied: ['billing.read', 'billing.manage'],
+    })).not.toContain('finance.manage');
   });
 
   it('allows payment only for non-cancelled direct lab order states', () => {
@@ -32,6 +82,28 @@ describe('medical laboratory scoped role capabilities', () => {
     expect(medicalLabOrderAcceptsPayment('cancelled')).toBe(false);
     expect(medicalLabOrderAcceptsPayment('draft')).toBe(false);
     expect(medicalLabOrderAcceptsPayment('unknown')).toBe(false);
+  });
+
+  it('requires the canonical lab.read permission for every operational role and excludes finance-only roles', () => {
+    for (const role of [
+      'medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager', 'medical_lab_reception',
+      'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_quality',
+    ]) {
+      expect(medicalLabRoleAllows([role], 'order.read')).toBe(true);
+    }
+    expect(medicalLabRoleAllows(['medical_lab_finance'], 'order.read')).toBe(false);
+
+    const ownerCapabilities = medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.read', 'lab.write', 'lab.manage', 'medical.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: [],
+    });
+    expect(ownerCapabilities).toContain('order.read');
+
+    const deniedRead = medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.write', 'lab.manage', 'medical.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: ['lab.read'],
+    });
+    expect(deniedRead).not.toContain('order.read');
   });
 
   it('allows technicians to record results but not validate or perform quality sign-off', () => {
@@ -98,6 +170,27 @@ describe('medical laboratory scoped role capabilities', () => {
     expect(medicalLabRoleAllows(['OWNER', 'LAB', 'doctor'], 'result.verify')).toBe(false);
     expect(medicalLabRolesForWorkspace(['MEDICAL_LAB_TECHNICIAN', 'doctor', 'medical_lab_technician']))
       .toEqual(['medical_lab_technician']);
+  });
+});
+
+describe('medical laboratory finance scope', () => {
+  it('keeps owner, admin and finance roles at organization level', () => {
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_owner'], 'branch-a')).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_admin'], null)).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_finance'], 'branch-a')).toEqual({ kind: 'organization' });
+  });
+
+  it('restricts manager and reception finance to their active branch', () => {
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager'], 'branch-a')).toEqual({ kind: 'branch', branchId: 'branch-a' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_reception'], 'branch-b')).toEqual({ kind: 'branch', branchId: 'branch-b' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_technician'], 'branch-c')).toEqual({ kind: 'branch', branchId: 'branch-c' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager'], null)).toEqual({ kind: 'denied' });
+  });
+
+  it('does not grant organization payouts through branch or clinical roles', () => {
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager', 'medical_lab_finance'], 'branch-a')).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_technician'], 'branch-a')).toEqual({ kind: 'branch', branchId: 'branch-a' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_validator'], 'branch-a')).toEqual({ kind: 'denied' });
   });
 });
 

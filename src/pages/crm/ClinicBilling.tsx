@@ -176,8 +176,9 @@ export default function ClinicBilling() {
   const statusLabel = SUB_STATUS_LABEL[status] || status
 
   return (
-    <div className="dv-page max-w-full overflow-x-hidden xl:max-w-5xl mx-auto py-4 md:py-6 space-y-6">
+    <div className="dv-page mx-auto max-w-full space-y-5 overflow-x-hidden py-4 md:py-6 xl:max-w-6xl">
       <PageHeader
+        eyebrow="КЛИНИКА · ПОДПИСКА И ОПЛАТА"
         title="Тариф и оплата"
         subtitle="Пробный период, смена тарифа и оплата подписки клиники"
         actions={
@@ -193,8 +194,8 @@ export default function ClinicBilling() {
         <>
           <PlanAccessBanner snap={data} />
 
-          <Card>
-            <CardContent className="p-5 space-y-3">
+          <Card className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+            <CardContent className="space-y-4 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-txt-primary">{data?.clinic?.name || 'Клиника'}</p>
@@ -217,21 +218,21 @@ export default function ClinicBilling() {
 
               {data?.usage && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
-                  <div className="rounded-lg border border-bdr-subtle bg-white/[0.02] px-2 py-2">
+                  <div className="rounded-xl border border-bdr-subtle bg-surface-2/55 px-3 py-3">
                     <p className="text-[10px] text-txt-muted m-0">Пациенты</p>
                     <p className="text-sm font-semibold text-txt-primary m-0">
                       {data.usage.patients}
                       {data.entitlements?.maxPatients != null ? ` / ${data.entitlements.maxPatients}` : ' · ∞'}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-bdr-subtle bg-white/[0.02] px-2 py-2">
+                  <div className="rounded-xl border border-bdr-subtle bg-surface-2/55 px-3 py-3">
                     <p className="text-[10px] text-txt-muted m-0">Сотрудники</p>
                     <p className="text-sm font-semibold text-txt-primary m-0">
                       {data.usage.users}
                       {data.entitlements?.maxUsers != null ? ` / ${data.entitlements.maxUsers}` : ' · ∞'}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-bdr-subtle bg-white/[0.02] px-2 py-2">
+                  <div className="rounded-xl border border-bdr-subtle bg-surface-2/55 px-3 py-3">
                     <p className="text-[10px] text-txt-muted m-0">AI / мес</p>
                     <p className="text-sm font-semibold text-txt-primary m-0">
                       {data.usage.aiRequestsThisMonth || 0}
@@ -293,8 +294,13 @@ export default function ClinicBilling() {
               const isCurrent = currentPlan === p.id || (currentPlan === 'free' && p.id === 'starter')
               const total = (p.priceTenge || 0) * (p.priceTenge > 0 ? months : 1)
               return (
-                <Card key={p.id} className={p.popular ? 'ring-1 ring-dv-gold/40' : undefined}>
-                  <CardContent className="p-5 space-y-3 h-full flex flex-col">
+                <Card
+                  key={p.id}
+                  className={p.popular
+                    ? 'h-full overflow-hidden rounded-2xl border border-dv-gold/35 bg-surface-raised shadow-elev-2'
+                    : 'h-full overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1'}
+                >
+                  <CardContent className="flex h-full flex-col space-y-4 p-4 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         {PLAN_ICON[p.id] || <CreditCard size={18} />}
@@ -302,7 +308,7 @@ export default function ClinicBilling() {
                       </div>
                       {p.popular && <Badge variant="gold">Популярный</Badge>}
                     </div>
-                    <p className="text-2xl font-semibold text-txt-primary">
+                    <p className="text-2xl font-semibold tracking-tight text-txt-primary tabular-nums">
                       {p.priceTenge === 0 ? 'Бесплатно' : fmtMoney(total)}
                     </p>
                     <p className="text-[11px] text-txt-muted">

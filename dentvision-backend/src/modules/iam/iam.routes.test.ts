@@ -208,6 +208,35 @@ describe('PLATFORM_OWNER global IAM boundary', () => {
   });
 });
 
+describe('IAM active clinic role fallback scope', () => {
+  it('recognizes canonical clinic roles when rebuilding a missing active context', () => {
+    const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
+    const start = source.indexOf('const activeRoleKeys =');
+    const end = source.indexOf('// Return only active default/selected branch display hints', start);
+    const fallback = source.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(fallback).toContain('CLINIC_ROLE_BY_KEY[String(personRole.role.key ||');
+    expect(fallback).toContain('activeBranchIds.length === 1');
+    expect(fallback).toContain('activeBranchIds.length !== 1');
+  });
+});
+
+describe('IAM active workspace branch-selection fallback', () => {
+  const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
+
+  it('keeps all active canonical roles and never picks the first branch for a multi-assigned fallback context', () => {
+    const start = source.indexOf('const activeRoleKeys =');
+    const end = source.indexOf('// Return only active default/selected branch display hints', start);
+    const fallback = source.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(fallback).toContain('.filter((personRole) =>');
+    expect(fallback).toContain('Array.from(new Set(activeRoleKeys)).join');
+    expect(fallback).toContain('activeBranchIds.length === 1');
+    expect(fallback).toContain('activeBranchIds.length !== 1');
+    expect(fallback).not.toContain('branchMemberships?.find');
+  });
+});
+
 describe('IAM partner context archive and legacy branch protection', () => {
   const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
 
@@ -247,6 +276,19 @@ describe('IAM partner context archive and legacy branch protection', () => {
     expect(source).toContain('await auditFromReq(req, {');
   });
 
+  it('expires organization-scoped personal permission overrides when diagnostic or lab staff are removed', () => {
+    const start = source.indexOf("iamRouter.delete('/members/:userId'");
+    const end = source.indexOf(String.fromCharCode(10) + "});", start) + 4;
+    const removal = source.slice(start, end);
+    const revoke = removal.indexOf('tx.personPermissionOverride.updateMany');
+    const personRoleRemoval = removal.indexOf('tx.personRole.deleteMany');
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(personRoleRemoval).toBeGreaterThanOrEqual(0);
+    expect(revoke).toBeGreaterThan(personRoleRemoval);
+    expect(removal.slice(revoke)).toContain("scopeType: 'organization', scopeId: organization.id");
+    expect(removal.slice(revoke)).toContain('data: { expiresAt: new Date() }');
+  });
+
   it('keeps the Super Admin team-management bypass ahead of canonical partner membership checks', () => {
     const start = source.indexOf('async function getActiveManageablePartnerOrganization');
     const end = source.indexOf('async function findPartnerMemberRole', start);
@@ -274,6 +316,13 @@ describe('organization member access policy API', () => {
     expect(source).toContain('await prisma.$transaction(async (tx)');
   });
 
+  it('uses the canonical SupplierMember role and active organization-scoped ALLOW/DENY policy', () => {
+    expect(source).toContain('resolveMemberAccessActorPermissions');
+    expect(source).toContain('resolveUserPermissionOverrides(userId, organization.id)');
+    expect(source).toContain('resolveSupplierWorkspacePermissions(supplierMembership.role, supplierOverrides)');
+    expect(source).toContain("if (organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('staff.manage')");
+  });
+
   it('protects owners, self-escalation and high privilege role mutations', () => {
     expect(source).toContain('Персональные ограничения владельца организации защищены');
     expect(source).toContain('Нельзя изменять собственные разрешения этим способом');
@@ -291,7 +340,7 @@ describe('organization member access policy API', () => {
     expect(gate.indexOf('resolveUserPermissions(')).toBeLessThan(gate.indexOf('return scopedPermissions.includes'));
     expect(gate).not.toContain('canManageRolesFor(');
     expect(gate).toContain("organizationType === 'EMPLOYER') return scopedPermissions.includes('jobs.manage')");
-    expect(gate).toContain("organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('supplier.manage')");
+    expect(gate).toContain("organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('staff.manage')");
     expect(gate).toContain("scopedPermissions.includes('staff.write') || scopedPermissions.includes('staff.manage')");
   });
 

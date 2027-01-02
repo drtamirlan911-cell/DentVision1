@@ -171,7 +171,13 @@ describe('center-owned direct and walk-in acquisition contracts', () => {
   it('allows only scoped diagnostic booking roles and requires an active assigned branch for branch roles', () => {
     expect(ACCESS_SOURCE).toContain("organizationType || '').toUpperCase()");
     expect(ACCESS_SOURCE).toContain('user.branchIds');
-    expect(ACCESS_SOURCE).toContain('resolveActiveBranch(organization.id, selectedBranchId)');
+    // Branch JWT claims are context only: an active BranchMember and Person
+    // belonging to the same user and organization are rechecked on every call.
+    expect(ACCESS_SOURCE).toContain("resolveActiveBranch(organization.id, selectedBranchId, String(user.id || ''))");
+    expect(ACCESS_SOURCE).toContain('INNER JOIN "branch_members" AS member');
+    expect(ACCESS_SOURCE).toContain('INNER JOIN "persons" AS person');
+    expect(ACCESS_SOURCE).toContain('person."userId" = ${userId}');
+    expect(ACCESS_SOURCE).toContain('member."active" = true');
     expect(ACCESS_SOURCE).toContain("import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js'");
     expect(ACCESS_SOURCE).toContain("definition?.family === 'DIAGNOSTIC_CENTER'");
     expect(ACCESS_SOURCE).toContain("PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')");

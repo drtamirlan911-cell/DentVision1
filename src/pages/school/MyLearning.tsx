@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { Award, BookOpen, CalendarClock, GraduationCap, PlayCircle, RefreshCw } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
@@ -73,28 +73,46 @@ export default function MyLearning() {
   const navigate = useNavigate();
   const toast = useToast();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const identity = isAuthenticated && user?.id ? user.id : 'anonymous';
+  const identityRef = useRef(identity);
   const [enrollments, setEnrollments] = useState<LearningEnrollment[]>([]);
   const [certificates, setCertificates] = useState<StudentCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<LearningFilter>('all');
   const [search, setSearch] = useState('');
 
+  // Clear learner-specific records synchronously on account changes. Requests
+  // started for the previous identity are ignored when they resolve later.
+  useLayoutEffect(() => {
+    identityRef.current = identity;
+    setEnrollments([]);
+    setCertificates([]);
+    setFilter('all');
+    setSearch('');
+    setLoading(Boolean(isAuthenticated && user?.id));
+  }, [identity, isAuthenticated, user?.id]);
+
   const load = useCallback(async () => {
-    if (!user?.id) return;
+    const requestedUserId = user?.id;
+    const requestedIdentity = identity;
+    if (!requestedUserId || !isAuthenticated) return;
     setLoading(true);
     try {
       const [enrollmentRows, certificateRows] = await Promise.all([
-        getEnrollments(user.id),
-        getSchoolCertificates(user.id),
+        getEnrollments(requestedUserId),
+        getSchoolCertificates(requestedUserId),
       ]);
+      if (identityRef.current !== requestedIdentity) return;
       setEnrollments(Array.isArray(enrollmentRows) ? enrollmentRows : []);
       setCertificates(Array.isArray(certificateRows) ? certificateRows : []);
     } catch (error: any) {
-      toast.error(error?.message || 'Не удалось загрузить ваше обучение');
+      if (identityRef.current === requestedIdentity) {
+        toast.error(error?.message || 'Не удалось загрузить ваше обучение');
+      }
     } finally {
-      setLoading(false);
+      if (identityRef.current === requestedIdentity) setLoading(false);
     }
-  }, [toast, user?.id]);
+  }, [toast, user?.id, identity, isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated && user?.id) void load();

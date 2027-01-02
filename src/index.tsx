@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { Providers } from '@/app/providers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/ds';
+import CookieNotice from './components/legal/CookieNotice';
 import IntelligenceLayout from './layouts/IntelligenceLayout';
 import { lazyWithRetry } from '@/utils/lazyWithRetry';
 import { RequirePage } from '@/components/auth/RequirePage';
@@ -11,11 +12,16 @@ import { RequireWorkspaceScope } from '@/components/auth/RequireWorkspaceScope';
 import { initSentry } from './lib/sentry';
 import './lib/i18n';
 import './styles/global.css';
+import './styles/dentvision-unified-theme.css';
+import './styles/dentvision-superapp.css';
+import './styles/dentvision-polish.css';
+import './styles/dentvision-premium-motion.css';
 import { reportWebVitals } from './utils/vitals';
 
 initSentry();
 
 const AIWorkspaceIndex = lazyWithRetry(() => import('./components/intelligence/AIWorkspaceRoute'));
+const RoleOnboarding = lazyWithRetry(() => import('./components/onboarding/RoleOnboarding'));
 const Welcome = lazyWithRetry(() => import('./pages/Welcome'));
 const Login = lazyWithRetry(() => import('./pages/auth/Login'));
 const ForgotPassword = lazyWithRetry(() => import('./pages/auth/ForgotPassword'));
@@ -49,6 +55,12 @@ const Demo = lazyWithRetry(() => import('./pages/Demo'));
 const Pricing = lazyWithRetry(() => import('./pages/Pricing'));
 const Terms = lazyWithRetry(() => import('./pages/legal-public/Terms'));
 const Privacy = lazyWithRetry(() => import('./pages/legal-public/Privacy'));
+const Cookies = lazyWithRetry(() => import('./pages/legal-public/Cookies'));
+const Returns = lazyWithRetry(() => import('./pages/legal-public/Returns'));
+const DataProcessing = lazyWithRetry(() => import('./pages/legal-public/DataProcessing'));
+const PatientAiConsent = lazyWithRetry(() => import('./pages/legal-public/PatientAiConsent'));
+const AiImageConsent = lazyWithRetry(() => import('./pages/legal-public/AiImageConsent'));
+const Offer = lazyWithRetry(() => import('./pages/legal-public/Offer'));
 
 const DiagnosticsLayout = lazyWithRetry(() => import('./pages/diagnostics/DiagnosticsLayout'));
 const DiagnosticsDashboard = lazyWithRetry(() => import('./pages/diagnostics/DiagnosticsDashboard'));
@@ -89,6 +101,7 @@ const DentalChart = lazyWithRetry(() => import('./pages/crm/DentalChart'));
 const TreatmentPlans = lazyWithRetry(() => import('./pages/crm/TreatmentPlans'));
 const ClinicSettings = lazyWithRetry(() => import('./pages/crm/ClinicSettings'));
 const ClinicBilling = lazyWithRetry(() => import('./pages/crm/ClinicBilling'));
+const PartnerNetworkPage = lazyWithRetry(() => import('./pages/crm/PartnerNetwork'));
 const PatientInbox = lazyWithRetry(() => import('./pages/crm/PatientInbox'));
 const IntegrationsMessaging = lazyWithRetry(() => import('./pages/clinic/IntegrationMessaging'));
 
@@ -127,6 +140,7 @@ if (container) {
       <ErrorBoundary>
         <ToastProvider>
           <Providers>
+            <CookieNotice />
             <Routes>
               <Route path="/login" element={<Suspense fallback={<PageLoader />}><Login /></Suspense>} />
               <Route path="/register" element={<Navigate to="/login?register=1" replace />} />
@@ -337,6 +351,14 @@ if (container) {
                 <Route path="pricing" element={<Suspense fallback={<PageLoader />}><Pricing /></Suspense>} />
                 <Route path="terms" element={<Suspense fallback={<PageLoader />}><Terms /></Suspense>} />
                 <Route path="privacy" element={<Suspense fallback={<PageLoader />}><Privacy /></Suspense>} />
+                <Route path="cookies" element={<Suspense fallback={<PageLoader />}><Cookies /></Suspense>} />
+                <Route path="returns" element={<Suspense fallback={<PageLoader />}><Returns /></Suspense>} />
+                <Route path="data-processing" element={<Suspense fallback={<PageLoader />}><DataProcessing /></Suspense>} />
+                <Route path="patient-ai-consent" element={<Suspense fallback={<PageLoader />}><PatientAiConsent /></Suspense>} />
+                <Route path="ai-image-consent" element={<Suspense fallback={<PageLoader />}><AiImageConsent /></Suspense>} />
+                <Route path="patient-ai-consent" element={<Suspense fallback={<PageLoader />}><PatientAiConsent /></Suspense>} />
+                <Route path="ai-image-consent" element={<Suspense fallback={<PageLoader />}><AiImageConsent /></Suspense>} />
+                <Route path="offer" element={<Suspense fallback={<PageLoader />}><Offer /></Suspense>} />
                 <Route path="crm/schedule" element={guarded('schedule', <Schedule />)} />
                 <Route path="crm/patients" element={guarded('patients', <Patients />)} />
                 <Route path="crm/cases" element={guarded('treatment-plans', <ClinicalCaseWorkspace />)} />
@@ -358,6 +380,7 @@ if (container) {
                 <Route path="crm/treatment-plans" element={guarded('treatment-plans', <TreatmentPlans />)} />
                 <Route path="crm/finance" element={guarded('finance', <Cashier />)} />
                 <Route path="crm/clinic-settings" element={guarded('clinic-settings', <ClinicSettings />)} />
+                <Route path="crm/partners" element={guarded('partners', <PartnerNetworkPage />)} />
                 <Route path="crm/billing" element={guarded('billing', <ClinicBilling />)} />
                 <Route path="crm/patient-inbox" element={guarded('patient-inbox', <PatientInbox />)} />
                 <Route path="crm/patient-inbox/:id" element={guarded('patient-inbox', <PatientInbox />)} />
@@ -405,6 +428,7 @@ if (container) {
                 <Route path="*" element={<Suspense fallback={<PageLoader />}><NotFound /></Suspense>} />
               </Route>
             </Routes>
+            <Suspense fallback={null}><RoleOnboarding /></Suspense>
           </Providers>
         </ToastProvider>
       </ErrorBoundary>

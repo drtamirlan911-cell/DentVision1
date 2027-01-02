@@ -34,6 +34,3 @@ export function canAccessFinanceWallet(
   }
 }
 
-export function assertFinanceWalletAccess(allowed: boolean): void {
-  if (!allowed) throw new Error('FINANCE_WALLET_FORBIDDEN');
-}

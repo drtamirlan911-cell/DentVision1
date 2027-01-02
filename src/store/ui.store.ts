@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { resolveSidebarCollapsedPreference } from '@/lib/sidebarLayout';
 import {
   applyTheme,
   ensureNotificationPermission,
@@ -49,12 +50,11 @@ const readPinned = () => {
 };
 
 const readCollapsed = () => {
+  const viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth;
   try {
-    const v = localStorage.getItem('dv_sidebar_collapsed');
-    // No stored preference → default expanded (false).
-    return v === '1';
+    return resolveSidebarCollapsedPreference(localStorage.getItem('dv_sidebar_collapsed'), viewportWidth);
   } catch {
-    return false;
+    return resolveSidebarCollapsedPreference(null, viewportWidth);
   }
 };
 

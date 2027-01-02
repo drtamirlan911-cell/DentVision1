@@ -8,6 +8,7 @@ import { useToast } from '../../components/ui/ds/Toast';
 import { AreaChartComponent, DonutChartComponent } from '../../components/charts';
 import * as api from '../../utils/api';
 import { PartnerBranchSubscriptionAdminPanel } from '../../components/billing/PartnerBranchSubscriptionAdminPanel';
+import { PartnerEconomicsAdminPanel } from './PartnerEconomicsAdminPanel';
 import {
   DollarSign, Wallet, ArrowUpDown, AlertTriangle, Check, X, Search, Plus,
   RefreshCw, Shield, Activity, TrendingUp, CreditCard, Eye, Send, Building2,
@@ -20,7 +21,7 @@ const fd = (d: string) => {
 
 const fmtKzt = (n: number) => (Number(n) || 0).toLocaleString('ru-RU') + ' ₸';
 
-// Каждая из 8 секций вкладки раньше показывала неудачную загрузку как
+// Финансовые секции не должны показывать неудачную загрузку как
 // EmptyState ("нет транзакций", "нет кошельков"...) — на финансовой вкладке
 // это может стоить дороже, чем просто сбить с толку: реальный ноль и
 // упавший запрос выглядят одинаково.
@@ -94,7 +95,7 @@ const DISPUTE_STATUS_LABEL: Record<string, string> = {
   rejected: 'Отклонён',
 };
 
-type SubTab = 'overview' | 'transactions' | 'wallets' | 'commissions' | 'payouts' | 'disputes' | 'ledger' | 'partner-billing';
+type SubTab = 'overview' | 'transactions' | 'wallets' | 'commissions' | 'payouts' | 'disputes' | 'ledger' | 'partner-economics' | 'partner-billing';
 
 const SUB_TABS: { id: SubTab; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Обзор', icon: <Activity size={14} /> },
@@ -104,6 +105,7 @@ const SUB_TABS: { id: SubTab; label: string; icon: React.ReactNode }[] = [
   { id: 'payouts', label: 'Выплаты', icon: <Send size={14} /> },
   { id: 'disputes', label: 'Споры', icon: <AlertTriangle size={14} /> },
   { id: 'ledger', label: 'Леджер', icon: <Shield size={14} /> },
+  { id: 'partner-economics', label: 'Экономика партнёров', icon: <TrendingUp size={14} /> },
   { id: 'partner-billing', label: 'Филиальные подписки', icon: <Building2 size={14} /> },
 ];
 
@@ -355,7 +357,7 @@ export default function FinanceTab() {
   };
 
   return (
-    <div className="space-y-6 max-w-full overflow-x-hidden">
+    <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden">
       <PageHeader
         title="Finance Management"
         subtitle="Финансы и биллинг платформы"
@@ -365,10 +367,10 @@ export default function FinanceTab() {
         }
       />
 
-      <div className="flex gap-1 bg-surface-2 rounded-lg p-1 overflow-x-auto">
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1 sm:grid-cols-3 xl:grid-cols-4">
         {SUB_TABS.map(t => (
           <button key={t.id} onClick={() => setSubTab(t.id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 min-h-11 rounded-md text-sm font-medium whitespace-nowrap transition-colors ${subTab === t.id ? 'bg-surface-1 text-txt-primary shadow-sm' : 'text-txt-muted hover:text-txt-secondary'}`}>
+            className={`flex min-h-[44px] w-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-center text-sm font-medium leading-tight transition-colors ${subTab === t.id ? 'bg-surface-1 text-txt-primary shadow-sm' : 'text-txt-muted hover:text-txt-secondary'}`}>
             {t.icon}{t.label}
           </button>
         ))}
@@ -410,34 +412,10 @@ export default function FinanceTab() {
             </GlassCard>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <GlassCard padding="md">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-[#22C55E]/10 text-success"><Check size={18} /></div>
-                <div>
-                  <p className="text-lg font-bold text-txt-primary">{completedTransactions}</p>
-                  <p className="text-xs text-txt-muted">Завершённых транзакций</p>
-                </div>
-              </div>
-            </GlassCard>
-            <GlassCard padding="md">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-[#F59E0B]/10 text-[#F59E0B]"><AlertTriangle size={18} /></div>
-                <div>
-                  <p className="text-lg font-bold text-txt-primary">{pendingTransactions}</p>
-                  <p className="text-xs text-txt-muted">Ожидающих</p>
-                </div>
-              </div>
-            </GlassCard>
-            <GlassCard padding="md">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-dv-gold/10 text-dv-gold"><DollarSign size={18} /></div>
-                <div>
-                  <p className="text-lg font-bold text-txt-primary">{fmtKzt(platformRevenue)}</p>
-                  <p className="text-xs text-txt-muted">Выручка</p>
-                </div>
-              </div>
-            </GlassCard>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+            <StatCard label="Завершённых транзакций" value={completedTransactions} icon={<Check size={16} />} tone="success" />
+            <StatCard label="Ожидающих" value={pendingTransactions} icon={<AlertTriangle size={16} />} tone="warning" />
+            <StatCard label="Выручка" value={fmtKzt(platformRevenue)} icon={<DollarSign size={16} />} />
           </div>
 
           <GlassCard padding="md">
@@ -502,18 +480,18 @@ export default function FinanceTab() {
           ) : (
             <>
               <Card padding="none">
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto rounded-xl overscroll-x-contain">
                   <table className="w-full border-collapse">
                     <thead>
                       <tr className="border-b border-bdr-subtle">
                         {['ID', 'Тип', 'Сумма', 'Статус', 'Описание', 'Дата', ''].map(h => (
-                          <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                          <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {txList.map((tx: any) => (
-                        <tr key={tx.id} className="border-b border-bdr-subtle/50 hover:bg-white/[0.02] transition-colors">
+                        <tr key={tx.id} className="border-b border-bdr-subtle/50 hover:bg-surface-raised/70 transition-colors">
                           <td className="px-4 py-3">
                             <span className="text-xs text-txt-muted font-mono">{(tx.id || '').slice(0, 8)}...</span>
                           </td>
@@ -588,12 +566,12 @@ export default function FinanceTab() {
           {walletList.length > 0 && (
             <Card padding="md">
               <h3 className="text-sm font-semibold text-txt-primary mb-3">Детали кошельков</h3>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl overscroll-x-contain">
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-bdr-subtle">
                       {['Кошелёк', 'Тип', 'Баланс', 'Приход', 'Расход', 'Обновлён'].map(h => (
-                        <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                        <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -601,7 +579,7 @@ export default function FinanceTab() {
                     {walletList.map((w: any) => {
                       const Icon = WALLET_ICONS[(w.type || '').toLowerCase()] || Wallet;
                       return (
-                        <tr key={w.id || w.type} className="border-b border-bdr-subtle/50 hover:bg-white/[0.02] transition-colors">
+                        <tr key={w.id || w.type} className="border-b border-bdr-subtle/50 hover:bg-surface-raised/70 transition-colors">
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2">
                               <Icon size={14} className="text-dv-gold" />
@@ -640,18 +618,18 @@ export default function FinanceTab() {
             <EmptyState icon={<TrendingUp size={40} />} title="Нет правил комиссий" description="Создайте первое правило комиссии" action={<Button icon={<Plus size={16} />} onClick={() => { setCommEdit(null); setCommForm({ domain: '', scopeId: '', percent: '' }); setCommModal(true); }}>Создать правило</Button>} />
           ) : (
             <Card padding="none">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl overscroll-x-contain">
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-bdr-subtle">
                       {['Домен', 'Область (scope)', 'Процент', 'Обновлено', 'Действия'].map(h => (
-                        <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                        <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {commList.map((rule: any) => (
-                      <tr key={rule.id} className="border-b border-bdr-subtle/50 hover:bg-white/[0.02] transition-colors">
+                      <tr key={rule.id} className="border-b border-bdr-subtle/50 hover:bg-surface-raised/70 transition-colors">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             <TrendingUp size={14} className="text-dv-gold" />
@@ -696,18 +674,18 @@ export default function FinanceTab() {
             <EmptyState icon={<AlertTriangle size={40} />} title="Нет споров" description="Споры появятся здесь после обращений пользователей" />
           ) : (
             <Card padding="none">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl overscroll-x-contain">
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-bdr-subtle">
                       {['ID', 'Тема', 'Статус', 'Сумма', 'Дата', 'Действия'].map(h => (
-                        <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                        <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {disputeList.map((d: any) => (
-                      <tr key={d.id} className="border-b border-bdr-subtle/50 hover:bg-white/[0.02] transition-colors">
+                      <tr key={d.id} className="border-b border-bdr-subtle/50 hover:bg-surface-raised/70 transition-colors">
                         <td className="px-4 py-3">
                           <span className="text-xs text-txt-muted font-mono">{(d.id || '').slice(0, 8)}...</span>
                         </td>
@@ -773,18 +751,18 @@ export default function FinanceTab() {
             <EmptyState icon={<Send size={40} />} title="Заявок нет" description="Заявки на выплату от лекторов и поставщиков появятся здесь" />
           ) : (
             <Card padding="none">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl overscroll-x-contain">
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-bdr-subtle">
                       {['ID', 'Владелец', 'Сумма', 'Статус', 'Дата', 'Действия'].map(h => (
-                        <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                        <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {payoutList.map((p: any) => (
-                      <tr key={p.id} className="border-b border-bdr-subtle/50 hover:bg-white/[0.02] transition-colors">
+                      <tr key={p.id} className="border-b border-bdr-subtle/50 hover:bg-surface-raised/70 transition-colors">
                         <td className="px-4 py-3">
                           <span className="text-xs text-txt-muted font-mono">{(p.id || '').slice(0, 8)}...</span>
                         </td>
@@ -843,7 +821,7 @@ export default function FinanceTab() {
             <>
               <GlassCard padding="md">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className={`p-2 rounded-lg ${ledgerData.healthy || ledgerData.balanced ? 'bg-[#22C55E]/10 text-success' : 'bg-[#EF4444]/10 text-error'}`}>
+                  <div className={`p-2 rounded-lg ${ledgerData.healthy || ledgerData.balanced ? 'bg-success/10 text-success' : 'bg-[#EF4444]/10 text-error'}`}>
                     <Shield size={20} />
                   </div>
                   <div>
@@ -878,18 +856,18 @@ export default function FinanceTab() {
                   <div className="px-4 py-3 border-b border-bdr-subtle">
                     <h3 className="text-sm font-semibold text-txt-primary">Счета леджера</h3>
                   </div>
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto rounded-xl overscroll-x-contain">
                     <table className="w-full border-collapse">
                       <thead>
                         <tr className="border-b border-bdr-subtle">
                           {['Счёт', 'Дебет', 'Кредит', 'Баланс'].map(h => (
-                            <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                            <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {ledgerData.accounts.map((a: any, idx: number) => (
-                          <tr key={idx} className="border-b border-bdr-subtle/50 hover:bg-white/[0.02] transition-colors">
+                          <tr key={idx} className="border-b border-bdr-subtle/50 hover:bg-surface-raised/70 transition-colors">
                             <td className="px-4 py-3 text-sm text-txt-primary">{a.name || a.account || '—'}</td>
                             <td className="px-4 py-3 text-sm text-error">{fmtKzt(a.debit || 0)}</td>
                             <td className="px-4 py-3 text-sm text-success">{fmtKzt(a.credit || 0)}</td>
@@ -926,6 +904,7 @@ export default function FinanceTab() {
         </div>
       )}
 
+      {subTab === 'partner-economics' && <PartnerEconomicsAdminPanel />}
       {subTab === 'partner-billing' && <PartnerBranchSubscriptionAdminPanel />}
 
       <Modal open={manualModal} onClose={() => setManualModal(false)} title="Ручная транзакция">

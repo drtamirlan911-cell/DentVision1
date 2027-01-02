@@ -1,5 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import prisma from '../../lib/prisma.js';
+import { resolvePartnerReferralPaymentCost } from './partnerReferralPayment.js';
 import { deleteObject, isStorageKey, keyFromStorageUrl, signedDownloadUrl, storageConfigured, toStorageUrl, uploadObject } from '../../lib/storage.js';
 import { resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { assertClinicDoctorSignoff } from './clinicalSignoffAuthorization.js';
@@ -740,7 +741,7 @@ export async function getReferral(id: string) {
 export async function createReferral(data: {
   patientName: string; patientIin?: string; patientBirth?: string; patientGender?: string; patientPhone?: string; patientEmail?: string; pregnancy?: boolean; allergies?: string; specialNotes?: string;
   clinicId: string; doctorId: string; doctorName?: string; doctorPhone?: string; doctorEmail?: string; category: DiagnosticCategory; studyType: string; anatomicalSites?: any;
-  complaints?: string; preliminaryDx?: string; studyGoal?: string; commentForDoctor?: string; commentForLab?: string; priority?: ReferralPriority; centerId?: string; labId?: string; patientId?: string;
+  complaints?: string; preliminaryDx?: string; studyGoal?: string; commentForDoctor?: string; commentForLab?: string; priority?: ReferralPriority; centerId?: string; labId?: string; patientId?: string; partnerConnectionId?: string; partnerWorkLocationId?: string; partnerServiceMappingId?: string; partnerAgreementId?: string | null; partnerAgreementVersion?: number | null; partnerPriceMinorSnapshot?: string | bigint | null;
 }, userId: string) {
   if (!data.clinicId) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -759,10 +760,19 @@ export async function createReferral(data: {
       clinicId: data.clinicId, doctorId: data.doctorId, doctorName: data.doctorName, doctorPhone: data.doctorPhone, doctorEmail: data.doctorEmail,
       category: data.category, studyType: data.studyType, anatomicalSites: data.anatomicalSites || undefined, complaints: data.complaints, preliminaryDx: data.preliminaryDx,
       studyGoal: data.studyGoal, commentForDoctor: data.commentForDoctor, commentForLab: data.commentForLab, priority: data.priority, centerId: data.centerId, labId: data.labId, patientId: data.patientId,
+      partnerConnectionId: data.partnerConnectionId, partnerWorkLocationId: data.partnerWorkLocationId, partnerServiceMappingId: data.partnerServiceMappingId,
+      partnerAgreementId: data.partnerAgreementId || undefined,
+      partnerAgreementVersion: data.partnerAgreementVersion ?? undefined,
+      partnerPriceMinorSnapshot: data.partnerPriceMinorSnapshot == null ? undefined : BigInt(data.partnerPriceMinorSnapshot),
       status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT',
     },
   });
-  await writeAuditLog({ action: 'REFERRAL_CREATED', entity: 'referral', entityId: referral.id, details: { status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT' }, userId, clinicId: data.clinicId });
+  await writeAuditLog({ action: 'REFERRAL_CREATED', entity: 'referral', entityId: referral.id, details: {
+      status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT',
+      partnerConnectionId: data.partnerConnectionId || null,
+      partnerWorkLocationId: data.partnerWorkLocationId || null,
+      partnerServiceMappingId: data.partnerServiceMappingId || null,
+    }, userId, clinicId: data.clinicId });
   publish('referral.created', { referralId: referral.id, clinicId: data.clinicId || '', centerId: data.centerId || '', doctorId: userId, status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT', userId });
   if (data.centerId) await createNotificationForCenter(data.centerId, { type: NOTIFICATION_TYPES.REFERRAL_SENT, title: 'Новое направление', message: 'Новое направление поступило. Откройте рабочую очередь для подробностей.', link: `/center-workspace?tab=referrals` });
   return referral;
@@ -817,24 +827,43 @@ export async function changeReferralStatus(
   }
 
   const update: any = { status };
+  const hasAgreedPriceSnapshot = referral.partnerPriceMinorSnapshot != null;
+  const resolveAgreedPrice = (requestedCost?: number) => {
+    const resolved = resolvePartnerReferralPaymentCost({
+      requestedCost,
+      existingCost: referral.cost,
+      priceMinorSnapshot: referral.partnerPriceMinorSnapshot,
+      allowZero: true,
+    });
+    if (resolved.ok === false) throw Object.assign(new Error(resolved.error), { code: resolved.code });
+    return resolved.costTenge;
+  };
   if (status === 'ACCEPTED' && referral.centerId) {
     const sub = await ensureCenterSubscription(referral.centerId);
     if (!sub.active) throw new Error('Подписка диагностического центра истекла. Приём новых направлений приостановлен до продления.');
   }
   if (status === 'ACCEPTED') {
-    const resolvedCost = options?.useCenterCatalogPrice ? await resolveCenterStudyPrice(referral) : (cost ?? await resolveCenterStudyPrice(referral));
-    if (resolvedCost === undefined || !Number.isFinite(resolvedCost) || resolvedCost <= 0) {
-      throw new Error('Для принятия направления установите положительную цену услуги в прайс-листе центра.');
+    if (hasAgreedPriceSnapshot) {
+      update.cost = resolveAgreedPrice(cost);
+    } else {
+      const resolvedCost = options?.useCenterCatalogPrice ? await resolveCenterStudyPrice(referral) : (cost ?? await resolveCenterStudyPrice(referral));
+      if (resolvedCost === undefined || !Number.isFinite(resolvedCost) || resolvedCost <= 0) {
+        throw new Error('Для принятия направления установите положительную цену услуги в прайс-листе центра.');
+      }
+      update.cost = resolvedCost;
     }
-    update.cost = resolvedCost;
   }
-  // IN_PROGRESS reuses the accepted price; it never requires the UI to resubmit
-  // or silently replace the immutable price agreed when the center accepted.
-  if (status === 'IN_PROGRESS' && cost !== undefined) update.cost = cost;
+  // Once a bilateral price is captured, later workflow transitions cannot alter it.
+  if (status === 'IN_PROGRESS' && cost !== undefined) {
+    update.cost = hasAgreedPriceSnapshot ? resolveAgreedPrice(cost) : cost;
+  }
   if (options?.scheduledDate) update.scheduledDate = options.scheduledDate;
   if (options?.scheduledTime) update.scheduledTime = options.scheduledTime;
   if (status === 'COMPLETED') update.completedAt = new Date();
-  if (status === 'COMPLETED' && cost !== undefined) { update.cost = cost; update.paid = false; }
+  if (status === 'COMPLETED' && cost !== undefined) {
+    update.cost = hasAgreedPriceSnapshot ? resolveAgreedPrice(cost) : cost;
+    update.paid = false;
+  }
   if (status === 'CANCELLED') { update.cancelledAt = new Date(); update.cancelReason = reason; }
 
   const claimed = await prisma.referral.updateMany({

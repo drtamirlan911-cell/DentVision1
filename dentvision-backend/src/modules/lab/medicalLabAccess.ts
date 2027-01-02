@@ -1,6 +1,9 @@
+import { permissionsSatisfy } from '../../lib/permissions.js';
+
 export type MedicalLabCapability =
   | 'specimen.collect'
   | 'specimen.receive'
+  | 'order.read'
   | 'order.process'
   | 'order.cancel'
   | 'order.assign'
@@ -18,14 +21,14 @@ export type MedicalLabCapability =
   | 'intake.configure';
 
 const ROLE_CAPABILITIES: Record<string, readonly MedicalLabCapability[]> = {
-  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage', 'intake.read', 'intake.manage', 'intake.configure'],
-  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write', 'intake.read', 'intake.manage', 'intake.configure'],
-  medical_lab_manager: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'intake.read', 'intake.manage'],
-  medical_lab_reception: ['specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read', 'intake.read', 'intake.manage'],
-  medical_lab_technician: ['specimen.collect', 'specimen.receive', 'order.process', 'result.write'],
-  medical_lab_validator: ['result.verify'],
-  medical_lab_doctor: ['result.interpret'],
-  medical_lab_quality: ['quality.perform'],
+  medical_lab_owner: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage', 'intake.read', 'intake.manage', 'intake.configure'],
+  medical_lab_admin: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write', 'intake.read', 'intake.manage', 'intake.configure'],
+  medical_lab_manager: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'intake.read', 'intake.manage'],
+  medical_lab_reception: ['order.read', 'specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read', 'intake.read', 'intake.manage'],
+  medical_lab_technician: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'result.write'],
+  medical_lab_validator: ['order.read', 'result.verify'],
+  medical_lab_doctor: ['order.read', 'result.interpret'],
+  medical_lab_quality: ['order.read', 'quality.perform'],
   medical_lab_finance: ['finance.read', 'finance.manage'],
 };
 
@@ -41,6 +44,35 @@ export function medicalLabRoleAllows(
   return roleKeys.some((key) => (ROLE_CAPABILITIES[String(key || '').trim().toLowerCase()] || []).includes(capability));
 }
 
+/**
+ * IAM permissions required by each medical-lab capability.
+ *
+ * Specialized PersonRole capabilities remain the first gate; these canonical
+ * permission keys provide the second gate and make organization-scoped DENY
+ * overrides effective on every API route. A broad permission ALLOW cannot
+ * invent a clinical job capability that the assigned role does not possess.
+ */
+export const MEDICAL_LAB_CAPABILITY_PERMISSIONS: Readonly<Record<MedicalLabCapability, readonly string[]>> = {
+  'specimen.collect': ['lab.write'],
+  'specimen.receive': ['lab.write'],
+  'order.read': ['lab.read'],
+  'order.process': ['lab.write'],
+  'order.cancel': ['lab.write'],
+  'order.assign': ['lab.write'],
+  'result.write': ['lab.write'],
+  'result.verify': ['lab.manage', 'medical.read'],
+  'result.interpret': ['lab.manage', 'medical.read'],
+  'quality.perform': ['lab.manage'],
+  'finance.read': ['billing.read'],
+  'finance.manage': ['billing.manage'],
+  'staff.read': ['staff.read'],
+  'staff.write': ['staff.write'],
+  'staff.manage': ['staff.manage'],
+  'intake.read': ['lab.read'],
+  'intake.manage': ['lab.write'],
+  'intake.configure': ['lab.write'],
+};
+
 /** Effective organization finance authority: a personal DENY always wins. */
 /** Direct medical-lab sales cannot be billed after the order is cancelled. */
 export function medicalLabOrderAcceptsPayment(status: string): boolean {
@@ -49,12 +81,21 @@ export function medicalLabOrderAcceptsPayment(status: string): boolean {
   );
 }
 
+function policyAllowsMedicalLabPermission(
+  policy: { permissions: readonly string[]; denied: readonly string[] },
+  requiredPermission: string,
+): boolean {
+  return !policy.denied.includes(requiredPermission)
+    && permissionsSatisfy(new Set(policy.permissions), requiredPermission);
+}
+
 export function medicalLabCanManageFinance(
   roleKeys: readonly string[],
   policy: { permissions: readonly string[]; denied: readonly string[] },
 ): boolean {
-  return !policy.denied.includes('finance.manage')
-    && (medicalLabRoleAllows(roleKeys, 'finance.manage') || policy.permissions.includes('finance.manage'));
+  return !policy.denied.includes('billing.manage')
+    && (medicalLabRoleAllows(roleKeys, 'finance.manage')
+      || policyAllowsMedicalLabPermission(policy, 'billing.manage'));
 }
 
 export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string[] {
@@ -65,6 +106,7 @@ export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string
 export const MEDICAL_LAB_CAPABILITIES: readonly MedicalLabCapability[] = [
   'specimen.collect',
   'specimen.receive',
+  'order.read',
   'order.process',
   'order.cancel',
   'order.assign',
@@ -92,15 +134,23 @@ export function medicalLabEffectiveCapabilities(
   policy: { permissions: readonly string[]; denied: readonly string[] },
 ): MedicalLabCapability[] {
   const effective = new Set<MedicalLabCapability>(medicalLabCapabilitiesForRoles(roleKeys));
-  for (const capability of ['finance.read', 'finance.manage'] as const) {
-    if (policy.denied.includes(capability)) effective.delete(capability);
-    else if (policy.permissions.includes(capability)) effective.add(capability);
+
+  // Personal ALLOW is intentionally supported for finance, where a scoped
+  // cashier/finance exception is a recognized business workflow. It does not
+  // grant clinical, production, staff or intake capabilities by itself.
+  if (policyAllowsMedicalLabPermission(policy, 'billing.read')) effective.add('finance.read');
+  if (policyAllowsMedicalLabPermission(policy, 'billing.manage')) effective.add('finance.manage');
+
+  // DENY is evaluated after role grants and ALLOW exceptions. Higher actions
+  // satisfy lower requirements (billing.manage implies billing.read), while
+  // resolveUserPermissionPolicy expands explicit DENY into blocked higher keys.
+  for (const capability of MEDICAL_LAB_CAPABILITIES) {
+    const requiredPermissions = MEDICAL_LAB_CAPABILITY_PERMISSIONS[capability];
+    if (requiredPermissions.some((key) => !policyAllowsMedicalLabPermission(policy, key))) {
+      effective.delete(capability);
+    }
   }
-  // Finance operators need to see the finance workspace in order to use their
-  // manage capability. A specific finance.read DENY still takes precedence.
-  if (effective.has('finance.manage') && !policy.denied.includes('finance.read')) {
-    effective.add('finance.read');
-  }
+
   return MEDICAL_LAB_CAPABILITIES.filter((capability) => effective.has(capability));
 }
 
@@ -115,6 +165,42 @@ export function selectUniqueMedicalLabMembershipId(
 
 
 export type MedicalLabAssignmentRole = 'validator' | 'doctor';
+export type MedicalLabFinanceAccessScope =
+  | { kind: 'organization' }
+  | { kind: 'branch'; branchId: string }
+  | { kind: 'denied' };
+
+const ORGANIZATION_FINANCE_ROLES = new Set([
+  'medical_lab_owner',
+  'medical_lab_admin',
+  'medical_lab_finance',
+]);
+const BRANCH_FINANCE_ROLES = new Set([
+  'medical_lab_manager',
+  'medical_lab_reception',
+  'medical_lab_technician',
+]);
+
+/**
+ * Payout wallets are organization-owned. Branch finance roles may only read
+ * receipts for their active branch and must never inherit organization-wide
+ * wallet, settlement or payout visibility.
+ */
+export function resolveMedicalLabFinanceAccessScope(
+  roleKeys: readonly string[],
+  activeBranchId: string | null | undefined,
+): MedicalLabFinanceAccessScope {
+  const roles = medicalLabRolesForWorkspace(roleKeys);
+  if (roles.some((role) => ORGANIZATION_FINANCE_ROLES.has(role))) {
+    return { kind: 'organization' };
+  }
+  if (roles.some((role) => BRANCH_FINANCE_ROLES.has(role))) {
+    const branchId = String(activeBranchId || '').trim();
+    return branchId ? { kind: 'branch', branchId } : { kind: 'denied' };
+  }
+  return { kind: 'denied' };
+}
+
 export type MedicalLabOrderAccessScope =
   | { kind: 'organization' }
   | { kind: 'branch'; branchId: string }
@@ -139,9 +225,6 @@ export function medicalLabAssignmentRoleForWorkspaceRole(roleKey: string | null 
   return null;
 }
 
-export function medicalLabRoleKeysForAssignmentRole(role: MedicalLabAssignmentRole): string {
-  return role === 'validator' ? 'medical_lab_validator' : 'medical_lab_doctor';
-}
 
 /**
  * The role registry uses ORGANIZATION / BRANCH / ASSIGNED scopes. Resolve the

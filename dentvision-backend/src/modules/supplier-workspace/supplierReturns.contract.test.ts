@@ -24,7 +24,7 @@ describe('supplier return response boundary', () => {
   });
   it('requires the active supplier write role and verifies ownership of an order line', () => {
     expect(returnRouteStart).toBeGreaterThanOrEqual(0);
-    expect(returnRoute).toContain("supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite");
+    expect(returnRoute).toContain("supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierOrdersManage");
     expect(ownershipHelper).toContain('async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orderId: string, client: any = prisma)');
     expect(ownershipHelper).toContain('OR: [{ supplierId }, { supplierId: null }]');
     expect(ownershipHelper).toContain('order.supplierId');

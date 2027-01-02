@@ -17,7 +17,8 @@ import crypto from 'crypto';
 
 import prisma from '../../lib/prisma.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
-import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
+import { resolveUserPermissions, resolveUserPermissionOverrides } from '../../lib/resolvePermissions.js';
+import { canSupplierWorkspacePermission } from '../supplier-workspace/supplierAccessPolicy.js';
 import { uid } from '../../lib/helpers.js';
 import { grantDiagnosticsAccess } from '../diagnostics/diagnostics.service.js';
 import { syncPersonFromSupplierMember, syncPersonFromLecturer } from '../../lib/syncMembership.js';
@@ -201,7 +202,9 @@ export async function canManageMembers(
       where: { supplierId: entityId, userId },
       select: { role: true },
     });
-    return !!member && MEMBER_MANAGER_ROLES.includes(String(member.role).toLowerCase());
+    if (!member) return false;
+    const overrides = await resolveUserPermissionOverrides(userId, org.id);
+    return canSupplierWorkspacePermission(member.role, 'staff.manage', overrides);
   }
 
   if (org.type === 'EMPLOYER') {

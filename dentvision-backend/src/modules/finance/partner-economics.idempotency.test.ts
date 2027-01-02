@@ -20,6 +20,7 @@ function makeDb() {
       create: vi.fn(async ({ data }: any) => ({ id: `${data.ownerType}-${data.ownerId}`, ...data, balance: 0n })),
       update: vi.fn(async ({ where, data }: any) => ({ id: where.id, ...data })),
     },
+    payment: { findUnique: vi.fn(async () => ({ amount: 1_000_000n, status: 'paid', sellerId: 'center-1', sellerType: 'DIAGNOSTIC_CENTER', domain: 'diagnostics', currency: 'KZT', refType: 'diagnostic_booking', refId: 'ref-atomic-1' })) },
     transaction: {
       findMany: vi.fn(async () => []),
       findFirst: vi.fn(async () => stored),
@@ -36,22 +37,21 @@ function makeDb() {
 }
 
 describe('partner economics ledger idempotency', () => {
-  it('concurrent recording of one operation produces one durable transaction', async () => {
+  it('returns the durable transaction on an exact retry without posting a second journal entry', async () => {
     const { db, getStored } = makeDb();
     const input = {
       vertical: 'DIAGNOSTIC_3D' as const,
       partnerId: 'center-1',
       grossMinor: 10_000n * 100n,
       operationId: 'ref-atomic-1',
+      paymentId: 'payment-ref-atomic-1',
     };
 
-    const [first, second] = await Promise.all([
-      recordPartnerEconomics(input, db),
-      recordPartnerEconomics(input, db),
-    ]);
+    const first = await recordPartnerEconomics(input, db);
+    const second = await recordPartnerEconomics(input, db);
 
     expect(first.id).toBe(second.id);
-    expect(db.transaction.create).toHaveBeenCalledTimes(2);
+    expect(db.transaction.create).toHaveBeenCalledOnce();
     expect(getStored()?.refId).toBe('ref-atomic-1');
     expect(getStored()?.amount).toBe(1_000_000n);
   });

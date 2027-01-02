@@ -4,14 +4,16 @@ import {
   audienceMatches,
   requiredVersionFor,
   audienceForRole,
+  consentAuditDetails,
+  isConsentDocumentPublishable,
   type RequiredConsent,
 } from './consent.catalog.js'
 
 const CATALOG: RequiredConsent[] = [
-  { type: 'terms', version: '2.0', audience: ['all'], title: 'Terms', mandatory: true },
-  { type: 'data', version: '1.0', audience: ['patient'], title: 'Data', mandatory: true },
-  { type: 'offer', version: '3.0', audience: ['clinic', 'supplier'], title: 'Offer', mandatory: true },
-  { type: 'marketing', version: '1.0', audience: ['all'], title: 'Marketing', mandatory: false },
+  { type: 'terms', version: '2.0', audience: ['all'], title: 'Terms', mandatory: true, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/terms' },
+  { type: 'data', version: '1.0', audience: ['patient'], title: 'Data', mandatory: true, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/data' },
+  { type: 'offer', version: '3.0', audience: ['clinic', 'supplier'], title: 'Offer', mandatory: true, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/offer' },
+  { type: 'marketing', version: '1.0', audience: ['all'], title: 'Marketing', mandatory: false, documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'TEST', documentHash: 'a'.repeat(64), link: '/marketing' },
 ]
 
 describe('audienceMatches', () => {
@@ -37,7 +39,7 @@ describe('computeConsentStatus', () => {
   })
 
   it('marks an accepted current-version consent as accepted', () => {
-    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: true }], 'all')
+    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' }], 'all')
     expect(s.items.find((i) => i.type === 'terms')!.status).toBe('accepted')
   })
 
@@ -50,7 +52,7 @@ describe('computeConsentStatus', () => {
   })
 
   it('treats accepted:false as missing', () => {
-    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: false }], 'all')
+    const s = computeConsentStatus(CATALOG, [{ type: 'terms', version: '2.0', accepted: false, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' }], 'all')
     expect(s.items.find((i) => i.type === 'terms')!.status).toBe('missing')
   })
 
@@ -61,7 +63,7 @@ describe('computeConsentStatus', () => {
 
   it('non-mandatory consents never block allSatisfied', () => {
     const s = computeConsentStatus(CATALOG, [
-      { type: 'terms', version: '2.0', accepted: true },
+      { type: 'terms', version: '2.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' },
     ], 'patient')
     // patient needs terms + data; marketing is optional
     expect(s.pending).toEqual(['data'])
@@ -72,8 +74,8 @@ describe('computeConsentStatus', () => {
 
   it('allSatisfied once every mandatory applicable consent is current', () => {
     const s = computeConsentStatus(CATALOG, [
-      { type: 'terms', version: '2.0', accepted: true },
-      { type: 'offer', version: '3.0', accepted: true },
+      { type: 'terms', version: '2.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' },
+      { type: 'offer', version: '3.0', accepted: true, documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'TEST' },
     ], 'clinic')
     expect(s.allSatisfied).toBe(true)
     expect(s.pending).toEqual([])
@@ -97,4 +99,72 @@ describe('audienceForRole', () => {
     expect(audienceForRole({ role: 'owner', organizationType: 'Clinic' })).toBe('clinic')
     expect(audienceForRole({})).toBe('all')
   })
+  it('marks draft AI documents unpublished and does not let them count as accepted', () => {
+    const draft: RequiredConsent = { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'AI', documentStatus: 'DRAFT', mandatory: false, link: '/patient-ai-consent' };
+    const status = computeConsentStatus([draft], [{ type: 'ai_assistant', version: '1.0', accepted: true }], 'patient');
+    expect(status.items[0].status).toBe('unpublished');
+    expect(status.items[0].documentStatus).toBe('DRAFT');
+    expect(status.allSatisfied).toBe(true);
+  });
+
+  it('does not treat a legacy accepted row as proof of the exact published document', () => {
+    const published: RequiredConsent = {
+      type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Clinical data',
+      documentStatus: 'PUBLISHED', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru',
+      documentHash: 'b'.repeat(64), mandatory: true, link: '/data-processing',
+    };
+    const legacy = computeConsentStatus([published], [{ type: 'data_processing', version: '1.0', accepted: true }], 'patient');
+    expect(legacy.allSatisfied).toBe(false);
+    expect(legacy.items[0].status).toBe('stale');
+
+    const matchingEvidence = computeConsentStatus([published], [{
+      type: 'data_processing', version: '1.0', accepted: true,
+      documentHash: 'b'.repeat(64), documentLocale: 'ru', purposeCode: 'PATIENT_CLINICAL_DATA',
+    }], 'patient');
+    expect(matchingEvidence.allSatisfied).toBe(true);
+    expect(matchingEvidence.items[0].status).toBe('accepted');
+
+    const changedHash = computeConsentStatus([published], [{
+      type: 'data_processing', version: '1.0', accepted: true,
+      documentHash: 'a'.repeat(64), documentLocale: 'ru', purposeCode: 'PATIENT_CLINICAL_DATA',
+    }], 'patient');
+    expect(changedHash.items[0].status).toBe('stale');
+
+    const draft: RequiredConsent = { ...published, documentStatus: 'DRAFT', documentHash: null };
+    const unpublished = computeConsentStatus([draft], [{
+      type: 'data_processing', version: '1.0', accepted: true,
+      documentHash: 'b'.repeat(64), documentLocale: 'ru', purposeCode: 'PATIENT_CLINICAL_DATA',
+    }], 'patient');
+    expect(unpublished.allSatisfied).toBe(false);
+    expect(unpublished.items[0].status).toBe('unpublished');
+  });
+
+  it('builds server-derived metadata for consent accept and revoke events', () => {
+    const item: RequiredConsent = {
+      type: 'ai_assistant', version: '2.0', audience: ['patient'], title: 'AI',
+      documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru',
+      documentHash: null, mandatory: false, link: '/patient-ai-consent',
+    };
+    expect(consentAuditDetails(item, true)).toEqual({
+      consentType: 'ai_assistant', accepted: true, documentVersion: '2.0',
+      documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru',
+      documentHash: null, documentLink: '/patient-ai-consent',
+    });
+    expect(consentAuditDetails(item, false).accepted).toBe(false);
+  });
+
+
+  it('allows a consent only when the document is published and has a valid SHA-256 hash', () => {
+    const base: RequiredConsent = {
+      type: 'terms', version: '2.0', audience: ['all'], title: 'Terms', mandatory: true,
+      documentStatus: 'PUBLISHED', documentLocale: 'ru', purposeCode: 'PLATFORM_TERMS',
+      link: '/terms', documentHash: 'a'.repeat(64),
+    };
+    expect(isConsentDocumentPublishable(base)).toBe(true);
+    expect(isConsentDocumentPublishable({ ...base, documentStatus: 'DRAFT' })).toBe(false);
+    expect(isConsentDocumentPublishable({ ...base, documentHash: null })).toBe(false);
+    expect(isConsentDocumentPublishable({ ...base, documentHash: 'bad-hash' })).toBe(false);
+    expect(isConsentDocumentPublishable({ ...base, documentLocale: undefined })).toBe(false);
+  });
+
 })

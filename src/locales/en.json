@@ -1663,5 +1663,1067 @@
     "request_failed": "The request could not be sent. Try again later or call the clinic.",
     "request_note": "Request from the treatment plan presentation",
     "print": "Save or print"
+  },
+  "onboarding": {
+    "brand": "DentVision · Your workspace tour",
+    "openSection": "Open section",
+    "back": "Back",
+    "next": "Next",
+    "welcome": {
+      "close": "Close introduction",
+      "skip": "Skip introduction",
+      "start": "Start setup",
+      "ready": "READY TO SET UP",
+      "workspaceLabel": "ACTIVE WORKSPACE",
+      "firstSteps": "FIRST STEPS",
+      "accessTitle": "Access tailored to your role",
+      "accessDescription": "Sections and actions reflect your current IAM permissions.",
+      "noPermissionsChanged": "Your permissions stay unchanged",
+      "personalRoute": "Your personal route",
+      "routePrepared": "Your workspace route is ready",
+      "roleSectionsFallback": "Your available workspace sections are determined by your role."
+    },
+    "setup": {
+      "label": "Initial setup",
+      "step": "Step {{current}} of {{total}}",
+      "later": "Continue later",
+      "finish": "Finish setup",
+      "steps": {
+        "workspace": "Your workspace",
+        "cabinet": "Prepare your workspace",
+        "firstAction": "Your first useful action"
+      },
+      "descriptions": {
+        "cabinet": "Open the relevant section and complete only the settings that apply to your role. The existing workspace forms remain the source of truth.",
+        "firstAction": "Choose the first action from your daily work. Your checklist stays available until you mark the relevant items."
+      }
+    },
+    "tour": {
+      "counter": "Quick tour · {{current}}/{{total}}",
+      "skip": "Skip tour",
+      "finish": "Finish",
+      "targetOffscreen": "This item is temporarily outside the viewport. Continue to the next tip."
+    },
+    "checklist": {
+      "title": "Workspace launch",
+      "progress": "{{completed}} of {{total}} steps user-confirmed · {{percent}}%",
+      "collapse": "Collapse checklist",
+      "expand": "Expand checklist",
+      "ariaLabel": "DentVision personal launch checklist",
+      "resume": "Continue setup",
+      "repeatTour": "Replay tour",
+      "showTour": "Show tour",
+      "nextStep": "Next step",
+      "finished": "Core steps are marked",
+      "completedLabel": "You confirmed: {{task}}",
+      "markCompleteLabel": "Confirm completion: {{task}}",
+      "disclaimer": "Mark a task only after you have actually performed it. A manual mark records your confirmation; an automatic mark appears after the corresponding operation returns success. This does not replace an independent business-data audit or perform the operation for you.",
+      "verifiedLabel": "Server confirmed a successful operation response: {{task}}",
+      "verifiedBySystem": "A successful response was received for the relevant operation",
+      "confirmedByYou": "Marked by you — the server has not checked the result"
+    },
+    "saveError": "Progress could not be saved. Try again when the connection is available.",
+    "retrySave": "Retry save",
+    "roles": {
+      "owner": "Clinic owner",
+      "director": "Clinic director",
+      "admin": "Clinic administrator",
+      "manager": "Clinic manager",
+      "doctor": "Doctor",
+      "assistant": "Dental assistant",
+      "receptionist": "Receptionist",
+      "reception": "Receptionist",
+      "cashier": "Cashier",
+      "accountant": "Accountant",
+      "intern": "Intern",
+      "lab": "Clinic laboratory staff",
+      "diagnostic_owner": "Diagnostic centre owner",
+      "diagnostic_admin": "Diagnostic centre administrator",
+      "diagnostic_manager": "Diagnostic centre manager",
+      "diagnostic_operator": "Diagnostic operator",
+      "radiologist": "Radiologist",
+      "diagnostic_radiologist": "Radiologist",
+      "radiology_technician": "Radiology technician",
+      "diagnostic_reception": "Diagnostic reception",
+      "diagnostic_finance": "Diagnostic finance",
+      "diagnostic_quality": "Diagnostic quality specialist",
+      "medical_lab_owner": "Medical laboratory owner",
+      "medical_lab_admin": "Medical laboratory administrator",
+      "medical_lab_manager": "Medical laboratory manager",
+      "medical_lab_reception": "Laboratory reception",
+      "medical_lab_technician": "Laboratory technician",
+      "medical_lab_validator": "Result validator",
+      "medical_lab_doctor": "Laboratory doctor",
+      "medical_lab_finance": "Laboratory finance",
+      "medical_lab_quality": "Laboratory quality specialist",
+      "dental_lab_owner": "Dental laboratory owner",
+      "dental_lab_admin": "Dental laboratory administrator",
+      "dental_lab_manager": "Dental laboratory manager",
+      "lab_coordinator": "Laboratory coordinator",
+      "dental_technician": "Dental technician",
+      "cad_designer": "CAD designer",
+      "ceramist": "Ceramist",
+      "orthodontic_technician": "Orthodontic technician",
+      "qc_specialist": "Quality control specialist",
+      "lab_finance": "Laboratory finance",
+      "seller": "Supplier sales specialist",
+      "supplier_owner": "Supplier owner",
+      "supplier_manager": "Supplier manager",
+      "supplier_seller": "Supplier sales specialist",
+      "employer_owner": "Employer owner",
+      "employer_recruiter": "Recruiter",
+      "employer_viewer": "Hiring observer",
+      "academy_owner": "Academy owner",
+      "lecturer": "Lecturer",
+      "PLATFORM_OWNER": "Platform owner",
+      "SUPERADMIN": "Super administrator",
+      "SUPPORT": "Support specialist",
+      "developer": "Platform developer",
+      "patient": "Patient",
+      "student": "Student",
+      "buyer": "Buyer",
+      "job_seeker": "Job seeker",
+      "user": "Member",
+      "verified": "Verified member",
+      "platform_owner": "Platform owner",
+      "superadmin": "Super administrator",
+      "support": "Support specialist",
+      "platform_developer": "Platform developer"
+    },
+    "scenarioDefaults": {
+      "clinic": {
+        "title": "Your {{role}} workspace",
+        "description": "Use the clinic's scheduling, patient and operational workflows that are available to your active role. DentVision does not grant extra permissions.",
+        "benefits": [
+          "A clear route into daily clinic work",
+          "Team, schedule and workspace context",
+          "Only the functions granted to your role"
+        ],
+        "setup": "Confirm the active branch, review the key clinic details and continue with the next task in your checklist."
+      },
+      "diagnostic": {
+        "title": "Your {{role}} workspace",
+        "description": "Work with diagnostic services, studies and customer orders within the access granted to your role.",
+        "benefits": [
+          "A role-specific diagnostic queue",
+          "Study and result status visibility",
+          "Separate clinical and financial access"
+        ],
+        "setup": "Confirm the active centre or branch, then review the service list and assigned work queue."
+      },
+      "medical_lab": {
+        "title": "Your {{role}} workspace",
+        "description": "Manage medical laboratory intake, samples, tests and result handoff within your current permissions.",
+        "benefits": [
+          "Assigned orders and sample workflows",
+          "Clear test and validation stages",
+          "Access aligned with clinical responsibilities"
+        ],
+        "setup": "Confirm the laboratory context, review services and open the assigned order queue."
+      },
+      "dental_lab": {
+        "title": "Your {{role}} workspace",
+        "description": "Coordinate dental laboratory cases, production stages and delivery within your specialist access.",
+        "benefits": [
+          "Production cases and assigned stages",
+          "Clear ownership and due dates",
+          "Quality checks and handoff visibility"
+        ],
+        "setup": "Confirm your production location, review services and open the assigned cases."
+      },
+      "laboratory": {
+        "title": "Your {{role}} workspace",
+        "description": "Your available laboratory queues and actions are determined by the active workspace and server permissions.",
+        "benefits": [
+          "Relevant assigned work",
+          "Clear status and result handoff",
+          "No access beyond your role"
+        ],
+        "setup": "Open the available laboratory queue and review the tasks assigned to you."
+      },
+      "supplier": {
+        "title": "Your {{role}} workspace",
+        "description": "Manage supplier catalogue, stock and orders through the independent company workspace, not only clinic referrals.",
+        "benefits": [
+          "A catalogue buyers can discover",
+          "Orders from clinics and independent buyers",
+          "Team and finance tools within your access"
+        ],
+        "setup": "Review the company profile and catalogue, then open the incoming orders."
+      },
+      "employer": {
+        "title": "Your {{role}} workspace",
+        "description": "Manage vacancies and recruitment in your organisation's workspace, with actions limited to your assigned role.",
+        "benefits": [
+          "Company profile and vacancies",
+          "Candidate pipeline visibility",
+          "Recruitment actions within your access"
+        ],
+        "setup": "Review the employer profile and open the current vacancy and candidate lists."
+      },
+      "academy": {
+        "title": "Your {{role}} workspace",
+        "description": "Manage learning programmes, courses and learners within the permissions assigned to your academy role.",
+        "benefits": [
+          "Courses and learning programmes",
+          "Learner and lecturer workflows",
+          "Progress and education tools within your access"
+        ],
+        "setup": "Review the academy profile and open the programmes available to your role."
+      },
+      "personal": {
+        "title": "Your DentVision account",
+        "description": "Access your personal information, services and activity shared with your account by connected organisations.",
+        "benefits": [
+          "A personal view of available services",
+          "Your own activity and progress",
+          "Clear next steps without extra access"
+        ],
+        "setup": "Review your contact details and open the personal section relevant to your goal."
+      },
+      "platform_owner": {
+        "title": "Platform business overview",
+        "description": "The platform owner works with commercial development and aggregated product performance. This is separate from the super administrator role.",
+        "benefits": [
+          "Aggregated platform indicators",
+          "Commercial performance visibility",
+          "A separate owner access context"
+        ],
+        "setup": "Start with platform-level indicators, then review security signals and auditable events."
+      },
+      "superadmin": {
+        "title": "System administration workspace",
+        "description": "The super administrator manages platform operations, access controls and organisation support. This role is separate from the platform owner.",
+        "benefits": [
+          "System settings and role administration",
+          "Organisation and support operations",
+          "Auditable administrative actions"
+        ],
+        "setup": "Review the admin console, audit log and support area. Confirm context and impact before changing access."
+      },
+      "support": {
+        "title": "Customer support workspace",
+        "description": "The support workspace is designed for customer requests and user assistance. It does not imply super administrator privileges.",
+        "benefits": [
+          "Customer request queue",
+          "Communication and resolution status",
+          "Only the support tools assigned to your role"
+        ],
+        "setup": "Open the support inbox and review the request-handling process. Ask only for information needed to resolve the issue."
+      },
+      "platform_developer": {
+        "title": "Platform operations workspace",
+        "description": "Use the quality, security and system tools assigned to your developer account. This role does not imply super administrator permissions.",
+        "benefits": [
+          "Quality and system signals",
+          "Available security tools",
+          "Auditable operational work"
+        ],
+        "setup": "Start with quality monitoring, then review the security tools and logs available to you."
+      }
+    },
+    "scenarios": {
+      "clinic": {
+        "owner": {
+          "title": "Run your clinic as one business",
+          "description": "Set up the organisation, team and core workflows. Financial and clinical actions appear only when your account has the required permissions.",
+          "benefits": [
+            "Clinic and branch operations in one view",
+            "Team and access in the right context",
+            "Performance and finance when permitted"
+          ],
+          "setup": "Start with the clinic profile and team, then review the schedule and first operational workflow."
+        },
+        "doctor": {
+          "title": "Start with clinical work",
+          "description": "Your workspace supports appointments, clinical records and coordination with diagnostics and laboratories within your permissions.",
+          "benefits": [
+            "Schedule and assigned patients",
+            "Clinical records and treatment plans",
+            "Referrals and study results"
+          ],
+          "setup": "Review your profile, schedule and the sections you need for patient care."
+        },
+        "cashier": {
+          "title": "Handle payments and cashier operations",
+          "description": "Your workspace focuses on payments and invoices. Clinical functions are not part of the cashier role.",
+          "benefits": [
+            "Receive and verify payments",
+            "Invoices and outstanding balances",
+            "Operations within your assigned access"
+          ],
+          "setup": "Open the cashier workspace and review the available operations before recording the first payment."
+        }
+      },
+      "diagnostic": {
+        "diagnostic_owner": {
+          "title": "Grow your diagnostic centre as an independent business",
+          "description": "Set up services, branches and public visibility. DentVision can bring requests from clinic referrals and independent customers.",
+          "benefits": [
+            "Your own services and service locations",
+            "Clinic orders and direct customer requests",
+            "Operations, team and finance within your permissions"
+          ],
+          "setup": "Review the centre profile and services, then open incoming orders and your direct customer channel."
+        }
+      },
+      "medical_lab": {
+        "medical_lab_owner": {
+          "title": "Grow your medical laboratory independently",
+          "description": "Set up services, production locations and order channels. Your laboratory can work with clinics and independent customers through supported workflows.",
+          "benefits": [
+            "Your own services and collection locations",
+            "Orders from multiple channels",
+            "Team, deadlines and finance within your permissions"
+          ],
+          "setup": "Review the laboratory profile, services and order queue, then configure the first production workflow."
+        }
+      },
+      "dental_lab": {
+        "dental_lab_owner": {
+          "title": "Build an independent dental laboratory business",
+          "description": "Show clinics and direct customers your actual production capabilities, terms and locations. Receive and manage cases in one workspace.",
+          "benefits": [
+            "Your own services and production locations",
+            "Clinic orders and direct customer requests",
+            "Production, deadlines, quality and finance within access"
+          ],
+          "setup": "Review the laboratory profile and services, then open direct requests and the production queue."
+        }
+      },
+      "supplier": {
+        "supplier_owner": {
+          "title": "Manage an independent supplier business",
+          "description": "Set up your company, catalogue, terms and sales channels. Manage orders and staff rather than relying only on clinic referrals.",
+          "benefits": [
+            "Attract buyers directly",
+            "Catalogue and order management",
+            "Team and financial tools within your access"
+          ],
+          "setup": "Review the company profile, catalogue and order fulfilment workflow."
+        }
+      },
+      "employer": {
+        "employer_owner": {
+          "title": "Build your team and hire specialists",
+          "description": "Set up your employer profile, publish vacancies and manage recruitment in one workspace.",
+          "benefits": [
+            "Company profile",
+            "Vacancies and candidates",
+            "Recruitment team within permissions"
+          ],
+          "setup": "Review your employer profile and open the vacancy workspace."
+        }
+      },
+      "academy": {
+        "academy_owner": {
+          "title": "Manage your education organisation",
+          "description": "Set up the academy, learning programmes and team within your permissions.",
+          "benefits": [
+            "Education organisation profile",
+            "Courses and learners",
+            "Lecturers and analytics within access"
+          ],
+          "setup": "Review the academy profile and available learning programmes."
+        }
+      },
+      "personal": {
+        "patient": {
+          "title": "Your personal patient account",
+          "description": "Find your available appointments, documents and information shared by connected organisations.",
+          "benefits": [
+            "Clinic appointment requests",
+            "Available documents and results",
+            "Personal profile management"
+          ],
+          "setup": "Review your contact details and open your patient portal."
+        },
+        "student": {
+          "title": "Your learning workspace",
+          "description": "Continue your assigned courses and track your own learning progress.",
+          "benefits": [
+            "Available courses",
+            "Learning progress",
+            "Certificates when available"
+          ],
+          "setup": "Review your profile and open the available courses."
+        },
+        "buyer": {
+          "title": "Your buyer account",
+          "description": "Discover products, compare supplier offers and track your own orders.",
+          "benefits": [
+            "Supplier catalogue",
+            "Purchases and orders",
+            "Personal profile"
+          ],
+          "setup": "Review your buyer profile and explore the product catalogue."
+        },
+        "job_seeker": {
+          "title": "Your professional workspace",
+          "description": "Explore vacancies and manage your own applications.",
+          "benefits": [
+            "Job opportunities",
+            "Professional profile",
+            "Application status"
+          ],
+          "setup": "Review your profile and available vacancies."
+        }
+      }
+    },
+    "tasks": {
+      "clinic": {
+        "profile": {
+          "title": "Review clinic profile",
+          "description": "Make sure the organisation name, contact details and settings match the real clinic."
+        },
+        "team": {
+          "title": "Connect your team",
+          "description": "Invite staff and assign only the roles and branches they need."
+        },
+        "services": {
+          "title": "Review the price list",
+          "description": "Current services and prices are the basis for appointments and calculations."
+        },
+        "schedule": {
+          "title": "Configure the schedule",
+          "description": "Check working hours and specialist availability."
+        },
+        "patients": {
+          "title": "Open the patient directory",
+          "description": "Work with patient records only within the access granted to your role."
+        },
+        "lab": {
+          "title": "Open the laboratory queue",
+          "description": "Review available orders and clinic laboratory-work statuses."
+        },
+        "partners": {
+          "title": "Connect partner services",
+          "description": "Set up cooperation with diagnostic centres and laboratories."
+        },
+        "finance": {
+          "title": "Review the finance section",
+          "description": "Receipts, invoices and financial summaries appear only when permitted."
+        },
+        "first-appointment": {
+          "title": "Open the first appointment",
+          "description": "Start with a real appointment or open today's schedule."
+        }
+      },
+      "diagnostic": {
+        "profile": {
+          "title": "Review centre profile",
+          "description": "Keep contact details and the description aligned with the active organisation."
+        },
+        "services": {
+          "title": "Review services and equipment",
+          "description": "List only the services and resources that are actually available."
+        },
+        "branches": {
+          "title": "Review branches and locations",
+          "description": "Make sure the workspace reflects the real service locations."
+        },
+        "team": {
+          "title": "Review team and roles",
+          "description": "Staff should receive only the clinical and operational information they need."
+        },
+        "inbox": {
+          "title": "Open study queue",
+          "description": "Process orders and statuses available to this centre."
+        },
+        "calendar": {
+          "title": "Review study calendar",
+          "description": "Use the calendar to plan available operations."
+        },
+        "results": {
+          "title": "Review result handoff",
+          "description": "Check how results move through the current workflow."
+        },
+        "public-channel": {
+          "title": "Review direct customer channel",
+          "description": "Open the public catalogue to see how customers can find the centre without a clinic referral."
+        },
+        "finance": {
+          "title": "Review settlements",
+          "description": "Financial operations are available only with the required permissions."
+        }
+      },
+      "lab": {
+        "profile": {
+          "title": "Review laboratory profile",
+          "description": "Current contacts and service areas help customers submit correct orders."
+        },
+        "services": {
+          "title": "Review services and terms",
+          "description": "List the actual services, turnaround times and terms supported by your workflow."
+        },
+        "branches": {
+          "title": "Review production locations",
+          "description": "Confirm branches and the actual locations where orders are fulfilled."
+        },
+        "team": {
+          "title": "Review team and specialists",
+          "description": "Staff access should match production and clinical responsibilities."
+        },
+        "orders": {
+          "title": "Open order queue",
+          "description": "This is where incoming work starts."
+        },
+        "production": {
+          "title": "Review production stages and deadlines",
+          "description": "Use the current order statuses and assignment workflow."
+        },
+        "results": {
+          "title": "Review finished-work handoff",
+          "description": "Confirm how an order is completed and how the result is delivered."
+        },
+        "direct-channel": {
+          "title": "Review direct customer channel",
+          "description": "See the public laboratory catalogue and your service profile."
+        },
+        "finance": {
+          "title": "Review laboratory settlements",
+          "description": "Financial tools appear only when your role has the required permissions."
+        }
+      },
+      "supplier": {
+        "profile": {
+          "title": "Review company profile",
+          "description": "Check the details and contacts buyers can see."
+        },
+        "catalog": {
+          "title": "Review product catalogue",
+          "description": "Publish current products and real delivery terms only."
+        },
+        "orders": {
+          "title": "Open orders",
+          "description": "Review the flow from incoming order to fulfilment."
+        },
+        "team": {
+          "title": "Review staff access",
+          "description": "Team management is limited to the owner or an authorised manager."
+        },
+        "finance": {
+          "title": "Review payouts and analytics",
+          "description": "Financial sections are available only with the required permissions."
+        }
+      },
+      "employer": {
+        "profile": {
+          "title": "Review employer profile",
+          "description": "Company details help candidates evaluate the opportunity."
+        },
+        "vacancy": {
+          "title": "Open vacancies",
+          "description": "Review published and draft vacancies."
+        },
+        "candidates": {
+          "title": "Open candidate list",
+          "description": "Manage recruitment and candidate applications here."
+        }
+      },
+      "academy": {
+        "profile": {
+          "title": "Review academy profile",
+          "description": "Keep the education organisation information accurate."
+        },
+        "courses": {
+          "title": "Open learning programmes",
+          "description": "Review published courses and their content."
+        },
+        "team": {
+          "title": "Review lecturers and team",
+          "description": "Participant management depends on role and permissions."
+        },
+        "students": {
+          "title": "Review learners",
+          "description": "Open the learning groups and enrolments available to you."
+        }
+      },
+      "developer": {
+        "console": {
+          "title": "Open platform tools",
+          "description": "Use only the operational tools granted to your account."
+        },
+        "quality": {
+          "title": "Review quality monitoring",
+          "description": "Check quality signals and control results within your access."
+        },
+        "audit": {
+          "title": "Review system event log",
+          "description": "System changes must remain traceable."
+        },
+        "security": {
+          "title": "Review security tools",
+          "description": "Use available security tools without changing another user's permissions."
+        }
+      },
+      "personal": {
+        "user": {
+          "profile": {
+            "title": "Review personal profile",
+            "description": "Add current contact details."
+          },
+          "market": {
+            "title": "Open catalogue",
+            "description": "Explore supplier offers in the dental ecosystem."
+          },
+          "learning": {
+            "title": "View learning materials",
+            "description": "Open the courses and materials available to you."
+          },
+          "diagnostics": {
+            "title": "Find a diagnostic centre",
+            "description": "Explore available centres and direct customer options."
+          }
+        },
+        "verified": {
+          "profile": {
+            "title": "Review professional profile",
+            "description": "Keep your profile information current."
+          },
+          "market": {
+            "title": "Explore marketplace offers",
+            "description": "Browse the offers and catalogue available to you."
+          },
+          "learning": {
+            "title": "Continue learning",
+            "description": "Open courses and professional materials."
+          },
+          "diagnostics": {
+            "title": "Find a diagnostic centre",
+            "description": "Review available centres and how to contact them."
+          }
+        },
+        "patient": {
+          "profile": {
+            "title": "Review personal profile",
+            "description": "Current contact details help you receive notifications."
+          },
+          "portal": {
+            "title": "Open patient portal",
+            "description": "Your available appointments and documents are shown here."
+          },
+          "booking": {
+            "title": "Review appointment options",
+            "description": "Choose a clinic and a suitable time."
+          }
+        },
+        "student": {
+          "profile": {
+            "title": "Review profile",
+            "description": "Keep the details in your learning profile current."
+          },
+          "learning": {
+            "title": "Open learning",
+            "description": "Continue your available courses and track progress."
+          }
+        },
+        "buyer": {
+          "profile": {
+            "title": "Review buyer profile",
+            "description": "Keep contact and delivery details current."
+          },
+          "catalog": {
+            "title": "Open catalogue",
+            "description": "Compare available products and supplier terms."
+          },
+          "orders": {
+            "title": "Review your orders",
+            "description": "Track your purchases and their current statuses."
+          }
+        },
+        "career": {
+          "profile": {
+            "title": "Review professional profile",
+            "description": "A current profile helps employers understand your experience."
+          },
+          "jobs": {
+            "title": "Open vacancies",
+            "description": "Explore available opportunities and save relevant ones."
+          },
+          "applications": {
+            "title": "Review applications",
+            "description": "Track the stages of applications you have submitted."
+          }
+        }
+      },
+      "platform": {
+        "owner": {
+          "bi": {
+            "title": "Open platform metrics",
+            "description": "Use aggregated platform analytics without accessing individual clinic records."
+          },
+          "security": {
+            "title": "Review security settings",
+            "description": "Review the platform security information available to the owner."
+          },
+          "audit": {
+            "title": "Review audit events",
+            "description": "Review system events within your access."
+          }
+        },
+        "admin": {
+          "console": {
+            "title": "Open super admin console",
+            "description": "Review available system areas and organisation tools."
+          },
+          "security": {
+            "title": "Review security",
+            "description": "Check available system settings and alerts."
+          },
+          "audit": {
+            "title": "Open audit log",
+            "description": "Sensitive administrative actions must remain traceable."
+          },
+          "support": {
+            "title": "Open customer requests",
+            "description": "Review the available support workflow."
+          }
+        }
+      },
+      "support": {
+        "inbox": {
+          "title": "Open customer inbox",
+          "description": "Handle requests and replies within your assigned queue."
+        },
+        "profile": {
+          "title": "Review work profile",
+          "description": "Make sure your contact details and settings are current."
+        }
+      },
+      "common": {
+        "profile": {
+          "title": "Review profile",
+          "description": "Make sure your work contact details are current."
+        },
+        "help": {
+          "title": "Open help centre",
+          "description": "Find instructions and contact support."
+        }
+      }
+    },
+    "tours": {
+      "patient-overview": {
+        "title": "Your patient workspace",
+        "description": "Find the key information and shortcuts available to you as a patient."
+      },
+      "patient-navigation": {
+        "title": "Patient sections",
+        "description": "Move between appointments, documents, results and access settings. The available sections depend on your account."
+      },
+      "patient-content": {
+        "title": "Selected section",
+        "description": "Only information available to your account appears here. If your clinic has not shared information yet, the page explains what to do next."
+      },
+      "workspace-switcher": {
+        "title": "Your workspace context",
+        "description": "See the active organisation, role and workspace. When you have more than one workspace, switch to the one you need."
+      },
+      "workspace-navigation": {
+        "title": "Available navigation",
+        "description": "Sections depend on the active context and assigned permissions. A missing item is not part of your current access."
+      },
+      "workspace-main": {
+        "title": "Work area",
+        "description": "Your main tasks happen here. Start with the next item in your personal checklist."
+      },
+      "workspace-context": {
+        "title": "Context and AI assistance",
+        "description": "Open the context panel for additional information and tools available to your role."
+      },
+      "clinic-schedule": {
+        "title": "Clinic schedule",
+        "description": "The team coordinates appointments, specialist availability and daily bookings here."
+      },
+      "clinic-schedule-navigation": {
+        "title": "Schedule views",
+        "description": "Switch between the schedule and other appointment queues available to you."
+      },
+      "clinic-schedule-controls": {
+        "title": "Date and filters",
+        "description": "Choose a date, period and clinician to find the required appointment."
+      },
+      "clinic-patient-directory": {
+        "title": "Patient directory",
+        "description": "Open patient records only within your assigned access and responsibilities."
+      },
+      "clinic-cashier": {
+        "title": "Finance workspace",
+        "description": "Permitted cashier and financial operations are performed here."
+      },
+      "clinic-cashier-navigation": {
+        "title": "Cashier sections",
+        "description": "Move between the financial queues and operations available to your role."
+      },
+      "clinic-cashier-ledger": {
+        "title": "Payments and balances",
+        "description": "Before recording an operation, verify the amount, reason and current payment status."
+      },
+      "diagnostic-workspace": {
+        "title": "Diagnostic centre workspace",
+        "description": "The workspace brings together studies, services and available organisation workflows."
+      },
+      "diagnostic-navigation": {
+        "title": "Diagnostic sections",
+        "description": "Sections depend on the role: operators see queues, clinical specialists see assigned studies, and finance staff see settlements."
+      },
+      "diagnostic-operations": {
+        "title": "Operations area",
+        "description": "Complete permitted actions for orders, studies and result handoff here."
+      },
+      "medical-lab-workspace": {
+        "title": "Medical laboratory workspace",
+        "description": "Manage test orders, samples, analysis work and result handoff for validation here."
+      },
+      "medical-lab-direct-intakes": {
+        "title": "Direct customer requests",
+        "description": "Where supported and permitted, the laboratory can receive requests without a clinic referral."
+      },
+      "medical-lab-orders": {
+        "title": "Test queue",
+        "description": "Orders and their processing statuses appear in the active workspace."
+      },
+      "dental-lab-workspace": {
+        "title": "Production workspace",
+        "description": "Manage dental cases, technicians, deadlines and delivery of completed work here."
+      },
+      "dental-lab-production-navigation": {
+        "title": "Production stages",
+        "description": "Move between order stages and statuses that apply to your specialty."
+      },
+      "dental-lab-production": {
+        "title": "Production board",
+        "description": "Track work across stages and identify the next production action."
+      },
+      "supplier-workspace": {
+        "title": "Independent supplier workspace",
+        "description": "Manage your own catalogue, stock and sales. Your business is not limited to clinic purchasing."
+      },
+      "supplier-catalog": {
+        "title": "Product catalogue",
+        "description": "Keep product cards and availability current so buyers can discover your offers."
+      },
+      "supplier-sales": {
+        "title": "Sales and orders",
+        "description": "Review orders received from clinics and buyers through the available channels."
+      },
+      "employer-workspace": {
+        "title": "Employer workspace",
+        "description": "Manage vacancies and specialist recruitment for your organisation here."
+      },
+      "employer-vacancies": {
+        "title": "Company vacancies",
+        "description": "Review active vacancies and manage publications within your permissions."
+      },
+      "employer-candidate-pipeline": {
+        "title": "Candidate pipeline",
+        "description": "Track applications and hiring stages for the selected vacancy."
+      },
+      "academy-workspace": {
+        "title": "Academy workspace",
+        "description": "Manage education programmes, publications and the learning process here."
+      },
+      "academy-courses-and-learners": {
+        "title": "Courses and learners",
+        "description": "Open the course catalogue and enrolments. Available actions depend on your role and permissions."
+      }
+    },
+    "guide": {
+      "title": "DentVision business processes",
+      "open": "Learn business processes",
+      "close": "Close",
+      "empty": "There is no separate business route for this role yet. Use the available workspace sections and help.",
+      "back": "Back to workspace",
+      "learned": "routes learned",
+      "stages": "stages",
+      "progress": "Learning progress",
+      "process": "BUSINESS PROCESS",
+      "markedLearned": "Learned",
+      "result": "What a correct outcome looks like",
+      "sequence": "Workflow sequence",
+      "checkpoint": "Checkpoint",
+      "pitfalls": "Common mistakes",
+      "learnedButton": "Learned",
+      "markLearned": "Mark as learned",
+      "nextProcess": "Next process",
+      "routes": "Workflows",
+      "eyebrow": "ROLE-BASED LEARNING"
+    },
+    "coach": {
+      "eyebrow": "WORKFLOW TIP",
+      "expand": "Walk through",
+      "collapse": "Collapse",
+      "important": "Important:",
+      "disclaimer": "This guide explains the workflow; it does not perform an operation or change its status.",
+      "diagnosticReferral": {
+        "title": "Referral lifecycle: from sent to delivered result",
+        "summary": "The clinic and diagnostic centre must see the same order stage. The next action depends on acceptance and actual completion of the study.",
+        "step1Title": "Review the submitted referral",
+        "step1Detail": "Sending does not mean acceptance. The centre checks patient details, the requested study and referral completeness, and asks for clarification when needed.",
+        "step2Title": "Accept the referral and schedule the study",
+        "step2Detail": "After acceptance, agree on terms, time, equipment and owner. Do not start a study from an incomplete or ambiguous referral.",
+        "step3Title": "Perform the study and prepare the report",
+        "step3Detail": "Record the actual examination, upload the materials and route them to an authorised radiologist to prepare and sign the report.",
+        "step4Title": "Verify and deliver the result",
+        "step4Detail": "After checking the signed report, use the supported delivery flow and confirm that the clinic received the final version.",
+        "warning": "SENT is not ACCEPTED, COMPLETED is not REVIEWED, and REVIEWED is not DELIVERED. Do not close a referral merely because it was sent."
+      },
+      "medicalLabDirect": {
+        "title": "A direct customer enquiry is not yet a test order",
+        "summary": "Walk-in intake lets a laboratory acquire customers directly, but it does not bypass medical requirements for the selected test.",
+        "step1Title": "Register the enquiry",
+        "step1Detail": "Check the contact, selected test and branch. At this point you have an enquiry, not authorisation to perform a test.",
+        "step2Title": "Check the selected test policy",
+        "step2Detail": "Confirm direct ordering is enabled for this test and that no physician order is required. If a prescription is mandatory, stop conversion and request it.",
+        "step3Title": "Contact the customer and confirm preparation",
+        "step3Detail": "After making contact, confirm preparation, identity and eligibility. Do not convert an enquiry to an order just to clear the queue.",
+        "step4Title": "Create the order and link the specimen",
+        "step4Detail": "Once eligibility is confirmed, record the specimen type, create the order and ensure each specimen is linked to that order.",
+        "warning": "PENDING → CONTACTED → CONVERTED are different states. A direct enquiry or contact consent does not replace a physician order when one is required."
+      },
+      "medicalLabRelease": {
+        "title": "Lab results: ready, QC and independent validation",
+        "summary": "A saved result must not automatically become a released result. Mandatory checkpoints sit between data entry and delivery.",
+        "step1Title": "Confirm specimen receipt",
+        "step1Detail": "Match the label, specimen and order. Stop processing if they do not match and use the supported clarification or recollection process.",
+        "step2Title": "Perform the test and QC",
+        "step2Detail": "Enter the result and complete quality control. If QC fails, record the reason and route the sample for repeat testing under the lab procedure.",
+        "step3Title": "Send the result to a validator",
+        "step3Detail": "An authorised validator independently checks completeness and consistency. A technical operator must not release a result without the required role and assignment.",
+        "step4Title": "Release and deliver the verified result",
+        "step4Detail": "After successful validation, perform the release action. Physician interpretation, when required, remains a separate step.",
+        "warning": "RESULT_READY is not VERIFIED. Do not release a result before QC and independent review by an authorised staff member."
+      },
+      "dentalLabProduction": {
+        "title": "Dental lab order: production, QC and handover",
+        "summary": "Product readiness, quality inspection, dispatch and confirmed handover are separate stages.",
+        "step1Title": "Review the order and technical brief",
+        "step1Detail": "Check the item, material, shade, files, due date and agreed price. Do not start production from an incomplete brief.",
+        "step2Title": "Move the order through actual production stages",
+        "step2Detail": "Assign the technician and advance the order through production, try-in and adjustment only when that stage has actually been completed.",
+        "step3Title": "Complete independent QC",
+        "step3Detail": "Check fit, margins, shade, occlusion, surface and completeness. If rejected, record the reason, route for adjustment or remake, then repeat QC.",
+        "step4Title": "Dispatch and confirm handover",
+        "step4Detail": "Record the carrier and tracking number. After actual handover, save proof of delivery and the recipient's name.",
+        "warning": "READY does not mean DELIVERED. Do not skip QC or close a remake by simply changing the order to ready."
+      },
+      "supplierSale": {
+        "title": "Supplier sale: payment, picking, dispatch and delivery",
+        "summary": "A clinic order is fulfilled only after stock, payment and delivery evidence have been checked.",
+        "step1Title": "Check SKU and stock",
+        "step1Detail": "Match the items and quantities to physical inventory. If stock is insufficient, do not silently substitute; agree the change with the buyer.",
+        "step2Title": "Check the order and payment status",
+        "step2Detail": "An order awaiting payment is not a paid order. Before picking, confirm the payment condition or an explicitly permitted alternative.",
+        "step3Title": "Pick the order and record dispatch",
+        "step3Detail": "Check completeness, packaging and quantity. Add the carrier and tracking number when the parcel is actually handed to delivery.",
+        "step4Title": "Confirm delivery and reconcile",
+        "step4Detail": "After receipt, record the recipient and proof of delivery. Then separately reconcile returns, deductions and the amount available for payout.",
+        "warning": "A tracking number proves dispatch, not handover. A delivered order does not mean the supplier has received a payout."
+      },
+      "supplierReturns": {
+        "title": "Claims and returns: a supplier response is not a refund",
+        "summary": "Claim review, the supplier's position and a financial refund are separate processes. Do not promise a refund before it is confirmed.",
+        "step1Title": "Check the basis of the claim",
+        "step1Detail": "Match the order, item, reason, condition and delivery history. Use evidence related to that specific order.",
+        "step2Title": "Record the supplier's position",
+        "step2Detail": "Acknowledge receipt of the claim or contest it with a specific explanation. The response must address the requested remedy.",
+        "step3Title": "Wait for the claim decision",
+        "step3Detail": "The platform or authorised party reviews the evidence and decides the next action. A supplier response is not the final financial decision.",
+        "step4Title": "Check the separate financial transaction",
+        "step4Detail": "If a refund is approved, track the separate refund transaction and its status. Preserve the original payment and claim history.",
+        "warning": "ACKNOWLEDGE_RETURN_REQUEST confirms receipt of a claim; it does not automatically agree to return the money."
+      },
+      "supplierDelivery": {
+        "title": "Supplier delivery: zones, dispatch and proof of receipt",
+        "summary": "Delivery-zone settings shape the buyer offer; dispatch and actual handover are recorded against a specific order.",
+        "step1Title": "Configure real delivery zones",
+        "step1Detail": "Set served cities, tariff, free-delivery threshold and expected time. Do not promise service to an area you do not cover.",
+        "step2Title": "Create a shipment for a picked order",
+        "step2Detail": "Check the address and package contents, then enter the carrier and valid tracking number after handing the parcel over.",
+        "step3Title": "Track the delivery",
+        "step3Detail": "Use carrier updates and communicate delays. Do not mark an order delivered just because a tracking number exists.",
+        "step4Title": "Confirm actual receipt",
+        "step4Detail": "After handover, record the recipient and a proof-of-delivery link. Confirm the evidence belongs to the correct order.",
+        "warning": "Creating a shipment and confirming handover are different actions. Do not confirm receipt on behalf of the buyer."
+      },
+      "employerPipeline": {
+        "title": "Hiring: vacancy, application, interview and offer",
+        "summary": "A vacancy and an application have different statuses. Every action needs an owner and a candidate response.",
+        "step1Title": "Verify the employer",
+        "step1Detail": "Vacancy publishing may remain unavailable until the organisation is verified. Correct the organisation details and complete verification rather than bypassing the restriction.",
+        "step2Title": "Publish a reviewed vacancy",
+        "step2Detail": "Check requirements, city, employment type and terms. Closing a vacancy stops new applications but preserves existing candidate history.",
+        "step3Title": "Move the candidate through the pipeline",
+        "step3Detail": "Review the application, schedule an interview and track the candidate response: confirmed, declined or reschedule requested. A sent invitation is not a confirmed meeting.",
+        "step4Title": "Send an offer and wait for the decision",
+        "step4Detail": "Record the terms and expiry. After an offer is accepted, complete the separate legal steps for an employment contract.",
+        "warning": "An accepted offer is not a signed employment contract. Closing a vacancy does not delete applications or hiring history."
+      },
+      "academyCourse": {
+        "title": "Academy: course setup, publication and learner history",
+        "summary": "Publishing opens enrolment; archiving controls future enrolments. Existing learner history must remain intact.",
+        "step1Title": "Create a complete draft",
+        "step1Detail": "Add a description and the first lesson. Review materials, links and the assigned lecturer before publication.",
+        "step2Title": "Review the curriculum and publish",
+        "step2Detail": "Each module needs a title and at least one complete lesson. Open the materials and confirm that learners can access them.",
+        "step3Title": "Manage enrolment and access",
+        "step3Detail": "Payment, active access, suspension and course completion are different states. Give a reason when suspending access; restoration must not erase learning progress.",
+        "step4Title": "Archive without losing history",
+        "step4Detail": "Archiving hides the course from new learners but must preserve existing enrolments, assessments and certificates.",
+        "warning": "Do not replace course material with existing learning history unless a supported new edition is used. Archiving is not deletion of learner data."
+      },
+      "cashierPayment": {
+        "title": "Cashier: QR, prepayment and payment confirmation",
+        "summary": "Creating an invoice, receiving money and closing a visit are not the same event.",
+        "step1Title": "Check the patient, service and price",
+        "step1Detail": "Before collecting payment, check the patient, original visit, selected service and current price. Do not process a missing or zero price.",
+        "step2Title": "Choose the correct payment type",
+        "step2Detail": "Full payment, prepayment, instalment and debt must have different statuses. Do not show a debt as money received.",
+        "step3Title": "Confirm an external QR payment",
+        "step3Detail": "After creating a QR invoice, wait for the provider's confirmation. If the status is unknown or the provider did not respond, refresh the existing payment instead of creating a duplicate.",
+        "step4Title": "Reconcile payment and visit separately",
+        "step4Detail": "Confirm the paid amount is linked to the correct patient and visit. Check the clinical visit status and payment status independently.",
+        "warning": "Invoice created does not mean money received. If the provider times out, check the existing payment before creating another."
+      },
+      "clinicAccounting": {
+        "title": "Accounting: receipts, debts and period close",
+        "summary": "The accountant reconciles confirmed receipts, debts, expenses and refunds. A created invoice is not money received.",
+        "step1Title": "Reconcile confirmed receipts",
+        "step1Detail": "Match cashier entries to actual payments and check cash and QR separately. An unconfirmed invoice is not a receipt.",
+        "step2Title": "Review debts and prepayments",
+        "step2Detail": "Match outstanding balances and partial payments to the original visit. A prepayment does not mean the debt is fully settled.",
+        "step3Title": "Review expenses and refunds",
+        "step3Detail": "Check the reason, amount and supporting record. A refund must reference the original payment and preserve its history.",
+        "step4Title": "Close the period",
+        "step4Detail": "Reconcile totals and branch scope. Keep unresolved discrepancies as separate tasks with an owner.",
+        "warning": "Turnover, net result and debt are different metrics. Do not delete the original transaction when recording a refund."
+      },
+      "clinicSchedule": {
+        "title": "Appointments: request, confirmation and actual visit",
+        "summary": "The schedule shows the real stage of a visit, not just an available time slot. The next action depends on the patient's response and actual arrival.",
+        "step1Title": "Choose the correct slot",
+        "step1Detail": "Check the patient, branch, clinician, service, duration and chair availability. The price must match the price list and the slot must reflect real clinic capacity.",
+        "step2Title": "Save and confirm the appointment",
+        "step2Detail": "After creating the appointment, send confirmation through an available channel and wait for the patient's response. Scheduled or pending means planned, not confirmed by the patient.",
+        "step3Title": "Record arrival, reschedule or no-show",
+        "step3Detail": "Use arrived only after the patient actually arrives. Reschedule, cancellation and no-show must reflect the real event and must not leave an incorrect active appointment.",
+        "step4Title": "Hand the visit to the clinical team",
+        "step4Detail": "When the patient is in the chair, the clinician records the actual visit and procedures performed. After the visit, create the next follow-up or control appointment.",
+        "warning": "scheduled / confirmed / arrived / in_chair / done are different stages. An appointment record does not prove the patient arrived or that a visit took place."
+      },
+      "clinicPatientRecord": {
+        "title": "Patient record: one profile, clinical outcome and treatment plan",
+        "summary": "A reliable history starts with one patient profile and continues only with confirmed clinical events.",
+        "step1Title": "Search for an existing patient first",
+        "step1Detail": "Search by IIN, phone and name using the fields available to your role. Review possible duplicates and reuse the existing record when it is the same person.",
+        "step2Title": "Verify identity and contact details",
+        "step2Detail": "Before changing medical information, confirm that the correct record is open. Respect access to personal and cross-clinic data; do not bypass consent or permissions.",
+        "step3Title": "Record the actual clinical outcome",
+        "step3Detail": "The clinician records complaints, examination, diagnosis, prescriptions and procedures actually performed. Do not replace a clinical record with an unstructured note.",
+        "step4Title": "Separate the plan from completed work",
+        "step4Detail": "A treatment plan describes recommended future stages. Mark a procedure performed only after it actually happens, then agree on the next follow-up.",
+        "warning": "A treatment plan does not mean procedures have already been performed or paid for. Do not create a duplicate profile because a name is spelled differently."
+      }
+    }
   }
 }

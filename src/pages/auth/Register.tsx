@@ -1,6 +1,6 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { apiRequest, setTokens } from '@/utils/api';
+import { apiRequest, getPublishedLegalConsentDocument, getRequiredConsents, setTokens, updateConsent } from '@/utils/api';
 import { getRegistrationOrganizationHome, resolveRegistrationOrganizationType } from '@/lib/registrationIntent';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { Loader2, UserPlus, AlertTriangle } from 'lucide-react';
@@ -43,7 +43,29 @@ export default function Register({ onBack }: RegisterProps) {
   const [localError, setLocalError] = useState('');
   const [loading, setLoading] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [signupLegalDocs, setSignupLegalDocs] = useState<Partial<Record<'terms_of_service' | 'privacy_policy', { version: string }>>>({});
+  const [signupLegalDocsLoaded, setSignupLegalDocsLoaded] = useState(false);
   const set = (k: keyof RegisterForm, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getPublishedLegalConsentDocument('terms_of_service').catch(() => null),
+      getPublishedLegalConsentDocument('privacy_policy').catch(() => null),
+    ]).then(([terms, privacy]) => {
+      if (!active) return;
+      setSignupLegalDocs({
+        ...(terms?.version ? { terms_of_service: { version: terms.version } } : {}),
+        ...(privacy?.version ? { privacy_policy: { version: privacy.version } } : {}),
+      });
+      setSignupLegalDocsLoaded(true);
+    }).catch(() => {
+      if (!active) return;
+      setSignupLegalDocs({});
+      setSignupLegalDocsLoaded(true);
+    });
+    return () => { active = false; };
+  }, []);
 
   if (role === 'admin') return <Navigate to="/onboarding?mode=join" replace />;
 
@@ -66,18 +88,67 @@ export default function Register({ onBack }: RegisterProps) {
     return true;
   };
 
+  const assertSignupLegalDocsAvailable = async () => {
+    if (!signupLegalDocsLoaded) {
+      throw new Error('Проверяем актуальные юридические документы. Повторите регистрацию через несколько секунд.');
+    }
+    const [terms, privacy] = await Promise.all([
+      getPublishedLegalConsentDocument('terms_of_service').catch(() => null),
+      getPublishedLegalConsentDocument('privacy_policy').catch(() => null),
+    ]);
+    if (!terms?.version || !privacy?.version) {
+      throw new Error('Регистрация временно недоступна: опубликованные пользовательское соглашение и политика конфиденциальности не загружены. Повторите попытку позже.');
+    }
+    if (
+      terms.version !== signupLegalDocs.terms_of_service?.version
+      || privacy.version !== signupLegalDocs.privacy_policy?.version
+    ) {
+      setSignupLegalDocs({
+        terms_of_service: { version: terms.version },
+        privacy_policy: { version: privacy.version },
+      });
+      setAgreed(false);
+      throw new Error('Юридические документы обновились. Откройте новые редакции и подтвердите согласие повторно.');
+    }
+  };
+
+  const recordMandatoryConsents = async () => {
+    // Never turn a checkbox into acceptance of a draft or hash-unverified document.
+    // The post-login legal gate will keep protected workspaces closed until the
+    // approved version is published and the user explicitly accepts it.
+    const status = await getRequiredConsents();
+    for (const type of ['terms_of_service', 'privacy_policy'] as const) {
+      const openedDocument = signupLegalDocs[type];
+      const required = status.items.find((item) => item.type === type);
+      if (required?.status === 'accepted' && required.requiredVersion === openedDocument?.version) continue;
+      if (
+        !openedDocument
+        || !required
+        || required.status === 'unpublished'
+        || required.documentStatus !== 'PUBLISHED'
+        || required.requiredVersion !== openedDocument.version
+      ) {
+        throw new Error('Опубликованная редакция юридического документа изменилась или временно недоступна. Обновите документы и подтвердите согласие повторно.');
+      }
+      await updateConsent(type, true, openedDocument.version);
+    }
+  };
+
   const finishGoogleSignup = async (idToken: string) => {
     setLocalError('');
     if (role === 'admin') { setLocalError('Администратор подключается к существующей клинике по приглашению владельца.'); return; }
+    if (!agreed) { setLocalError('Перед регистрацией подтвердите ознакомление с пользовательским соглашением и политикой конфиденциальности.'); return; }
     if (!validateOrganization()) return;
     setLoading(true);
     try {
-      const result = await apiRequest('/api/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) });
+      await assertSignupLegalDocsAvailable();
+      const result = await apiRequest('/api/auth/google', { method: 'POST', body: JSON.stringify({ idToken, role: role === 'patient' ? 'PATIENT' : undefined }) });
       if (!result?.accessToken) throw new Error('Сервер не вернул токен авторизации');
       setTokens(result.accessToken, result.refreshToken || null);
       setAccountCreated(true);
       const verifiedEmail = String(result?.user?.email || form.email).trim().toLowerCase();
       setForm(current => ({ ...current, email: verifiedEmail }));
+      await recordMandatoryConsents();
       if (organizationType) { await createOrganizationAndOpen(verifiedEmail); return; }
       if (role === 'lecturer') await apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify({ bio: '', academyId: undefined }) });
       window.location.assign(safeReturnTo);
@@ -88,24 +159,27 @@ export default function Register({ onBack }: RegisterProps) {
   const handleSubmit = async () => {
     setLocalError('');
     if (role === 'admin') { setLocalError('Администратор подключается к существующей клинике по приглашению владельца.'); return; }
-    if (!form.name.trim()) { setLocalError('Введите имя'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setLocalError('Введите корректный email'); return; }
-    if (!validateOrganization()) return;
+    if (!agreed) { setLocalError('Перед регистрацией подтвердите ознакомление с пользовательским соглашением и политикой конфиденциальности.'); return; }
     if (!accountCreated) {
+      if (!form.name.trim()) { setLocalError('Введите имя'); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setLocalError('Введите корректный email'); return; }
+      if (!validateOrganization()) return;
       if (form.password.length < 8) { setLocalError('Пароль должен быть не менее 8 символов'); return; }
       if (!/[A-Za-zА-Яа-я]/.test(form.password) || !/\d/.test(form.password)) { setLocalError('Пароль должен содержать буквы и цифры'); return; }
       if (form.password !== form.confirmPassword) { setLocalError('Пароли не совпадают'); return; }
-      if (!agreed) { setLocalError('Нужно согласиться с условиями использования'); return; }
     }
     setLoading(true);
     try {
+      await assertSignupLegalDocsAvailable();
       if (!accountCreated) {
         const parts = form.name.trim().split(/\s+/).filter(Boolean);
-        const result = await apiRequest('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: form.email.trim().toLowerCase(), password: form.password, firstName: form.firstName.trim() || parts[0] || 'Пользователь', lastName: form.lastName.trim() || parts.slice(1).join(' '), phone: form.phone.trim() || undefined }) });
+        const result = await apiRequest('/api/auth/register', { method: 'POST', body: JSON.stringify({ email: form.email.trim().toLowerCase(), password: form.password, firstName: form.firstName.trim() || parts[0] || 'Пользователь', lastName: form.lastName.trim() || parts.slice(1).join(' '), phone: form.phone.trim() || undefined, role: role === 'patient' ? 'PATIENT' : undefined }) });
         if (!result?.accessToken) throw new Error('Сервер не вернул токен авторизации');
         setTokens(result.accessToken, result.refreshToken || null);
         setAccountCreated(true);
       }
+      // Retry this idempotent ledger write if account creation succeeded but consent persistence failed.
+      await recordMandatoryConsents();
       if (organizationType) { await createOrganizationAndOpen(form.email); return; }
       if (role === 'lecturer') await apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify({ bio: '', academyId: undefined }) });
       window.location.assign(safeReturnTo);
@@ -143,9 +217,20 @@ export default function Register({ onBack }: RegisterProps) {
           <label className="text-xs"><span className="mb-1.5 block text-txt-secondary">Пароль</span><input type="password" value={form.password} onChange={e => set('password', e.target.value)} className="w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /></label>
           <label className="text-xs"><span className="mb-1.5 block text-txt-secondary">Повторите пароль</span><input type="password" value={form.confirmPassword} onChange={e => set('confirmPassword', e.target.value)} className="w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /></label>
         </div>
-        <label className="mt-5 flex gap-3 text-xs text-txt-secondary"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} className="mt-0.5" />Я принимаю условия использования и политику конфиденциальности.</label>
-        <button type="button" onClick={() => void handleSubmit()} disabled={loading} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-dv-gold px-4 text-sm font-semibold text-surface-0 disabled:opacity-60">{loading && <Loader2 size={16} className="animate-spin" />} {accountCreated && organizationType ? 'Повторить создание рабочего пространства' : organizationType ? 'Создать аккаунт и рабочее пространство' : role === 'lecturer' ? 'Создать профиль лектора' : 'Создать аккаунт'}</button>
-        {!accountCreated && <div className="mt-4"><GoogleSignInButton text="signup_with" onCredential={(idToken) => void finishGoogleSignup(idToken)} /></div>}
+        {signupLegalDocsLoaded && (!signupLegalDocs.terms_of_service || !signupLegalDocs.privacy_policy) && (
+          <div role="alert" className="mt-4 rounded-xl border border-error/25 bg-error/5 px-3 py-2.5 text-xs leading-5 text-txt-secondary">
+            Регистрация временно недоступна: утверждённые редакции юридических документов не загружены. Рабочий аккаунт не будет создан без возможности зафиксировать согласия.
+          </div>
+        )}
+        {!signupLegalDocsLoaded && (
+          <p role="status" className="mt-4 text-xs text-txt-muted">Проверяем актуальные редакции соглашения и политики конфиденциальности…</p>
+        )}
+        <label className="mt-5 flex items-start gap-3 text-xs text-txt-secondary">
+          <input type="checkbox" checked={agreed} disabled={!signupLegalDocsLoaded || !signupLegalDocs.terms_of_service || !signupLegalDocs.privacy_policy} onChange={e => setAgreed(e.target.checked)} className="mt-0.5 disabled:cursor-not-allowed disabled:opacity-40" />
+          <span>Я ознакомился с <a href={signupLegalDocs.terms_of_service ? `/terms?version=${encodeURIComponent(signupLegalDocs.terms_of_service.version)}` : '/terms'} target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">пользовательским соглашением</a>{signupLegalDocs.terms_of_service && <span className="text-txt-muted"> (редакция {signupLegalDocs.terms_of_service.version})</span>} и <a href={signupLegalDocs.privacy_policy ? `/privacy?version=${encodeURIComponent(signupLegalDocs.privacy_policy.version)}` : '/privacy'} target="_blank" rel="noreferrer" className="font-medium text-dv-gold underline underline-offset-2">политикой конфиденциальности</a>{signupLegalDocs.privacy_policy && <span className="text-txt-muted"> (редакция {signupLegalDocs.privacy_policy.version})</span>} и принимаю только утверждённые и опубликованные редакции. Предварительные версии не считаются принятым юридическим документом.</span>
+        </label>
+        <button type="button" onClick={() => void handleSubmit()} disabled={loading || !signupLegalDocsLoaded || !signupLegalDocs.terms_of_service || !signupLegalDocs.privacy_policy} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-dv-gold px-4 text-sm font-semibold text-surface-0 disabled:opacity-60">{loading && <Loader2 size={16} className="animate-spin" />} {accountCreated ? 'Продолжить' : organizationType ? 'Создать аккаунт и рабочее пространство' : role === 'lecturer' ? 'Создать профиль лектора' : 'Создать аккаунт'}</button>
+        {!accountCreated && signupLegalDocsLoaded && signupLegalDocs.terms_of_service && signupLegalDocs.privacy_policy && <div className="mt-4"><GoogleSignInButton text="signup_with" onCredential={(idToken) => void finishGoogleSignup(idToken)} /></div>}
       </section>
     </main>
   );

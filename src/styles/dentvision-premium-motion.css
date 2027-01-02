@@ -1,0 +1,79 @@
+/* DentVision premium interaction layer.
+   Presentation-only: keep clinical workflows calm, responsive and predictable. */
+
+:root {
+  --dv-motion-ease: var(--dv-ease, cubic-bezier(0.16, 1, 0.3, 1));
+  --dv-motion-interaction: var(--dv-duration-base, 180ms);
+}
+
+.dv-premium-route {
+  width: 100%;
+  min-width: 0;
+  transform-origin: center top;
+  backface-visibility: hidden;
+}
+
+.dv-premium-route > * {
+  min-width: 0;
+}
+
+.dv-page :where(.dv-panel-interactive, .dv-card-interactive, [data-dv-interactive="true"]) {
+  transition:
+    transform var(--dv-motion-interaction) var(--dv-motion-ease),
+    border-color var(--dv-motion-interaction) var(--dv-motion-ease),
+    background-color var(--dv-motion-interaction) var(--dv-motion-ease),
+    box-shadow var(--dv-motion-interaction) var(--dv-motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dv-page :where(.dv-panel-interactive, .dv-card-interactive, [data-dv-interactive="true"]):hover {
+    transform: translateY(-2px);
+    border-color: var(--dv-border-strong, var(--dv-border));
+    box-shadow: var(--dv-elev-2, var(--dv-shadow-md));
+  }
+
+  .dv-page :where(button:not(:disabled), a[role="button"], [role="button"]:not([aria-disabled="true"])):hover {
+    filter: brightness(1.025);
+  }
+}
+
+.dv-page :where(button:not(:disabled), a[role="button"], [role="button"]:not([aria-disabled="true"])) {
+  transition:
+    color var(--dv-duration-fast, 120ms) var(--dv-motion-ease),
+    background-color var(--dv-duration-fast, 120ms) var(--dv-motion-ease),
+    border-color var(--dv-duration-fast, 120ms) var(--dv-motion-ease),
+    box-shadow var(--dv-duration-fast, 120ms) var(--dv-motion-ease),
+    filter var(--dv-duration-fast, 120ms) var(--dv-motion-ease),
+    transform var(--dv-duration-fast, 120ms) var(--dv-motion-ease);
+}
+
+.dv-page :where(button:not(:disabled), a[role="button"], [role="button"]:not([aria-disabled="true"])):active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.dv-page :where(input, select, textarea) {
+  transition:
+    border-color var(--dv-duration-fast, 120ms) var(--dv-motion-ease),
+    box-shadow var(--dv-duration-fast, 120ms) var(--dv-motion-ease),
+    background-color var(--dv-duration-fast, 120ms) var(--dv-motion-ease);
+}
+
+.dv-page tbody tr {
+  transition: background-color var(--dv-duration-fast, 120ms) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-premium-route,
+  .dv-premium-route *,
+  .dv-page :where(button, a, input, select, textarea, .dv-panel-interactive, .dv-card-interactive, [data-dv-interactive="true"]) {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .dv-page :where(button:not(:disabled), a[role="button"], [role="button"]:not([aria-disabled="true"])):active,
+  .dv-page :where(.dv-panel-interactive, .dv-card-interactive, [data-dv-interactive="true"]):hover {
+    transform: none !important;
+  }
+}

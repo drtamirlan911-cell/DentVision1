@@ -1,4 +1,5 @@
 import { test, expect, APIRequestContext, request as apiRequest } from '@playwright/test';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = ['Test', '1234!'].join('');
@@ -238,12 +239,12 @@ test.describe('Ecosystem support API', () => {
       headers: auth(platformOwner.token),
     });
     expect(ownerAggregateMrr.status()).toBe(200);
-    const ownerPlatformDashboard = await platformOwner.context.get('/api/bi/dashboard', {
+    // PLATFORM_OWNER receives aggregate platform metrics, not the
+    // tenant-scoped BI dashboard or SUPERADMIN's operational workspace.
+    const ownerTenantBiDashboard = await platformOwner.context.get('/api/bi/dashboard', {
       headers: auth(platformOwner.token),
     });
-    expect(ownerPlatformDashboard.status()).toBe(200);
-    const ownerPlatformDashboardBody = await ownerPlatformDashboard.json();
-    expect((ownerPlatformDashboardBody.data ?? ownerPlatformDashboardBody).mode).toBe('platform');
+    expect(ownerTenantBiDashboard.status()).toBe(403);
 
     const ownerClinicBi = await platformOwner.context.get('/api/bi/clinic', {
       headers: auth(platformOwner.token),
@@ -409,6 +410,7 @@ test.describe('Ecosystem support API', () => {
     const secondSupportContext = await apiRequest.newContext({ baseURL: BASE_URL });
     try {
       const secondSupportToken = await login(secondSupportContext, email, createdUser.tempPassword as string);
+      await acceptRequiredPlatformConsents(secondSupportContext, BASE_URL, secondSupportToken);
       const secondSupport: AuthenticatedUser = { context: secondSupportContext, token: secondSupportToken };
 
       const assignResponse = await support.context.patch('/api/support/tickets/' + ticket.id, {

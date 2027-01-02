@@ -54,6 +54,38 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
     }
   }, [tabs.length, wrap])
 
+  // Keep the route-selected tab visible when a page opens from a deep link
+  // or when active state changes outside a direct tab click.
+  useEffect(() => {
+    if (wrap) return
+    const container = scrollRef.current
+    if (!container) return
+
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth)
+    if (maxScroll <= 0) return
+
+    const selected = container.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
+    if (!selected) return
+
+    const containerRect = container.getBoundingClientRect()
+    const selectedRect = selected.getBoundingClientRect()
+    const leftEdge = containerRect.left + (container.scrollLeft > 2 ? 28 : 0)
+    // The scroller reserves 28px on the right for its fade/scroll hint.
+    const rightEdge = containerRect.right - 28
+    let nextScroll = container.scrollLeft
+
+    if (selectedRect.left < leftEdge) {
+      nextScroll -= leftEdge - selectedRect.left + 8
+    } else if (selectedRect.right > rightEdge) {
+      nextScroll += selectedRect.right - rightEdge + 8
+    }
+
+    nextScroll = Math.min(maxScroll, Math.max(0, nextScroll))
+    if (Math.abs(nextScroll - container.scrollLeft) > 1) {
+      container.scrollLeft = nextScroll
+    }
+  }, [active, tabs.length, wrap])
+
   return (
     <div className={cn('relative min-w-0', className)}>
       <div
@@ -67,7 +99,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
       >
         <div
           role="tablist"
-          aria-label={!wrap ? ariaLabel : undefined}
+          aria-label={ariaLabel}
           className={cn(
             wrap ? 'flex w-full min-w-0 flex-wrap items-center' : 'inline-flex min-w-max items-center',
             underline ? 'gap-0.5 sm:gap-1' : 'gap-1 rounded-xl bg-surface-2 p-1',
@@ -82,9 +114,25 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => onChange(tab.id)}
+                onKeyDown={(event) => {
+                  const currentIndex = tabs.findIndex((item) => item.id === tab.id)
+                  let nextIndex = currentIndex
+                  if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length
+                  else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length
+                  else if (event.key === 'Home') nextIndex = 0
+                  else if (event.key === 'End') nextIndex = tabs.length - 1
+                  else return
+
+                  event.preventDefault()
+                  onChange(tabs[nextIndex].id)
+                  scrollRef.current
+                    ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]
+                    ?.focus()
+                }}
                 className={cn(
-                  'relative flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,color,box-shadow] duration-base ease-dv',
+                  'relative flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,color,box-shadow] duration-base ease-dv dv-touch-target dv-touch-target--square',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-0',
                   size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-3 py-2 text-xs sm:px-4 sm:text-sm',
                   underline
@@ -102,7 +150,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
                       ),
                 )}
               >
-                {tab.icon}
+                {tab.icon && <span aria-hidden="true">{tab.icon}</span>}
                 {tab.label}
                 {tab.count !== undefined && (
                   <span
@@ -124,7 +172,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
         <span
           aria-hidden="true"
           data-testid="tabs-scroll-hint-left"
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-7 items-center justify-start bg-gradient-to-r from-surface-0 via-surface-0/90 to-transparent pl-1 text-txt-muted lg:hidden"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-7 items-center justify-start bg-gradient-to-r from-surface-0 via-surface-0/90 to-transparent pl-1 text-txt-muted"
         >
           <ChevronLeft size={14} />
         </span>
@@ -133,7 +181,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
         <span
           aria-hidden="true"
           data-testid="tabs-scroll-hint-right"
-          className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-7 items-center justify-end bg-gradient-to-l from-surface-0 via-surface-0/90 to-transparent pr-1 text-txt-muted lg:hidden"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-7 items-center justify-end bg-gradient-to-l from-surface-0 via-surface-0/90 to-transparent pr-1 text-txt-muted"
         >
           <ChevronRight size={14} />
         </span>
@@ -169,12 +217,12 @@ function Switch({
   className?: string
 }) {
   return (
-    <label className={cn('flex items-center gap-2 cursor-pointer', disabled && 'opacity-50 cursor-not-allowed', className)}>
+    <div className={cn('flex items-center gap-2', disabled && 'opacity-50', className)}>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={ariaLabel || label}
+        aria-label={ariaLabel || label || 'Переключатель'}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className={cn(
@@ -190,7 +238,7 @@ function Switch({
         />
       </button>
       {label && <span className="text-sm text-txt-primary">{label}</span>}
-    </label>
+    </div>
   )
 }
 

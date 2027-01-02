@@ -16,8 +16,8 @@ describe('canonical partner economics v1.3', () => {
       supplierTier: 'STANDARD',
     }).commissionKzt).toBe(800);
 
-    expect(legalServiceSource).toContain('SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
-    expect(legalServiceSource).toContain('RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
+    expect(legalServiceSource).toContain("commission: data.commission ?? (['SUPPLIER', 'RESELLER'].includes(partnerType) ? STANDARD_SUPPLIER_TAKE_RATE_PERCENT : null)");
+    expect(legalServiceSource).toContain("type: partnerType,");
     expect(startupSource).toContain('commission: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
     expect(startupSource).toContain('commissionRate: STANDARD_SUPPLIER_TAKE_RATE_BPS');
     // Existing legal agreements are not repriced by a later startup.

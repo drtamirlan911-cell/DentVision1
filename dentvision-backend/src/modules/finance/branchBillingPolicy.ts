@@ -82,6 +82,28 @@ export function isBranchBillingOrganizationType(value: string): value is BranchB
   return Object.prototype.hasOwnProperty.call(BRANCH_BILLING_POLICIES, value);
 }
 
+/**
+ * Resolve billing from the target Organization record, never from the caller's
+ * active JWT workspace. The unified Organization type for labs is LABORATORY;
+ * its settings discriminator selects the medical vs dental billing schedule.
+ * Missing legacy laboratoryType follows the canonical medical-lab default.
+ */
+export function resolveBranchBillingOrganizationType(
+  organizationType: unknown,
+  settings?: unknown,
+): BranchBillingOrganizationType | null {
+  const normalized = String(organizationType || '').trim().toUpperCase();
+  if (normalized === 'LABORATORY') {
+    const values = settings && typeof settings === 'object' && !Array.isArray(settings)
+      ? settings as Record<string, unknown>
+      : {};
+    return String(values.laboratoryType || '').trim().toUpperCase() === 'DENTAL_LAB'
+      ? 'DENTAL_LAB'
+      : 'MEDICAL_LAB';
+  }
+  return isBranchBillingOrganizationType(normalized) ? normalized : null;
+}
+
 export function quoteBranchSubscription(
   organizationType: BranchBillingOrganizationType,
   activeBranches: number,

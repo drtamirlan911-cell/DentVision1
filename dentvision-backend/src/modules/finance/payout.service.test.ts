@@ -24,6 +24,8 @@ const { tx, prismaMock } = vi.hoisted(() => {
     transaction: { create: vi.fn() },
     lecturer: { findUnique: vi.fn() },
     supplierMember: { findMany: vi.fn() },
+    person: { findMany: vi.fn() },
+    personPermissionOverride: { findMany: vi.fn() },
     laboratoryMember: { findMany: vi.fn() },
     diagnosticCenterMember: { findMany: vi.fn() },
     organization: { findFirst: vi.fn() },
@@ -81,6 +83,8 @@ beforeEach(() => {
   tx.payout.update.mockImplementation(async ({ data }: never) => ({ id: 'p1', ...(data as object) }));
   tx.wallet.create.mockResolvedValue({ id: 'w1', balance: 0n, currency: 'KZT' });
   tx.ledgerEntry.findMany.mockResolvedValue([]);
+  tx.person.findMany.mockResolvedValue([]);
+  tx.personPermissionOverride.findMany.mockResolvedValue([]);
   tx.laboratoryMember.findMany.mockResolvedValue([]);
   tx.diagnosticCenterMember.findMany.mockResolvedValue([]);
   tx.payment.findMany.mockResolvedValue([]);
@@ -225,19 +229,57 @@ describe('the same money cannot be requested twice', () => {
 });
 
 describe('concurrent payout protection', () => {
-  it('locks the wallet before calculating available balance', async () => {
+  it('locks the owner wallet before initialization and reserves funds before reading availability', async () => {
     walletHolding(100_000n);
     await requestPayout({ ownerType: 'LECTURER', ownerId: 'lect-1', amountMinor: 50_000n });
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
-    expect(String(tx.$executeRaw.mock.calls[0][1])).toContain('wallet-funds:');
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(String(tx.$executeRaw.mock.calls[0][1])).toContain('dentvision.partner-wallet:LECTURER:lect-1:KZT');
+    expect(String(tx.$executeRaw.mock.calls[1][1])).toContain('wallet-funds:');
+    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.wallet.findUnique.mock.invocationCallOrder[0]);
   });
 
-  it('locks the payout before reading its current status', async () => {
+  it('uses the shared GATEWAY → owner → PLATFORM → funds lock order for payout execution', async () => {
     payoutAtForConcurrency('approved');
     await transitionPayout('p1', 'paid');
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(5);
     expect(String(tx.$executeRaw.mock.calls[0][1])).toContain('payout-transition:');
-    expect(String(tx.$executeRaw.mock.calls[1][1])).toContain('wallet-funds:');
+    expect(String(tx.$executeRaw.mock.calls[1][1])).toContain('dentvision.partner-wallet:GATEWAY:system:KZT');
+    expect(String(tx.$executeRaw.mock.calls[2][1])).toContain('dentvision.partner-wallet:LECTURER:lect-1:KZT');
+    expect(String(tx.$executeRaw.mock.calls[3][1])).toContain('dentvision.partner-wallet:PLATFORM:system:KZT');
+    expect(String(tx.$executeRaw.mock.calls[4][1])).toContain('wallet-funds:');
+  });
+
+  it('returns an existing payout for an exact Idempotency-Key retry', async () => {
+    const existing = {
+      id: 'payout-existing',
+      amount: 50_000n,
+      wallet: { ownerType: 'PARTNER', ownerId: 'lab-1', currency: 'KZT' },
+    };
+    tx.payout.findUnique.mockResolvedValue(existing);
+    const result = await requestPayout({
+      ownerType: 'PARTNER',
+      ownerId: 'lab-1',
+      amountMinor: 50_000n,
+      idempotencyKey: 'rb035-request-key-001',
+    });
+    expect(result).toBe(existing);
+    expect(tx.payout.create).not.toHaveBeenCalled();
+    expect(tx.wallet.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('rejects an Idempotency-Key reused for a different payout amount', async () => {
+    tx.payout.findUnique.mockResolvedValue({
+      id: 'payout-existing',
+      amount: 50_000n,
+      wallet: { ownerType: 'PARTNER', ownerId: 'lab-1', currency: 'KZT' },
+    });
+    await expect(requestPayout({
+      ownerType: 'PARTNER',
+      ownerId: 'lab-1',
+      amountMinor: 60_000n,
+      idempotencyKey: 'rb035-request-key-001',
+    })).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(tx.payout.create).not.toHaveBeenCalled();
   });
 
   function payoutAtForConcurrency(status: string) {
@@ -371,6 +413,45 @@ describe('paying out keeps the ledger balanced', () => {
     expect(prismaMock.wallet.update).not.toHaveBeenCalled();
     expect(prismaMock.transaction.create).not.toHaveBeenCalled();
   });
+  it('runs the transition audit callback on the same transaction client', async () => {
+    tx.payout.findUnique.mockResolvedValue({
+      id: 'p1', walletId: 'w1', amount: 50_000n, status: 'approved',
+      wallet: { id: 'w1', balance: 100_000n, currency: 'KZT', ownerType: 'LECTURER', ownerId: 'lect-1' },
+    });
+    tx.wallet.findUnique.mockResolvedValue({ id: 'gw', balance: 0n, currency: 'KZT' });
+    const onTransition = vi.fn(async () => undefined);
+
+    await transitionPayout('p1', 'paid', { actorUserId: 'platform-admin', onTransition });
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    expect(onTransition).toHaveBeenCalledTimes(1);
+    expect(onTransition).toHaveBeenCalledWith(tx);
+    expect(tx.payout.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { status: 'paid' } });
+  });
+
+  it('rejects the payout transaction when the audit callback fails', async () => {
+    tx.payout.findUnique.mockResolvedValue({
+      id: 'p1', walletId: 'w1', amount: 50_000n, status: 'approved',
+      wallet: { id: 'w1', balance: 100_000n, currency: 'KZT', ownerType: 'LECTURER', ownerId: 'lect-1' },
+    });
+    tx.wallet.findUnique.mockResolvedValue({ id: 'gw', balance: 0n, currency: 'KZT' });
+    const onTransition = vi.fn(async () => { throw new Error('audit write failed'); });
+
+    await expect(transitionPayout('p1', 'paid', { actorUserId: 'platform-admin', onTransition }))
+      .rejects.toThrow('audit write failed');
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    expect(onTransition).toHaveBeenCalledWith(tx);
+    expect(tx.payout.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { status: 'paid' } });
+    // Ledger writes are issued inside the same Prisma transaction before the
+    // audit callback; its rejection rolls all of them back at the database.
+    expect(tx.transaction.create).toHaveBeenCalledOnce();
+    expect(tx.wallet.update).toHaveBeenCalled();
+    expect(tx.notification.create).not.toHaveBeenCalled();
+    // The transaction callback's rejection is propagated; Prisma rolls back
+    // the status write together with any audit write from the callback.
+  });
+
 });
 
 describe('notifies the requester on every transition', () => {
@@ -404,20 +485,75 @@ describe('notifies the requester on every transition', () => {
     });
   });
 
-  it('notifies every linked member of a supplier, not just one', async () => {
+  it('notifies only supplier members with effective billing.read access', async () => {
     payoutAt('requested', 'SUPPLIER', 'sup-1');
-    tx.supplierMember.findMany.mockResolvedValue([{ userId: 'u1' }, { userId: 'u2' }]);
+    tx.supplierMember.findMany.mockResolvedValue([
+      { id: 'member-owner', userId: 'u1', role: 'owner' },
+      { id: 'member-manager-denied', userId: 'u2', role: 'manager' },
+      { id: 'member-seller-allowed', userId: 'u3', role: 'seller' },
+      { id: 'member-seller', userId: 'u4', role: 'seller' },
+    ]);
+    tx.person.findMany.mockResolvedValue([
+      { id: 'person-owner', originalId: 'member-owner', userId: 'u1' },
+      { id: 'person-manager-denied', originalId: 'member-manager-denied', userId: 'u2' },
+      { id: 'person-seller-allowed', originalId: 'member-seller-allowed', userId: 'u3' },
+      { id: 'person-seller', originalId: 'member-seller', userId: 'u4' },
+    ]);
+    tx.personPermissionOverride.findMany.mockResolvedValue([
+      { personId: 'person-manager-denied', effect: 'DENY', permission: { key: 'billing.read' } },
+      { personId: 'person-seller-allowed', effect: 'ALLOW', permission: { key: 'billing.read' } },
+    ]);
 
     await transitionPayout('p1', 'rejected');
 
-    expect(tx.supplierMember.findMany).toHaveBeenCalledWith({ where: { supplierId: 'sup-1' }, select: { userId: true } });
-    expect(tx.notification.create).toHaveBeenCalledTimes(2);
-    expect(tx.notification.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ userId: 'u1', title: 'Заявка на выплату отклонена' }),
+    expect(tx.supplierMember.findMany).toHaveBeenCalledWith({
+      where: { supplierId: 'sup-1' },
+      select: { id: true, userId: true, role: true },
     });
-    expect(tx.notification.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ userId: 'u2', title: 'Заявка на выплату отклонена' }),
+    expect(tx.organization.findFirst).toHaveBeenCalledWith({
+      where: {
+        type: 'SUPPLIER_COMPANY',
+        originalType: 'Supplier',
+        originalId: 'sup-1',
+        archivedAt: null,
+      },
+      select: { id: true },
     });
+    expect(tx.personPermissionOverride.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        scopeType: 'organization',
+        scopeId: 'org-1',
+        scopeKey: 'organization:org-1',
+      }),
+    }));
+    const notifiedIds = tx.notification.create.mock.calls.map((call: any) => call[0].data.userId);
+    expect(notifiedIds).toEqual(expect.arrayContaining(['u1', 'u3']));
+    expect(notifiedIds).not.toContain('u2');
+    expect(notifiedIds).not.toContain('u4');
+  });
+
+  it('honors organization-scoped billing.read DENY for legacy partner payout recipients', async () => {
+    payoutAt('requested', 'PARTNER', 'lab-1');
+    tx.laboratoryMember.findMany.mockResolvedValue([{ userId: 'lab-manager' }]);
+    tx.person.findMany.mockResolvedValue([{ id: 'person-manager', userId: 'lab-manager' }]);
+    tx.personPermissionOverride.findMany.mockResolvedValue([
+      { personId: 'person-manager', effect: 'DENY', permission: { key: 'billing.read' } },
+    ]);
+
+    await transitionPayout('p1', 'approved');
+
+    expect(tx.person.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', userId: { in: ['lab-manager'] } },
+      select: { id: true, userId: true },
+    });
+    expect(tx.personPermissionOverride.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        scopeType: 'organization',
+        scopeId: 'org-1',
+        scopeKey: 'organization:org-1',
+      }),
+    }));
+    expect(tx.notification.create).not.toHaveBeenCalled();
   });
 
   it('notifies laboratory management and finance members for a PARTNER wallet', async () => {

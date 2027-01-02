@@ -11,7 +11,7 @@
  */
 import { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
-import { tengeToMinor } from '../../lib/money.js';
+import { parseTengeToMinor } from '../../lib/money.js';
 import { providers } from '../payments/kaspi.provider.js';
 import {
   calculatePartnerEconomics,
@@ -19,8 +19,15 @@ import {
   recordPartnerEconomics,
   PARTNER_VERTICALS,
 } from '../finance/partner-economics.service.js';
+import { PARTNER_PAYMENT_SOURCES } from '../finance/partnerPaymentSource.js';
 
 export type SettlementOwnerType = 'CENTER' | 'LAB';
+
+/** Convert persisted Decimal/string money to minor units without floating-point arithmetic. */
+export function referralGrossMinor(cost: unknown): bigint {
+  if (cost == null) return 0n;
+  return parseTengeToMinor(String(cost));
+}
 
 export function sumPlatformFeeMinor(referrals: Array<{ platformFee?: unknown }>): bigint {
   return referrals.reduce((sum, r) => {
@@ -47,17 +54,69 @@ export function referralPartnerVertical(r: { centerId?: string | null; labId?: s
   return null;
 }
 
+async function resolveReferralAgreementCommissionBps(
+  r: {
+    partnerConnectionId?: string | null;
+    partnerAgreementId?: string | null;
+    partnerAgreementVersion?: number | null;
+  },
+  db: Prisma.TransactionClient | typeof prisma,
+): Promise<number | undefined> {
+  if (!r.partnerAgreementId) {
+    if (r.partnerAgreementVersion != null) throw new Error('Referral agreement version exists without an agreement id');
+    return undefined;
+  }
+  if (!r.partnerAgreementVersion || r.partnerAgreementVersion <= 0) {
+    throw new Error('Referral contains an incomplete partner-agreement snapshot');
+  }
+  // Read the exact historical version pinned to the referral. Do not switch to
+  // the newest ACTIVE agreement after a later renegotiation.
+  const agreement = await db.partnerAgreement.findUnique({
+    where: { id: r.partnerAgreementId },
+    select: { connectionId: true, version: true, terms: true },
+  });
+  if (!agreement
+    || agreement.version !== r.partnerAgreementVersion
+    || (r.partnerConnectionId && agreement.connectionId !== r.partnerConnectionId)) {
+    throw new Error('The exact partner-agreement version stored on this referral is unavailable or mismatched');
+  }
+  const terms = agreement.terms && typeof agreement.terms === 'object' && !Array.isArray(agreement.terms)
+    ? agreement.terms as Record<string, unknown>
+    : {};
+  const commissionBps = terms.commissionBps;
+  if (typeof commissionBps !== 'number' || !Number.isInteger(commissionBps) || commissionBps < 0 || commissionBps > 10_000) {
+    throw new Error('The stored partner agreement has an invalid commissionBps value');
+  }
+  return commissionBps;
+}
+
 async function canonicalReferralCommissionMinor(
-  r: { centerId?: string | null; labId?: string | null; cost?: unknown },
+  r: {
+    centerId?: string | null;
+    labId?: string | null;
+    cost?: unknown;
+    partnerConnectionId?: string | null;
+    partnerAgreementId?: string | null;
+    partnerAgreementVersion?: number | null;
+  },
   db: Prisma.TransactionClient | typeof prisma = prisma,
+  partnerBranchId?: string | null,
 ): Promise<bigint> {
   const owner = referralOwner(r);
   const vertical = referralPartnerVertical(r);
   if (!owner || !vertical || r.cost == null) return 0n;
-  const grossMinor = tengeToMinor(Number(r.cost) || 0);
+  const grossMinor = referralGrossMinor(r.cost);
   if (grossMinor <= 0n) return 0n;
-  const rule = await getPartnerEconomicsRule(vertical, db);
-  return calculatePartnerEconomics({ vertical, partnerId: owner.ownerId, grossMinor }, rule).commissionMinor;
+  const [rule, agreementCommissionBps] = await Promise.all([
+    getPartnerEconomicsRule(vertical, db, partnerBranchId),
+    resolveReferralAgreementCommissionBps(r, db),
+  ]);
+  return calculatePartnerEconomics({
+    vertical,
+    partnerId: owner.ownerId,
+    grossMinor,
+    agreementCommissionBps,
+  }, rule).commissionMinor;
 }
 
 export interface GenerateOptions {
@@ -70,16 +129,95 @@ export async function generateSettlements(opts: GenerateOptions) {
   const { periodStart, periodEnd } = opts;
   const refs = await prisma.referral.findMany({
     where: { paid: true, settlementId: null, paidAt: { gte: periodStart, lt: periodEnd } },
-    select: { id: true, centerId: true, labId: true, cost: true, platformFee: true, branchId: true },
+    select: {
+      id: true, centerId: true, labId: true, cost: true, platformFee: true, branchId: true,
+      partnerConnectionId: true, partnerAgreementId: true, partnerAgreementVersion: true,
+    },
   });
   const groups = new Map<string, { ownerType: SettlementOwnerType; ownerId: string; ids: string[]; refs: { platformFee: unknown }[] }>();
+  const commissionByReferral = new Map<string, bigint>();
+  const referralIds = refs.map((referral) => referral.id);
+  const cashReceipts = referralIds.length
+    ? await prisma.payment.findMany({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'PARTNER',
+          refType: 'partner_referral_cash',
+          refId: { in: referralIds },
+          status: 'paid',
+          currency: 'KZT',
+        },
+        select: { id: true, refId: true, sellerId: true, amount: true, meta: true },
+      })
+    : [];
+  const receiptsByReferral = new Map<string, typeof cashReceipts>();
+  for (const receipt of cashReceipts) {
+    const matches = receiptsByReferral.get(receipt.refId) || [];
+    matches.push(receipt);
+    receiptsByReferral.set(receipt.refId, matches);
+  }
+
+  // Record each confirmed partner-cashier receipt in the shared economics ledger
+  // before calculating settlements. This also captures zero-commission referrals
+  // (partner net = gross); no synthetic payment or source link is invented.
   for (const r of refs) {
     const owner = referralOwner(r);
     const vertical = referralPartnerVertical(r);
-    if (!owner || !vertical) continue;
-    // Never seed settlement arithmetic from Referral.platformFee. That field is
-    // legacy mutable state; the canonical engine is the only source of truth.
-    const commissionMinor = await canonicalReferralCommissionMinor(r);
+    if (!owner || !vertical || r.cost == null) continue;
+    const grossMinor = referralGrossMinor(r.cost);
+    if (grossMinor <= 0n) continue;
+    const candidates = (receiptsByReferral.get(r.id) || []).filter((receipt) => receipt.sellerId === owner.ownerId);
+    if (candidates.length > 1) {
+      throw new Error('Referral ' + r.id + ' has duplicate partner cashier receipts; settlement is blocked for reconciliation.');
+    }
+    if (candidates.length === 0) {
+      if (r.partnerConnectionId) {
+        throw new Error('Partner-assigned referral ' + r.id + ' has no confirmed cashier payment; settlement is blocked.');
+      }
+      // Historical, unassigned referrals may predate Payment-backed cashier
+      // records. Keep their legacy settlement calculation, but do not fabricate
+      // a ledger payment reference for them.
+      continue;
+    }
+    const receipt = candidates[0];
+    if (receipt.amount !== grossMinor) {
+      throw new Error('Referral ' + r.id + ' cashier receipt amount differs from its recorded gross; settlement is blocked.');
+    }
+    const receiptMeta = receipt.meta && typeof receipt.meta === 'object' && !Array.isArray(receipt.meta)
+      ? receipt.meta as Record<string, unknown>
+      : {};
+    const branchId = typeof receiptMeta.branchId === 'string' ? receiptMeta.branchId : null;
+    await prisma.$transaction(async (tx) => {
+      const agreementCommissionBps = await resolveReferralAgreementCommissionBps(r, tx);
+      await recordPartnerEconomics({
+        vertical,
+        partnerId: owner.ownerId,
+        grossMinor,
+        operationId: r.id,
+        branchId,
+        paymentId: receipt.id,
+        paymentSource: PARTNER_PAYMENT_SOURCES.REFERRAL_CASH,
+        partnerAgreementId: r.partnerAgreementId ?? null,
+        partnerAgreementVersion: r.partnerAgreementVersion ?? null,
+        agreementCommissionBps: agreementCommissionBps ?? null,
+      }, tx);
+    });
+  }
+
+  for (const r of refs) {
+    const owner = referralOwner(r);
+    const vertical = referralPartnerVertical(r);
+    if (!owner || !vertical || r.cost == null) continue;
+    // The agreement version pinned at referral creation controls its BPS. When
+    // no version was captured (legacy referral), the canonical platform tariff
+    // remains the fallback.
+    const receipt = (receiptsByReferral.get(r.id) || []).find((item) => item.sellerId === owner.ownerId);
+    const receiptMeta = receipt?.meta && typeof receipt.meta === 'object' && !Array.isArray(receipt.meta)
+      ? receipt.meta as Record<string, unknown>
+      : {};
+    const partnerBranchId = typeof receiptMeta.branchId === 'string' ? receiptMeta.branchId : null;
+    const commissionMinor = await canonicalReferralCommissionMinor(r, prisma, partnerBranchId);
+    commissionByReferral.set(r.id, commissionMinor);
     if (commissionMinor <= 0n) continue;
     const key = `${owner.ownerType}:${owner.ownerId}`;
     let g = groups.get(key);
@@ -102,20 +240,14 @@ export async function generateSettlements(opts: GenerateOptions) {
         // never from the mutable legacy platformFee field.
         const actual = await tx.referral.findMany({
           where: { settlementId: s.id },
-          select: { id: true, centerId: true, labId: true, cost: true, branchId: true },
+          select: { id: true, centerId: true, labId: true, cost: true, branchId: true, partnerConnectionId: true, partnerAgreementId: true, partnerAgreementVersion: true },
         });
         let actualCommissionMinor = 0n;
-        for (const r of actual) actualCommissionMinor += await canonicalReferralCommissionMinor(r, tx);
+        for (const r of actual) actualCommissionMinor += commissionByReferral.get(r.id) ?? await canonicalReferralCommissionMinor(r, tx);
         currentSettlement = await tx.settlement.update({
           where: { id: s.id },
           data: { referralCount: actual.length, commissionMinor: actualCommissionMinor },
         });
-      }
-      const settledRefs = await tx.referral.findMany({ where: { settlementId: s.id }, select: { id: true, centerId: true, labId: true, cost: true, branchId: true } });
-      for (const r of settledRefs) {
-        const owner = referralOwner(r); const vertical = referralPartnerVertical(r);
-        if (!owner || !vertical || r.cost == null) continue;
-        await recordPartnerEconomics({ vertical, partnerId: owner.ownerId, grossMinor: tengeToMinor(Number(r.cost) || 0), operationId: r.id, branchId: r.branchId }, tx);
       }
       return currentSettlement;
     });
@@ -158,10 +290,10 @@ async function ensureSettlementInvoiced(settlement: NonNullable<Awaited<ReturnTy
 
 export async function paySettlement(settlementId: string) {
   const settlement = await prisma.settlement.findUnique({ where: { id: settlementId } });
-  if (!settlement) { const err = new Error('Расчёт не найден'); (err as any).status = 404; throw err; }
+  if (!settlement) { const err = new Error('Расчёт не найден'); (err as any).status = 404; (err as any).code = 'SETTLEMENT_NOT_FOUND'; throw err; }
   if (settlement.status === 'paid') return { settlement, payment: null, alreadyPaid: true as const };
-  if (settlement.status === 'void') { const err = new Error('Аннулированный расчёт нельзя оплатить'); (err as any).status = 409; throw err; }
-  if (settlement.commissionMinor <= 0n) { const err = new Error('Нулевая сумма расчёта'); (err as any).status = 400; throw err; }
+  if (settlement.status === 'void') { const err = new Error('Аннулированный расчёт нельзя оплатить'); (err as any).status = 409; (err as any).code = 'SETTLEMENT_VOID'; throw err; }
+  if (settlement.commissionMinor <= 0n) { const err = new Error('Нулевая сумма расчёта'); (err as any).status = 400; (err as any).code = 'SETTLEMENT_ZERO_AMOUNT'; throw err; }
 
   const idempotencyKey = `settlement-payment:${settlementId}`;
   const existing = await prisma.idempotencyRecord.findUnique({ where: { key: idempotencyKey } });
@@ -174,6 +306,7 @@ export async function paySettlement(settlementId: string) {
     if (pending) return { settlement: await ensureSettlementInvoiced(settlement, pending), payment: pending, alreadyPaid: false as const, qr: (pending.meta as any)?.qr };
     const err = new Error('Платёж для расчёта уже создаётся');
     (err as any).status = 409;
+    (err as any).code = 'SETTLEMENT_PAYMENT_PENDING';
     throw err;
   }
 
@@ -205,6 +338,7 @@ export async function paySettlement(settlementId: string) {
     if (pending) return { settlement: await ensureSettlementInvoiced(settlement, pending), payment: pending, alreadyPaid: false as const, qr: (pending.meta as any)?.qr };
     const err = new Error('Платёж для расчёта уже создаётся');
     (err as any).status = 409;
+    (err as any).code = 'SETTLEMENT_PAYMENT_PENDING';
     throw err;
   }
 

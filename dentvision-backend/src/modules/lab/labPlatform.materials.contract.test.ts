@@ -67,7 +67,7 @@ describe('dental laboratory material authorization', () => {
     const receiveRoute = routes.slice(routes.indexOf("labPlatformRouter.post('/materials/:id/lots'"), routes.indexOf("labPlatformRouter.get('/orders/:id/material-consumptions'"));
     expect(readRoute).toContain('resolveLab(req)');
     expect(readRoute).toContain('where: { labId: membership.labId');
-    expect(readRoute).toContain('...(manager ? { unitCostMinor: lot.unitCostMinor.toString(), currency: lot.currency } : {})');
+    expect(readRoute).toContain('...(canReadMaterialCosts ? { unitCostMinor: lot.unitCostMinor.toString(), currency: lot.currency } : {})');
     expect(createRoute).toContain('isLabOrganizationWideRole(membership.role)');
     expect(createRoute).toContain('labId: membership.labId');
     expect(receiveRoute).toContain('isLabOrganizationWideRole(membership.role)');

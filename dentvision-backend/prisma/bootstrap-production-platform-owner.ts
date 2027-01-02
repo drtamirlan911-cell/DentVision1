@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
+import { resolvePlatformOwnerBootstrapDecision } from './lib/platform-owner-bootstrap-policy.js';
 
 const prisma = new PrismaClient();
 
@@ -19,32 +20,58 @@ async function main() {
     throw new Error('[PLATFORM_OWNER] PLATFORM_OWNER_EMAIL must be a valid email address.');
   }
 
+  // Startup may create a new, dedicated owner identity or reuse an already
+  // provisioned PLATFORM_OWNER. It must never convert SUPERADMIN (or any
+  // tenant user), reactivate a disabled account, or remove a Super Admin role.
   const existing = await prisma.user.findUnique({
     where: { email },
     select: { id: true, role: true, isActive: true },
   });
-  const password = process.env.PLATFORM_OWNER_PASSWORD;
-  if (!existing && (!password || password.length < 16)) {
-    throw new Error('[PLATFORM_OWNER] PLATFORM_OWNER_PASSWORD must contain at least 16 characters when creating a new owner.');
-  }
-  if (existing && !['SUPERADMIN', 'PLATFORM_OWNER'].includes(existing.role)) {
-    throw new Error('[PLATFORM_OWNER] Configured account has an incompatible role; no account was changed.');
-  }
+
+  const superadminRole = await prisma.role.findUnique({
+    where: { key: 'superadmin' },
+    select: { id: true },
+  });
+  const existingPersonIds = existing
+    ? await prisma.person.findMany({ where: { userId: existing.id }, select: { id: true } })
+    : [];
+  const hasPlatformSuperadminBinding = Boolean(
+    superadminRole
+      && existingPersonIds.length
+      && await prisma.personRole.findFirst({
+        where: {
+          personId: { in: existingPersonIds.map(({ id }) => id) },
+          roleId: superadminRole.id,
+          scopeKey: 'platform',
+        },
+        select: { id: true },
+      }),
+  );
 
   const anotherOwner = await prisma.user.findFirst({
     where: { role: 'PLATFORM_OWNER', ...(existing ? { id: { not: existing.id } } : {}) },
-    select: { id: true, email: true },
+    select: { id: true },
   });
-  if (anotherOwner) {
-    throw new Error('[PLATFORM_OWNER] Another owner already exists. Resolve ownership explicitly before deployment.');
+
+  const decision = resolvePlatformOwnerBootstrapDecision({
+    existingUserRole: existing?.role ?? null,
+    existingUserIsActive: existing?.isActive ?? null,
+    hasPlatformSuperadminBinding,
+    anotherOwnerExists: Boolean(anotherOwner),
+  });
+
+  if (decision.action === 'skip') {
+    console.error('[PLATFORM_OWNER] Bootstrap skipped without changing any account or role: ' + decision.reason);
+    return;
   }
 
-  const user = existing
-    ? await prisma.user.update({
-        where: { id: existing.id },
-        data: { role: 'PLATFORM_OWNER' },
-        select: { id: true, email: true },
-      })
+  const password = process.env.PLATFORM_OWNER_PASSWORD;
+  if (decision.action === 'create' && (!password || password.length < 16)) {
+    throw new Error('[PLATFORM_OWNER] PLATFORM_OWNER_PASSWORD must contain at least 16 characters when creating a new owner.');
+  }
+
+  const user = decision.action === 'reuse'
+    ? { id: existing!.id, email }
     : await prisma.user.create({
         data: {
           id: randomUUID(),
@@ -70,6 +97,7 @@ async function main() {
     },
     select: { id: true },
   });
+
   // The owner must not inherit the Super Admin operator permission graph.
   // Keep only the platform aggregate and platform-audit keys that exist in the
   // permission catalogue; the rest of the owner's narrow matrix is resolved
@@ -87,10 +115,6 @@ async function main() {
     data: ownerPermissions.map(({ id }) => ({ roleId: ownerRole.id, permissionId: id })),
     skipDuplicates: true,
   });
-  const superadminRole = await prisma.role.findUnique({
-    where: { key: 'superadmin' },
-    select: { id: true },
-  });
 
   const person = await prisma.person.findFirst({
     where: { userId: user.id, organizationId: null, email },
@@ -106,12 +130,6 @@ async function main() {
     select: { id: true },
   });
 
-  if (superadminRole) {
-    const persons = await prisma.person.findMany({ where: { userId: user.id }, select: { id: true } });
-    await prisma.personRole.deleteMany({
-      where: { personId: { in: persons.map(({ id }) => id) }, roleId: superadminRole.id, scopeKey: 'platform' },
-    });
-  }
   await prisma.personRole.upsert({
     where: { personId_roleId_scopeKey: { personId: person.id, roleId: ownerRole.id, scopeKey: 'platform' } },
     update: { scopeType: 'platform', scopeId: null },
@@ -125,7 +143,7 @@ async function main() {
     },
   });
 
-  console.log(`[PLATFORM_OWNER] Owner identity ready: ${user.email}; existing password and account status preserved.`);
+  console.log('[PLATFORM_OWNER] Dedicated owner identity ready: ' + user.email + '; Super Admin identities and assignments were not changed.');
 }
 
 main()

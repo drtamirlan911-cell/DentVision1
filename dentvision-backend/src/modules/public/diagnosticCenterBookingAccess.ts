@@ -1,6 +1,7 @@
 import prisma from '../../lib/prisma.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
+import { permissionsSatisfy } from '../../lib/permissions.js';
 
 export type CenterBookingAccess =
   | { scope: 'organization'; organizationId: string; roleKeys: string[]; permissions: string[]; superAdmin?: boolean }
@@ -49,8 +50,30 @@ export function centerBookingScopeWhere(centerId: string, access: CenterBookingA
 }
 
 /** Uses the effective organization policy, including personal ALLOW/DENY overrides. */
+export function hasCenterBookingClinicalReadAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin)
+    || permissionsSatisfy(new Set(access.permissions), 'diagnostics.read');
+}
+
 export function hasCenterBookingWriteAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
-  return Boolean(access.superAdmin) || access.permissions.includes('diagnostics.write');
+  return Boolean(access.superAdmin)
+    || permissionsSatisfy(new Set(access.permissions), 'diagnostics.write');
+}
+
+/** Financial read and management follow effective IAM permissions, including personal DENY. */
+export function hasCenterBookingStaffWriteAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin)
+    || permissionsSatisfy(new Set(access.permissions), 'staff.write');
+}
+
+export function hasCenterBookingFinanceReadAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin)
+    || permissionsSatisfy(new Set(access.permissions), 'billing.read');
+}
+
+export function hasCenterBookingFinanceManageAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin)
+    || permissionsSatisfy(new Set(access.permissions), 'billing.manage');
 }
 
 export function chooseDefaultActiveCenterBranch(branches: readonly { id: string; isDefault: boolean }[]): BranchResolution {
@@ -69,8 +92,35 @@ async function centerOrganization(centerId: string) {
   });
 }
 
-async function resolveActiveBranch(organizationId: string, branchId: string | undefined): Promise<string | null> {
+async function resolveActiveBranch(
+  organizationId: string,
+  branchId: string | undefined,
+  userId?: string,
+): Promise<string | null> {
   if (!branchId) return null;
+
+  if (userId) {
+    // Branch IDs in an access token are a context hint, not an ongoing access
+    // grant. Re-check the live BranchMember -> Person membership so an already
+    // issued token stops working as soon as its branch assignment is disabled.
+    const memberships = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT branch."id"
+        FROM "branches" AS branch
+        INNER JOIN "branch_members" AS member
+          ON member."branchId" = branch."id"
+         AND member."active" = true
+        INNER JOIN "persons" AS person
+          ON person."id" = member."personId"
+         AND person."userId" = ${userId}
+         AND person."organization_id" = ${organizationId}
+       WHERE branch."id" = ${branchId}
+         AND branch."organization_id" = ${organizationId}
+         AND branch."active" = true
+       LIMIT 1
+    `;
+    return memberships[0]?.id || null;
+  }
+
   const branch = await prisma.branch.findFirst({
     where: { id: branchId, organizationId, active: true },
     select: { id: true },
@@ -164,7 +214,7 @@ export async function resolveCenterBookingAccess(user: any, centerId: string): P
   const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
   const assignedBranchIds = Array.isArray(user.branchIds) ? user.branchIds.filter(Boolean) : [];
   if (!selectedBranchId || !assignedBranchIds.includes(selectedBranchId)) return null;
-  const branchId = await resolveActiveBranch(organization.id, selectedBranchId);
+  const branchId = await resolveActiveBranch(organization.id, selectedBranchId, String(user.id || ''));
   if (!branchId) return null;
   return { scope: 'branch', organizationId: organization.id, branchId, roleKeys, permissions: effectivePermissions };
 }

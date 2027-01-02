@@ -1,3 +1,5 @@
+import { permissionsSatisfy } from '../../lib/permissions.js';
+
 const LAB_MANAGER_ROLES = new Set(['owner', 'admin', 'manager', 'director', 'lab_manager']);
 const LAB_TECHNICIAN_ROLES = new Set(['technician', 'dental_technician', 'lab_technician', 'cad_designer', 'ceramist', 'orthodontic_technician']);
 const LAB_LOGISTICS_ROLES = new Set(['courier', 'logistics', 'delivery_operator', 'dispatcher']);
@@ -8,6 +10,17 @@ const LAB_ORGANIZATION_WIDE_ROLES = new Set(['owner', 'admin', 'director', 'lab_
 const COORDINATOR_STATUS_SET = new Set(['in_progress', 'delayed']);
 const TECHNICIAN_PROGRESS_STATUSES = new Set(['in_progress', 'try_in', 'adjustment', 'qc', 'delayed']);
 export const LAB_QC_CHECK_KEYS = ['fit', 'margins', 'shade', 'occlusion', 'surface', 'documentation'] as const;
+
+/** Current organization-scoped IAM policy. Expanded DENY keys always win over grants. */
+export function hasLabEffectivePermission(
+  policy: { permissions: readonly string[]; denied: readonly string[] } | null | undefined,
+  requiredPermission: string,
+): boolean {
+  if (!policy) return false;
+  const permissions = new Set(policy.permissions.map((key) => String(key || '').trim()));
+  const denied = new Set(policy.denied.map((key) => String(key || '').trim()));
+  return !denied.has(requiredPermission) && permissionsSatisfy(permissions, requiredPermission);
+}
 
 /** LaboratoryMember is shared by medical and dental labs; require explicit dental subtype before treating legacy roles as dental-production access. */
 export function isDentalLabWorkspaceOrganizationSettings(value: unknown): boolean {

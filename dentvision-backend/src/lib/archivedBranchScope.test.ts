@@ -9,7 +9,7 @@ vi.mock('./clinicBranchAccess.js', () => ({ resolveClinicBranchAccess }));
 
 import { resolvePatientBranchContext } from './patientBranchScope.js';
 import { resolveFinanceBranchContext } from './financeBranchScope.js';
-import { resolveDiagnosticBranchContext } from './diagnosticBranchScope.js';
+import { canAccessReferralBranch } from './diagnosticReferralBranchPolicy.js';
 import { resolveInventoryBranchContext } from './inventoryBranchScope.js';
 
 const USER_ID = 'doctor-1';
@@ -36,11 +36,20 @@ describe('archived branch operational scope', () => {
     expect(finance.branchIds).toEqual([]);
     expect(finance.organizationWide).toBe(false);
 
-    queryRaw.mockReset().mockResolvedValueOnce([{ branch_id: ARCHIVED_BRANCH_ID, branch_active: false, role: 'DOCTOR' }]);
-    const diagnostics = await resolveDiagnosticBranchContext(USER_ID, CLINIC_ID, 'DOCTOR');
-    expect(diagnostics.branchId).toBeNull();
-    expect(diagnostics.branchIds).toEqual([]);
-    expect(diagnostics.organizationWide).toBe(false);
+    queryRaw.mockReset()
+      .mockResolvedValueOnce([{ branch_id: ARCHIVED_BRANCH_ID, branch_active: false }])
+      .mockResolvedValueOnce([]);
+    const diagnosticsAllowed = await canAccessReferralBranch({
+      id: USER_ID,
+      role: 'DOCTOR',
+      organizationId: CLINIC_ID,
+      organizationOriginalId: CLINIC_ID,
+      organizationType: 'CLINIC',
+      clinicId: CLINIC_ID,
+      assignedBranchId: ARCHIVED_BRANCH_ID,
+      branchIds: [ARCHIVED_BRANCH_ID],
+    }, { clinicId: CLINIC_ID, branchId: ARCHIVED_BRANCH_ID });
+    expect(diagnosticsAllowed).toBe(false);
 
     resolveClinicBranchAccess.mockResolvedValueOnce(null);
     const inventory = await resolveInventoryBranchContext(USER_ID, CLINIC_ID, 'DOCTOR');
@@ -62,10 +71,19 @@ describe('archived branch operational scope', () => {
     expect(finance.branchIds).toEqual([ACTIVE_BRANCH_ID]);
 
     queryRaw.mockReset()
-      .mockResolvedValueOnce([{ branch_id: ARCHIVED_BRANCH_ID, branch_active: false, role: 'OWNER' }])
+      .mockResolvedValueOnce([{ branch_id: ACTIVE_BRANCH_ID, branch_active: true }])
       .mockResolvedValueOnce([{ id: ACTIVE_BRANCH_ID }]);
-    const diagnostics = await resolveDiagnosticBranchContext(USER_ID, CLINIC_ID, 'OWNER');
-    expect(diagnostics.branchIds).toEqual([ACTIVE_BRANCH_ID]);
+    const diagnosticsAllowed = await canAccessReferralBranch({
+      id: USER_ID,
+      role: 'OWNER',
+      organizationId: CLINIC_ID,
+      organizationOriginalId: CLINIC_ID,
+      organizationType: 'CLINIC',
+      clinicId: CLINIC_ID,
+      assignedBranchId: ACTIVE_BRANCH_ID,
+      branchIds: [ACTIVE_BRANCH_ID],
+    }, { clinicId: CLINIC_ID, branchId: ACTIVE_BRANCH_ID });
+    expect(diagnosticsAllowed).toBe(true);
 
     resolveClinicBranchAccess.mockResolvedValueOnce({ roleScope: 'ORGANIZATION', branchId: null, allowedBranchIds: [ACTIVE_BRANCH_ID] });
     const inventory = await resolveInventoryBranchContext(USER_ID, CLINIC_ID, 'OWNER');

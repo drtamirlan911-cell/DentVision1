@@ -18,7 +18,10 @@ vi.mock('react-router-dom', async () => {
 vi.mock('framer-motion', async () => {
   const ReactModule = await import('react')
   const Div = ({ children }: { children?: React.ReactNode }) => ReactModule.createElement('div', null, children)
-  return { motion: { div: Div } }
+  return {
+    motion: { div: Div },
+    useReducedMotion: () => false,
+  }
 })
 
 vi.mock('@/store/auth.store', () => ({

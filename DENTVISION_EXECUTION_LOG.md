@@ -3843,3 +3843,254 @@ Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147
 - Notable direct dependencies: root Vite <=6.4.5 (critical, remediation reported as major 8.4.4), DOMPurify <=3.4.18 (high), react-router/react-router-dom 7.18.4 (high), happy-dom <=21.0.3 (high); backend Multer <=2.4.0 (high), Zod <4.6.6 (high), Prisma config/Effect (high), body-parser (high), Nodemailer <10.1.4 (moderate), qs (moderate). Reports also show transitive brace-expansion, browserslist, js-yaml, ws, source-map-js, minimatch and semver advisories.
 - No mass npm audit fix or package-lock mutation was performed. Vite and Prisma require major compatibility review; upgrades must be isolated and tested against plugins, React Router route behavior, Prisma schema generation/migrations, upload and email flows.
 - Added RB-042 / P1 to RELEASE_BLOCKERS. Audit counts are from an ancestor CI run; final exact-head reports are still required. No production data, packages or deployments were modified.
+
+
+
+## 2026-12-19 — Production startup identity boundary hardening
+
+PR #372 / branch audit/commercial-readiness-20261219.
+
+- Removed the dangerous startup path that converted an existing SUPERADMIN account into PLATFORM_OWNER.
+- The owner bootstrap now allows only a new dedicated owner identity or reuse of an active PLATFORM_OWNER without a platform-scoped SUPERADMIN assignment.
+- Collision handling is fail-closed and non-destructive: it logs a skip and returns without changing User.role, account activation, or Super Admin assignments.
+- Added policy unit tests for create/reuse/conflict cases, plus a source contract test ensuring the script does not call prisma.user.update or prisma.personRole.deleteMany.
+- Added the owner/Super Admin operational runbook and tracked the production acceptance as RB-043 / P0.
+- No Production environment, account, DB row, secret, migration or deployment was changed. No main-branch write or PR merge was performed.
+- Next: complete the remaining security/product block, then run one full exact-HEAD validation pass; do not use ancestor CI evidence.
+
+
+## 2026-12-19 — Partner access and cashier / settlement hardening
+
+PR #372 / `audit/commercial-readiness-20261219`.
+
+- Added service-level live branch-membership verification in medical-lab and diagnostic-center access resolvers. The shared auth middleware already reloads current active BranchMember rows and denies stale branch-scoped JWT context; these additional joins are a second enforcement layer. E2E now locks the existing-session revoke/restore behavior.
+- Made diagnostic referral payment marking atomic with audit creation. Conditional updates require the target partner and `paid=false`; concurrent/repeated collection cannot create another payment-state transition.
+- Removed full referral response from the lab cashier path in favor of partner redaction. Cashier patient identity now requires the separate `patients.read` permission; billing permissions alone do not expose the patient name or clinical result.
+- Added exact tenge/tiyn validation to all diagnostic referral payment-marking routes with `parseTengeToMinor`. Amounts with sub-tiyn precision are rejected before writes.
+- Replaced settlement gross conversion through JavaScript Number with direct Decimal-string parsing into BigInt minor units. Added unit coverage for decimal amounts and sub-tiyn rejection.
+- Added diagnostic route-contract assertions and E2E coverage for invalid fractional amounts, successful collection, audit record count, repeat-collection conflict, and redacted cashier output.
+- No production environment, real customer/partner data, PHI, external payment, deployment or main branch was changed. The branch remains a draft candidate; do not merge until exact-head CI/E2E and release gates pass.
+
+
+## 2026-12-19 — Diagnostic partner billing: role and personal override enforcement
+
+PR #372 / `audit/commercial-readiness-20261219`.
+
+- Corrected the diagnostic partner billing guard that previously treated role-name suffixes such as `MANAGER` as permission to collect payments. It now requires canonical `billing.manage`; a MEDICAL_LAB_MANAGER role has `billing.read` only and cannot collect.
+- Added a reusable organization-scoped personal override reader and evaluator to `resolvePermissions.ts`. It scopes lookup by the authenticated user's Person and active Organization, ignores expired overrides, applies ALLOW only to the selected permission/action hierarchy, and applies DENY last so it overrides both role grants and ALLOW.
+- Kept diagnostic-center authority on its dedicated active-context resolver. For other partner organizations, canonical partner registry permissions are now combined with the scoped overrides. Failure to read overrides propagates and the guarded route fails closed.
+- Unit and contract tests cover role grants, ALLOW, DENY, and precedence. Partner E2E creates a branch-scoped Medical Lab Manager, proves the role alone gets 403, a temporary ALLOW advances to the referral lookup, a DENY re-blocks with 403, and the test removes the temporary override regardless of outcome. The medical-lab finance role passes the billing gate.
+- This is a focused RB-035 authorization improvement, not closure of the full RB-035 matrix. Exact-head CI/E2E is required; no production account/data, PHI, deployment or main branch was changed.
+
+
+## 2026-12-19 — Shared diagnostic payment route: clinic/partner scope isolation
+
+PR #372 / `audit/commercial-readiness-20261219`.
+
+- Corrected the common referral `mark-paid` handler to use separate authoritative permission checks for Diagnostic Center, Laboratory and Clinic active contexts. Clinic cashier actions remain clinic-scoped; partner job titles cannot be used as a substitute for canonical `billing.manage`.
+- The payment compare-and-set now includes `clinicId` from the selected referral plus the exact center/lab ownership ID when relevant, then commits audit and payment together.
+- The API response is redacted by each scope's independent medical, billing, file and patient permissions; billing.manage alone cannot expose clinical details or patient identity.
+- Added clinic-only E2E: creates a referral without center/lab, collects a precise amount, verifies persisted clinic ownership, paid state and a single audit record, asserts duplicate payment returns 409, and cleans up fixture referral/audit rows in `finally`.
+- This improves RB-035 coverage but does not certify the entire matrix. No production/staging data, PHI, live payment provider, deployment or main branch changed; release remains NOT READY.
+
+
+### 2026-12-19 — Enforce clinic-only payment authority after partner handoff
+
+- Restricted the clinic-specific mark-paid branch to referrals with both `centerId` and `labId` unset. A clinic may not mark an already partner-assigned referral paid; the assigned diagnostic center/lab must use its own active partner workspace and `billing.manage`.
+- E2E now asserts the clinic originator receives 403 on a partner-assigned referral, while a dedicated clinic-only referral can be paid by its clinic owner. The clinic scenario checks exact persisted amount, clinic ownership, single audit event and idempotent 409 on duplicate collection.
+- The E2E scenario cleans its synthetic referral and associated audit records in `finally`. No real data/PHI or production environment is involved.
+
+
+- Added exact active-clinic-context enforcement to the clinic-only mark-paid path, not just membership and clinic-scoped permissions. Clinic cashier E2E now switches into the matching canonical clinic context and checks the token claims before payment; the same token is denied on a partner-assigned referral.
+
+
+## 2026-12-19 — Settlement privacy and idempotent invoice audit
+
+- Settlement payment endpoint now maps known domain outcomes to safe 400/404/409 responses and returns a generic 500 for unknown provider/DB exceptions; raw error.message is not sent to clients.
+- The settlement payment-request audit event is now idempotent across retries/concurrency, using a unique deterministic IdempotencyRecord key and transactional audit write. Non-unique persistence failures still surface as safe 500.
+- Added E2E tenant isolation: center owner sees own CENTER settlement only, cannot widen scope by query parameters, and cannot issue a payment link for a LAB settlement from another organization (404). Asserts no Payment/settlement-payment reservation was created; synthetic rows are cleaned.
+- No real Kaspi gateway call, production payment or partner settlement was performed.
+
+
+## 2026-12-20 — Supplier workspace insight privacy and seller-scoped demand aggregation
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Found that order-derived supplier insights (demand growth and open returns/disputes) were returned to every active supplier member without requiring effective `orders.read`; this affected both the standalone insights endpoint and dashboard-embedded insights.
+- Added a shared server-side insight projection. Catalogue-only sellers retain stock, price, rating and promotion recommendations; demand and open-return signals require `orders.read`. Effective organization-scoped ALLOW/DENY overrides are respected, with DENY precedence.
+- Replaced the demand calculation's broad date-only order reads with supplier-scoped candidate selection based on persisted order-line seller identity, preserving the existing legacy ownership fallback. The candidate query is bounded to the 28-day comparison window and deliberately omits the 200-order dashboard limit.
+- ORM demand reads select only order items, creation time and the legacy supplier owner; buyer and clinic identity fields are not selected. Individual lines are rechecked against seller snapshot/order owner before their quantities contribute to a supplier's metrics.
+- Added regression coverage for role projection, dashboard projection, endpoint wiring, date-window query options and removal of the broad date-only order reads.
+- Source changes committed as `3da2e72f4cc57b32aa9d03f9aee3065842b07822`; tests and CI have intentionally not been run yet, in accordance with the current implementation block.
+- RB-035 remains OPEN; this is a focused source-level hardening, not certification of the full role/tenant/branch/session/mutation matrix. No production/staging data, PHI, payment provider, deployment or main-branch write was involved.
+
+
+## 2026-12-20 — Branch billing target resolution and live partner membership
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Branch billing quote and branch creation now derive the target organization type from the active canonical Organization row, rather than the caller's currently selected JWT workspace. Clinic subscription lookup uses that row's `originalId`; partner laboratory billing distinguishes medical vs dental lab using canonical organization settings.
+- Organization-scoped clinic branch creation persists the canonical clinic ID even when the client supplies only `organizationId`, preventing the new branch from being stored as a non-clinic branch.
+- Partner branch assignment now requires a Person with an active `person_roles` row in the exact target organization. A retained Person identity used for history is no longer treated as proof of current membership.
+- Partner branch roster reads also filter through the exact active organization-role relationship so stale branch-member rows for offboarded staff are not disclosed.
+- Added regression coverage for target-organization pricing, laboratory type resolution and active-membership filtering. Tests and CI remain deferred to the consolidated verification stage.
+- The changes are focused RB-035/RB-branch billing hardening; the global authorization matrix and full concurrency/monetization acceptance remain OPEN. No production data, PHI, payment, deployment or main-branch write was performed.
+
+
+## 2026-12-20 — Live branch assignment resolution
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Replaced branch directory filtering by JWT `branchIds` with a live query through the signed-in user's active organization-scoped Person and active BranchMember rows.
+- The lookup is constrained to the requested canonical organization and only active branches. Revoked branch assignments and offboarded organization members no longer remain visible merely because the caller still holds an unexpired token containing an old branch ID.
+- Organization-wide branch managers retain their effective `staff.read` visibility; scoped users remain restricted to current branch assignments. No change to the explicit Super Admin policy.
+- Updated route contract coverage. Tests/CI remain deferred to the consolidated verification stage.
+
+
+## 2026-12-20 — Branch-scoped staff roster read access
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Separated organization-wide branch administration from branch-scoped staff visibility. A partner role whose canonical registry scope is `BRANCH` and whose effective organization policy grants `staff.read` may now read the staff roster only for a branch with a live active `BranchMember` assignment in that exact organization.
+- The exact branch is revalidated server-side through the current Person → BranchMember relationship and an active branch relation; stale JWT branch hints are not trusted.
+- Creating/updating/archiving branches, changing the default branch, and assigning/enabling/disabling/removing members remain restricted to organization owner/admin plus effective `staff.write` or `staff.manage`. Non-branch partner roles and roles without effective `staff.read` remain denied.
+- Added route-level contract coverage. Runtime tests and CI are still deferred to the consolidated verification block.
+
+
+## 2026-12-20 — Recovery from revoked organization and branch context
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- The authentication middleware previously rejected even `/iam/me/contexts` and `/iam/switch-context` when an access token retained a branch that had since been unassigned. Added a recovery-only path: identity/context recovery may continue without restoring the stale selected branch; all operational routes still return 403.
+- The same recovery boundary now covers a tenant token whose organization-scoped PersonRole has been revoked. Recovery endpoints can return the caller to the global identity layer so they can choose another active workspace; the revoked organization is not hydrated into request permissions.
+- Branch membership and organization manager checks remain live and unchanged for ordinary requests. Recovery routes do not set `effectiveBranchId` unless current membership or organization-manager authority still exists.
+- Added focused policy tests for revoked branch access, live assignment, organization manager access, and recovery-only route guards. No test runner/CI executed in this implementation block.
+
+
+## 2026-12-20 — Canonical organization-wide branch scope alignment
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Aligned branch selection and auth middleware with the canonical partner role registry. Roles marked `ORGANIZATION` (including diagnostic/lab finance and quality roles) can carry an active branch context across the organization; `BRANCH` roles still require a live BranchMember assignment; `ASSIGNED`/`OWN` roles still cannot switch to a general branch workspace.
+- The branch list endpoint now reads all scoped PersonRole rows for the exact active organization so multi-role users receive cumulative scope rather than whichever row happened to be returned first. Organization-scope finance/quality users can view the branch directory needed to select a work location; owner/admin directory visibility still respects effective `staff.read` and explicit DENY behavior.
+- Resource-level permissions remain authoritative. Organization branch scope does not grant patient, finance, staff, billing, or diagnostic permissions by itself; it only resolves the branch allow-list used by downstream tenant routes.
+- Added regression coverage for canonical role scopes and branch directory alignment. No tests/build/CI have been executed in this implementation block.
+
+
+## 2026-12-20 — Canonical/legacy clinic branch inventory and billing parity
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Canonical Clinic workspaces now include legacy branches whose `organization_id` is still null but whose `clinic_id` matches the canonical Organization's `originalId`. The directory and live BranchMember filter use the same tenant predicate.
+- Active branch counts used by clinic billing quotes and canonical branch creation include both canonical organization-owned rows and legacy clinic rows. This prevents under-counted branch subscription charges and quota bypass during staged migration.
+- The first-branch default calculation now recognizes legacy clinic rows and will not create a second default branch in the same clinic.
+- The last-active-default-branch guard counts the full clinic set, including legacy rows, so it does not block a valid archive or allow a clinic to lose its only active default due to split ownership fields.
+- Partner non-clinic organizations retain the existing organization_id-only scope. Source/contract coverage added; tests and CI are deferred.
+
+
+## 2026-12-20 — Legacy clinic membership assignment compatibility
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- During canonical/legacy branch directory reads, merge current active `ClinicMember.branch_id` assignments with canonical `BranchMember` assignments. This keeps older clinic memberships selectable while their assignment rows are migrated, but only when the branch belongs to the exact canonical clinic (by organization ID or null-organization legacy mapping) and remains active.
+- Renamed the branch alias in the first-default SQL predicate to avoid using a potentially keyword-like identifier.
+- Partner non-clinic tenant behavior is unchanged. Tests/CI remain deferred.
+
+
+## 2026-12-20 — Branch workspace entry separated from staff roster permission
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- The branch workspace context endpoint now authorizes by canonical scope: organization-scope roles may open an active branch in their own organization; branch-scope roles may open only a branch with a live active BranchMember assignment. Assigned-task/own-scope roles remain outside general branch workspaces.
+- Removed the unrelated `staff.read` requirement from workspace entry. Operators, technicians and branch managers can select their authorized operational context without receiving staff roster visibility.
+- The team roster endpoint remains separate and still requires effective `staff.read`; branch mutations remain restricted to organization owner/admin and effective `staff.write`/`staff.manage`.
+- Legacy clinic workspace entry continues to use clinic scope authorization, without requiring staff roster permissions.
+- Added focused contract coverage; no tests/build/CI executed.
+
+
+## 2026-12-20 — Multi-role branch roster authorization
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Branch roster authorization now evaluates every active organization-scoped PersonRole for the exact user and organization. It no longer depends on whichever non-owner role happens to be selected by the compatibility membership query.
+- A mixed-role user with at least one canonical `BRANCH` role and effective `staff.read` can read only the exact branch where a live active BranchMember assignment exists. An organization owner/admin role remains organization-wide. Mutations still require owner/admin plus effective staff.write/staff.manage.
+- Permission resolution continues to use the existing scoped resolver, preserving DENY precedence. This change only makes scope resolution cumulative; it does not create new permissions.
+- Added regression source-contract coverage. Tests/build/CI remain deferred.
+
+
+## 2026-12-20 — Explicit branch selection for multi-branch partner roles
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- The IAM workspace context read model no longer attaches an arbitrary first BranchMember to a branch-scoped partner role. Exactly one active assignment is an unambiguous hint; zero or multiple assignments set `branchSelectionRequired`.
+- An existing authenticated branch selection remains authoritative and clears the pending-selection marker only when the selected active branch belongs to the same organization.
+- WorkspaceSwitcher now loads the selected target organization's branch directory when a context requires explicit selection. It does not replace the current token or workspace until the user selects a currently permitted branch.
+- The same branch picker handles no-assignment cases with an actionable message instead of making a blind switch request or displaying an arbitrary branch. After selection it switches context, updates the workspace cache and navigates to the target workspace.
+- Added context-builder and frontend contract coverage for zero, one and multiple branch assignments. Tests/build/CI remain deferred to the consolidated verification stage.
+
+
+## 2026-12-20 — IAM active-context fallback branch selection parity
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Hardened the fallback context reconstruction path used when a canonical workspace is present in the JWT but was not emitted by the normal context merger. It now carries every active canonical organization role rather than an arbitrary first role.
+- The fallback attaches an implicit branch only when exactly one active, organization-matching BranchMember exists. Zero or multiple assignments carry `branchSelectionRequired`, matching the primary context builder and the WorkspaceSwitcher explicit-selection flow.
+- This closes the alternate read-model path that could otherwise reintroduce the arbitrary-first-branch behavior after it was removed from the main context builder.
+- Added source-contract coverage. Tests/build/CI remain deferred.
+
+
+## 2026-12-20 — Canonical clinic branch scope integration
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Expanded the canonical Clinic branch resolver with an explicit directory mode: multi-assigned BRANCH roles can enumerate all current BranchMember branches without an implicit branch selection; ASSIGNED clinical roles do not receive the general branch directory.
+- The resolver now returns an explicit `canManageBranches` capability. Canonical owner/director/admin can manage branches; organization-scope Accountant can read branch/billing context where `billing.read` permits but cannot administer branches.
+- Canonical Clinic branch allow-lists include migration-era rows where `organization_id IS NULL` and `clinic_id` maps to the canonical Organization originalId.
+- Workspace hint selection now reads the canonical Clinic role registry as well as partner roles. Clinic manager/cashier/receptionist roles require real BranchMember selection; clinic accountant/owner remain organization scope; doctor/assistant remain assigned scope.
+- IAM fallback context rebuilding now recognizes canonical clinic role keys, preserving the same branch selection behavior as the primary context builder.
+- Source-level regression coverage added; tests/build/CI not run.
+
+
+## 2026-12-20 — Canonical Clinic branch route authority
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Canonical Clinic branch operations now use `resolveClinicBranchAccess`, which validates the exact canonical Organization, active PersonRole, effective role and current BranchMember assignment. Legacy `ClinicMember` is used only if no canonical Organization exists.
+- Branch-level authorization distinguishes scope from mutation capability: owner/director/admin may administer branches; accountant may access organization-level billing where `billing.read` permits, but cannot mutate branches or team assignments.
+- Branch workspace and team-roster authorization receive the caller's effective role. Canonical team roster reads join active organization PersonRole rows with BranchMember and display all canonical role keys.
+- Canonical Clinic assignment and status routes accept an active Person-only employee; they do not require a redundant legacy ClinicMember row. Dual-write synchronization remains when a legacy row exists.
+- Canonical Clinic branch directory now resolves clinic role scopes, including multiple BranchMember assignments, while legacy clinic directory continues on its compatibility path.
+- Explicit `clinicId` directory requests resolve only to their matching canonical Organization when one exists.
+- Billing quote now uses organization scope plus effective billing permission, not an Owner/Admin name check. This does not grant team or branch mutation capability.
+- Added source-contract coverage. Runtime tests/build/CI have not been executed.
+
+
+## 2026-12-20 — Clinic assignment migration fallback and error boundary
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Canonical Clinic BRANCH/ASSIGNED scope reads prefer active BranchMember rows. Only when none exist do they consult the caller's legacy ClinicMember.branchId, and then verify the target Branch is active and maps to the same canonical Organization or legacy clinicId.
+- Organization-scope roles never use the legacy single-branch fallback. Multiple canonical assignments remain cumulative and never collapse to an arbitrary branch.
+- Moved explicit clinicId-to-Organization resolution inside the branch-list route's try/catch so a database lookup failure is handled by the route's normal error response rather than an unhandled rejection.
+- Added focused source/test coverage. No test runner executed.
+
+
+## 2026-12-20 — Offboarding cleanup and exact branch roster tenant scope
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Split active membership resolution from retained Person identity resolution. New branch assignments and workspace access still require an active organization PersonRole; disabling or unassigning an existing BranchMember can resolve a retained Person after offboarding so managers can clean stale assignments.
+- Applied cleanup behavior to canonical Clinic and partner branch status/remove routes. The actor still needs live branch-management authority; this does not reactivate the target employee's role.
+- Canonical clinic and partner roster queries now constrain each Person's `organization_id` to the exact branch tenant in addition to checking active BranchMember and organization-scoped PersonRole.
+- Corrected nullable Prisma `Person.userId` typing in the ClinicBranchAccess legacy-assignment fallback and updated resolver return-shape tests for the explicit `canManageBranches` field.
+- Runtime tests/build/CI remain deferred to consolidated verification.
+
+
+## 2026-12-20 — Canonical Clinic branch creation and code uniqueness
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- ClinicId-only branch creation requests now resolve the canonical Organization before selecting the authorization path. Canonical clinics no longer fall through to the legacy ClinicMember-only create route just because the client omitted organizationId.
+- Canonical Clinic branch creation uses `resolveClinicBranchAccess` and its explicit `canManageBranches` capability plus effective `staff.write`; partner organization creation retains its existing organization-level policy.
+- Branch code uniqueness checks now span both canonical organization-owned rows and legacy clinicId-owned rows, including edits to old rows. This prevents duplicate codes during the staged ownership migration.
+- Added source-contract coverage. Runtime tests/build/CI remain deferred.

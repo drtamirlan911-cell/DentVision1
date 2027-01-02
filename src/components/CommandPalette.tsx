@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
   Search, ArrowRight, Calendar, Users, ShoppingCart, GraduationCap,
   BarChart3, Bot, FileText, Settings, Stethoscope, Package, CreditCard,
@@ -34,6 +34,7 @@ export function CommandPalette({ open, onClose, onAIQuery }: CommandPaletteProps
   const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const iam = useIam()
+  const prefersReducedMotion = useReducedMotion()
 
   const categories = [
     { id: 'all', label: 'Все' },
@@ -149,18 +150,19 @@ export function CommandPalette({ open, onClose, onAIQuery }: CommandPaletteProps
       {open && (
         <>
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.12 }}
             className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm"
             onClick={onClose}
           />
           <div className="fixed inset-0 z-[101] flex items-start justify-center pt-[10vh] px-3">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: -10 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.98, y: -6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -10 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: -6 }}
+              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               className="w-full max-w-xl bg-surface-1 border border-bdr-subtle rounded-2xl shadow-2xl overflow-hidden"
             >
               {/* Search Bar Input */}

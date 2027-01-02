@@ -1,5 +1,6 @@
 import { test, expect, request as apiRequest, type APIRequestContext } from '@playwright/test';
 import { cleanupTestClinic, cleanupTestUser, prisma } from '../helpers/db';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -41,6 +42,7 @@ test.describe('Clinic invitation lifecycle', () => {
     const ownerBody = await ownerRegistration.json();
     const ownerToken = ownerBody.data?.accessToken || ownerBody.accessToken;
     expect(ownerToken).toBeTruthy();
+    await acceptRequiredPlatformConsents(api, BASE_URL, ownerToken);
     const ownerHeaders = { Authorization: `Bearer ${ownerToken}` };
 
     const createClinic = await api.post(`${BASE_URL}/api/auth/clinics`, {
@@ -76,6 +78,7 @@ test.describe('Clinic invitation lifecycle', () => {
     expect(adminLogin.status()).toBe(200);
     const adminBody = await adminLogin.json();
     const adminToken = adminBody.data?.accessToken || adminBody.accessToken;
+    await acceptRequiredPlatformConsents(api, BASE_URL, adminToken);
     const adminHeaders = { Authorization: `Bearer ${adminToken}` };
     const ownerInviteCode = (await ownerDelegatedInvite.json()).data.code;
     const existingMemberJoin = await api.post(`${BASE_URL}/api/auth/join-clinic`, {
@@ -105,6 +108,7 @@ test.describe('Clinic invitation lifecycle', () => {
     expect(wrongRegistration.status()).toBe(201);
     const wrongBody = await wrongRegistration.json();
     const invitedToken = wrongBody.data?.accessToken || wrongBody.accessToken;
+    await acceptRequiredPlatformConsents(api, BASE_URL, invitedToken);
     const emailMismatch = await api.post(`${BASE_URL}/api/auth/join-clinic`, {
       headers: { Authorization: `Bearer ${invitedToken}` },
       data: { code: wrongCode },

@@ -3,7 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { authenticate } from '../../middleware/auth.js';
 import prisma from '../../lib/prisma.js';
 import { writeAuditLog } from './legal.audit.js';
-import { onboardPartner, buildDocumentContent } from './legal.service.js';
+import { createDraftDocumentsForPartner, normalizePartnerLegalDetails } from './legal.service.js';
+import { normalizeKazakhstanLegalIdentifiers } from './kazakhstanLegalIdentifiers.js';
 import { ensureLegalTrustPackage, getLegalPartnerForContext } from './legal.trust.service.js';
 import { resolveAnyClinicMembership } from '../../lib/orgContext.js';
 import { hasOrganizationLegalOwnerAuthority } from '../../lib/organizationLegalAccess.js';
@@ -76,7 +77,7 @@ async function resolveRequestPartner(req: any) {
 
 router.post('/onboard', async (req: any, res, next) => {
   try {
-    const { partner: existing, organizationId } = await resolveRequestPartner(req);
+    const { organizationId } = await resolveRequestPartner(req);
     if (!organizationId) {
       return res.status(400).json({ ok: false, error: 'Выберите рабочую организацию перед оформлением юридического пакета.' });
     }
@@ -86,33 +87,68 @@ router.post('/onboard', async (req: any, res, next) => {
     if (!(await hasOrganizationLegalOwnerAuthority(req.user.id, organization.id, organization.type))) {
       return res.status(403).json({ ok: false, error: 'Юридический пакет может просматривать и создавать только уполномоченный владелец организации', code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED' });
     }
-    if (existing) return res.json({ ok: true, data: existing });
-
-    const clinic = organization.originalType === 'Clinic' && organization.originalId
-      ? await prisma.clinic.findUnique({ where: { id: organization.originalId } })
-      : null;
-    const defaultName = organization.name || clinic?.name || `${req.user.firstName} ${req.user.lastName}`;
 
     const legalPartnerType = legalPartnerTypeForOrganization(organization);
     if (!legalPartnerType) {
       return res.status(422).json({ ok: false, error: 'Для этого типа организации пока не настроен юридический профиль', code: 'LEGAL_ORGANIZATION_TYPE_UNSUPPORTED' });
     }
-    const partner = await ensureLegalTrustPackage({
+    const legalName = String(req.body?.legalName || '').trim();
+    const director = String(req.body?.director || '').trim();
+    const address = String(req.body?.address || '').trim();
+    if (!legalName || !director || !address) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Укажите юридическое наименование, фактического руководителя/подписанта и юридический адрес.',
+        code: 'LEGAL_REQUIRED_FIELDS_MISSING',
+      });
+    }
+    const identifiers = normalizeKazakhstanLegalIdentifiers({
+      bin: req.body?.bin,
+      iban: req.body?.iban,
+      email: req.body?.email || organization.email || req.user.email,
+    });
+    if (identifiers.ok === false) {
+      return res.status(400).json({ ok: false, error: identifiers.error, code: identifiers.code });
+    }
+
+    const legalPackage = await ensureLegalTrustPackage({
       userId: req.user.id,
       organizationId,
       type: legalPartnerType,
-      legalName: req.body.legalName || defaultName,
-      bin: req.body.bin || organization.taxId || '',
-      director: req.body.director || `${req.user.firstName} ${req.user.lastName}`,
-      address: req.body.address || organization.address || '',
-      iban: req.body.iban || '',
-      phone: req.body.phone || organization.phone || '',
-      email: req.body.email || organization.email || req.user.email,
+      legalName,
+      bin: identifiers.bin,
+      director,
+      address,
+      iban: identifiers.iban,
+      phone: req.body?.phone || organization.phone || '',
+      email: identifiers.email,
+      legalDetails: normalizePartnerLegalDetails(req.body?.legalDetails),
     });
-    res.json({ ok: true, data: partner });
+    if (legalPackage.unsupportedType) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для этого типа юридического профиля не настроен перечень обязательных документов.',
+        code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+      });
+    }
+    if (legalPackage.missingTypes.length) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Юридический профиль не создан: не опубликованы все обязательные шаблоны.',
+        code: 'LEGAL_TEMPLATES_MISSING',
+        missingTypes: legalPackage.missingTypes,
+      });
+    }
+    if (!legalPackage.partner) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Не удалось сформировать полный юридический пакет организации.',
+        code: 'LEGAL_PACKAGE_INCOMPLETE',
+      });
+    }
+    return res.json({ ok: true, data: legalPackage });
   } catch (err) { next(err); }
 });
-
 router.use(async (req: any, res, next) => {
   try {
     const { partner, organizationId } = await resolveRequestPartner(req);
@@ -127,45 +163,11 @@ router.use(async (req: any, res, next) => {
 
 router.get('/documents', async (req: any, res, next) => {
   try {
-    let docs = await prisma.legalDocument.findMany({
-      where: { partnerId: req.partner.id },
-      include: { template: true, versions: { orderBy: { version: 'desc' }, take: 1 } },
-      orderBy: { createdAt: 'desc' },
-    });
-    const hasRaw = (c: string) => /\{\{\w+\}\}/.test(c);
-    const partner = req.partner;
-    for (const doc of docs) {
-      if (hasRaw(doc.content)) {
-        const vars: Record<string, any> = {
-          PartnerName: partner.legalName || '',
-          PartnerBIN: partner.bin || '',
-          PartnerDirector: partner.director || '',
-          PartnerAddress: partner.address || '',
-          PartnerIBAN: partner.iban || '',
-          PartnerPhone: partner.phone || '',
-          PartnerEmail: partner.email || '',
-          ContractNumber: doc.documentNumber,
-          DocumentNumber: doc.documentNumber,
-        };
-        const type = partner.type;
-        const prefix = type === 'CLINIC' || type === 'CORPORATE' ? 'Clinic' : 'Partner';
-        vars[`${prefix}Name`] = partner.legalName || '';
-        vars[`${prefix}BIN`] = partner.bin || '';
-        vars[`${prefix}Director`] = partner.director || '';
-        vars[`${prefix}Address`] = partner.address || '';
-        vars[`${prefix}IBAN`] = partner.iban || '';
-        vars[`${prefix}Phone`] = partner.phone || '';
-        vars[`${prefix}Email`] = partner.email || '';
-        vars.ClinicIBAN = partner.iban || '';
-        vars.ClinicDirectorTitle = 'Директор';
-        const content = await buildDocumentContent(doc.templateId, vars);
-        await prisma.legalDocument.update({ where: { id: doc.id }, data: { content } });
-        await prisma.legalDocumentVersion.create({
-          data: { documentId: doc.id, version: doc.version + 1, content, status: 'DRAFT', changelog: 'Auto-regenerated', createdBy: req.user.id },
-        });
-      }
-    }
-    docs = await prisma.legalDocument.findMany({
+    if (!(await requireLegalOwner(req, res))) return;
+    // GET must be read-only: never re-render, mutate a legal document or create
+    // a version as a side effect of opening the documents list. Explicit
+    // regeneration remains a separate owner-only POST action.
+    const docs = await prisma.legalDocument.findMany({
       where: { partnerId: req.partner.id },
       include: { template: true, versions: { orderBy: { version: 'desc' }, take: 1 } },
       orderBy: { createdAt: 'desc' },
@@ -179,52 +181,40 @@ router.post('/documents/regenerate', async (req: any, res, next) => {
     if (!(await requireLegalOwner(req, res))) return;
     const partner = await prisma.legalPartner.findUnique({ where: { id: req.partner.id } });
     if (!partner) return res.status(404).json({ ok: false, error: 'Partner not found' });
-    const docs = await prisma.legalDocument.findMany({ where: { partnerId: req.partner.id } });
-    const updated: any[] = [];
-    for (const doc of docs) {
-      const vars: Record<string, any> = {
-        PartnerName: partner.legalName || '',
-        PartnerBIN: partner.bin || '',
-        PartnerDirector: partner.director || '',
-        PartnerAddress: partner.address || '',
-        PartnerIBAN: partner.iban || '',
-        PartnerPhone: partner.phone || '',
-        PartnerEmail: partner.email || '',
-      };
-      const type = partner.type;
-      const prefix = type === 'CLINIC' || type === 'CORPORATE' ? 'Clinic'
-        : type === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
-        : type === 'LABORATORY' ? 'Laboratory'
-        : type === 'LECTURER' ? 'Lecturer'
-        : 'Partner';
-      vars[`${prefix}Name`] = partner.legalName || '';
-      vars[`${prefix}BIN`] = partner.bin || '';
-      vars[`${prefix}Director`] = partner.director || '';
-      vars[`${prefix}Address`] = partner.address || '';
-      vars[`${prefix}IBAN`] = partner.iban || '';
-      vars[`${prefix}Phone`] = partner.phone || '';
-      vars[`${prefix}Email`] = partner.email || '';
-      vars.ClinicIBAN = partner.iban || '';
-      vars.ClinicBank = '';
-      vars.ClinicBIC = '';
-      vars.ContractNumber = doc.documentNumber;
-      vars.DocumentNumber = doc.documentNumber;
-      vars.Subscription = '';
-      vars.ClinicLicense = '';
-      vars.ClinicDirectorTitle = 'Директор';
-      const content = await buildDocumentContent(doc.templateId, vars);
-      await prisma.legalDocument.update({ where: { id: doc.id }, data: { content } });
-      await prisma.legalDocumentVersion.create({
-        data: { documentId: doc.id, version: doc.version + 1, content, status: 'DRAFT', changelog: 'Content regenerated with partner data', createdBy: req.user.id },
+
+    const result = await createDraftDocumentsForPartner(partner, req.user.id);
+    if (result.unsupportedType) {
+      return res.status(422).json({
+        ok: false,
+        error: 'Для этого типа юридического профиля не настроен перечень обязательных документов.',
+        code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
       });
-      updated.push({ id: doc.id, documentNumber: doc.documentNumber });
     }
-    res.json({ ok: true, data: updated });
+    if (result.missingTypes.length) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Не все утверждённые шаблоны опубликованы. Старые версии договоров не изменены.',
+        code: 'LEGAL_TEMPLATES_MISSING',
+        missingTypes: result.missingTypes,
+      });
+    }
+
+    // Each returned row is a new DRAFT document with its own immutable v1
+    // snapshot. Existing published/signed documents and their history stay intact.
+    return res.status(201).json({
+      ok: true,
+      data: {
+        documents: result.documents,
+        createdCount: result.documents.length,
+        preservedExistingVersions: true,
+      },
+    });
   } catch (err) { next(err); }
 });
 
 router.get('/documents/:id', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const doc = await prisma.legalDocument.findFirst({
       where: { id: req.params.id, partnerId: req.partner.id },
       include: { template: true, versions: { orderBy: { version: 'desc' } }, auditLogs: { orderBy: { createdAt: 'desc' }, take: 10 } },
@@ -255,21 +245,21 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
       return res.status(400).json({ ok: false, error: `Заполните реквизиты: ${missing.map(k => labels[k] || k).join(', ')}` });
     }
 
-    // Temporary signing layer until Kazakhstan EDS/NCA is connected.
-    // This is an auditable electronic acceptance record, NOT a Kazakhstan EDS.
-    // The provider abstraction can later replace this evidence without changing
-    // the Contract/Consent workflow.
-    const signedAt = new Date();
+    // This endpoint records an explicit in-platform acknowledgement only.
+    // It must never write ecpStatus='signed', publish a legal document, or
+    // satisfy an EDS-based verification requirement. Real EDS will be handled
+    // by a verified NCALayer / eGov integration and its server callback.
+    const acknowledgedAt = new Date();
     const nonce = randomBytes(24).toString('hex');
     const evidencePayload = [
-      'DentVision-Electronic-Acceptance-v1',
+      'DentVision-Acknowledgement-Only-v1',
       doc.id,
       String(doc.version),
       req.partner.id,
       req.legalOrganizationId || '',
       req.user?.id || '',
       req.user?.email || '',
-      signedAt.toISOString(),
+      acknowledgedAt.toISOString(),
       req.ip || '',
       req.headers['user-agent'] || '',
       nonce,
@@ -277,34 +267,19 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
     ].join('|');
     const evidenceHash = createHash('sha256').update(evidencePayload, 'utf8').digest('hex');
 
-    const updated = await prisma.legalDocument.update({
-      where: { id: doc.id },
-      data: {
-        status: 'PUBLISHED',
-        approvedBy: req.user?.id,
-        ecpSignedAt: signedAt,
-        ecpStatus: 'signed',
-        ecpProvider: 'DentVision Electronic Acceptance',
-        ecpSignature: evidenceHash,
-      },
-    });
-    await prisma.legalDocumentVersion.create({
-      data: { documentId: doc.id, version: doc.version + 1, content: doc.content, status: 'PUBLISHED', changelog: 'Подписан электронным подтверждением DentVision; EDS pending', createdBy: req.user?.id },
-    });
     await writeAuditLog({
       documentId: doc.id,
-      action: 'STATUS_CHANGED',
+      action: 'OWNER_ACKNOWLEDGEMENT_EDS_PENDING',
       fromStatus: doc.status,
-      toStatus: 'PUBLISHED',
+      toStatus: doc.status,
       fromVersion: doc.version,
-      toVersion: doc.version + 1,
+      toVersion: doc.version,
       diff: {
-        signed: true,
-        signatureMethod: 'DENTVISION_ELECTRONIC_ACCEPTANCE',
+        acknowledged: true,
+        signatureMethod: 'DENTVISION_ACKNOWLEDGEMENT_ONLY',
         assuranceLevel: 'L1',
-        provider: 'DentVision Electronic Acceptance',
         evidenceHash,
-        signedAt: signedAt.toISOString(),
+        acknowledgedAt: acknowledgedAt.toISOString(),
         organizationId: req.legalOrganizationId || null,
         signerUserId: req.user?.id || null,
         signerEmail: req.user?.email || null,
@@ -315,17 +290,19 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
       },
       performedBy: req.user?.id,
     });
-    res.json({
+    res.status(202).json({
       ok: true,
       data: {
-        ...updated,
+        acknowledged: true,
+        documentId: doc.id,
+        documentStatus: doc.status,
         signature: {
-          method: 'DENTVISION_ELECTRONIC_ACCEPTANCE',
+          method: 'DENTVISION_ACKNOWLEDGEMENT_ONLY',
           assuranceLevel: 'L1',
           evidenceHash,
-          signedAt,
+          acknowledgedAt,
           edsStatus: 'PENDING_INTEGRATION',
-          legalNote: 'Это электронное подтверждение внутри DentVision, а не ЭЦП Казахстана.',
+          legalNote: 'Зафиксировано только ознакомление внутри DentVision. Документ не подписан ЭЦП НУЦ РК и не считается исполненным для юридической верификации организации.',
         },
       },
     });
@@ -334,6 +311,7 @@ router.post('/documents/:id/sign', async (req: any, res, next) => {
 
 router.get('/partner', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const partner = await prisma.legalPartner.findUnique({
       where: { id: req.partner.id },
       select: { id: true, legalName: true, bin: true, director: true, address: true, iban: true, phone: true, email: true, type: true, plan: true },
@@ -345,18 +323,118 @@ router.get('/partner', async (req: any, res, next) => {
 router.put('/partner', async (req: any, res, next) => {
   try {
     if (!(await requireLegalOwner(req, res))) return;
-    const allowed = ['legalName', 'bin', 'director', 'address', 'iban', 'phone', 'email'];
-    const updates: Record<string, any> = {};
-    for (const key of allowed) {
-      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    const current = await prisma.legalPartner.findUnique({ where: { id: req.partner.id } });
+    if (!current) return res.status(404).json({ ok: false, error: 'Legal partner profile not found' });
+
+    const body = req.body || {};
+    const legalName = String(body.legalName ?? current.legalName ?? '').trim();
+    const director = String(body.director ?? current.director ?? '').trim();
+    const address = String(body.address ?? current.address ?? '').trim();
+    const phone = String(body.phone ?? current.phone ?? '').trim();
+    const identifiers = normalizeKazakhstanLegalIdentifiers({
+      bin: body.bin ?? current.bin ?? '',
+      iban: body.iban ?? current.iban ?? '',
+      email: body.email ?? current.email ?? '',
+    });
+    if (!legalName || !director || !address) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Заполните юридическое наименование, руководителя и юридический адрес.',
+        code: 'LEGAL_REQUIRED_FIELDS_MISSING',
+      });
     }
-    const partner = await prisma.legalPartner.update({ where: { id: req.partner.id }, data: updates });
-    res.json({ ok: true, data: partner });
+    if (identifiers.ok === false) {
+      return res.status(400).json({ ok: false, error: identifiers.error, code: identifiers.code });
+    }
+
+    const updates = {
+      legalName,
+      bin: identifiers.bin,
+      director,
+      address,
+      iban: identifiers.iban,
+      phone: phone || null,
+      email: identifiers.email || null,
+      ...(body.legalDetails && typeof body.legalDetails === 'object' && !Array.isArray(body.legalDetails)
+        ? { legalDetails: { ...normalizePartnerLegalDetails(current.legalDetails), ...normalizePartnerLegalDetails(body.legalDetails) } }
+        : {}),
+    };
+    const changedFields = Object.keys(updates).filter((key) => key === 'legalDetails'
+      ? JSON.stringify((current as any)[key] ?? {}) !== JSON.stringify((updates as any)[key] ?? {})
+      : String((current as any)[key] ?? '') !== String((updates as any)[key] ?? ''),
+    );
+
+    if (changedFields.length === 0) {
+      return res.json({
+        ok: true,
+        data: { partner: current, documents: [], unchanged: true },
+      });
+    }
+
+    const partner = await prisma.$transaction(async (tx) => {
+      const updated = await tx.legalPartner.update({
+        where: { id: current.id },
+        data: updates,
+      });
+
+      // Keep the organization's legal identity in step with the scoped legal
+      // partner profile. Display name remains an operational field.
+      if (req.legalOrganizationId) {
+        await tx.organization.updateMany({
+          where: { id: req.legalOrganizationId, archivedAt: null },
+          data: {
+            taxId: updated.bin,
+            address: updated.address,
+            phone: updated.phone,
+            email: updated.email,
+          },
+        });
+      }
+      return updated;
+    });
+
+    const draftResult = await createDraftDocumentsForPartner(partner, req.user.id);
+    if (draftResult.unsupportedType) {
+      return res.status(200).json({
+        ok: true,
+        data: {
+          partner,
+          documents: [],
+          missingTypes: [],
+          code: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED',
+          warning: 'Реквизиты сохранены, но для этого типа партнёра пока нет утверждённой матрицы шаблонов.',
+        },
+      });
+    }
+    if (draftResult.missingTypes.length) {
+      return res.status(200).json({
+        ok: true,
+        data: {
+          partner,
+          documents: [],
+          missingTypes: draftResult.missingTypes,
+          code: 'LEGAL_TEMPLATES_MISSING',
+          warning: 'Реквизиты сохранены. Новые черновики не созданы, поскольку отсутствуют опубликованные утверждённые шаблоны.',
+        },
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      data: {
+        partner,
+        documents: draftResult.documents,
+        changedFields,
+        preservedExistingVersions: true,
+        reapprovalRequired: draftResult.documents.length > 0,
+      },
+    });
   } catch (err) { next(err); }
 });
 
 router.get('/invoices', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const invoices = await prisma.legalInvoice.findMany({
       where: { partnerId: req.partner.id },
       orderBy: { createdAt: 'desc' },
@@ -367,6 +445,7 @@ router.get('/invoices', async (req: any, res, next) => {
 
 router.get('/documents/:id/export', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const doc = await prisma.legalDocument.findFirst({
       where: { id: req.params.id, partnerId: req.partner.id },
     });
@@ -380,6 +459,7 @@ router.get('/documents/:id/export', async (req: any, res, next) => {
 
 router.get('/history', async (req: any, res, next) => {
   try {
+    if (!(await requireLegalOwner(req, res))) return;
     const logs = await prisma.legalAuditLog.findMany({
       where: { document: { partnerId: req.partner.id } },
       include: { document: { select: { documentNumber: true } } },

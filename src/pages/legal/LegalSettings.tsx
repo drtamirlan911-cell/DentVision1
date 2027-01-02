@@ -7,10 +7,14 @@ import { apiRequest } from '../../utils/api';
 import { Scale, Save } from 'lucide-react';
 
 const FIELDS = [
-  { key: 'PlatformName', label: 'Наименование платформы' },
-  { key: 'PlatformDirector', label: 'ФИО Директора' },
+  { key: 'PlatformName', label: 'Название продукта / бренда' },
+  { key: 'PlatformLegalName', label: 'Полное юридическое наименование оператора' },
+  { key: 'PlatformDirector', label: 'ФИО директора / уполномоченного лица' },
+  { key: 'PlatformDirectorTitle', label: 'Должность подписанта' },
+  { key: 'PlatformDirectorDoc', label: 'Основание полномочий подписанта' },
   { key: 'PLATFORM_BIN', label: 'БИН' },
   { key: 'PLATFORM_ADDRESS', label: 'Юридический адрес' },
+  { key: 'ContractCity', label: 'Город заключения договора' },
   { key: 'PLATFORM_PHONE', label: 'Телефон' },
   { key: 'PLATFORM_EMAIL', label: 'Email' },
   { key: 'PLATFORM_IBAN', label: 'IBAN счёт' },
@@ -57,13 +61,13 @@ export default function LegalSettings() {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Scale size={18} className="text-dv-gold" />
-            <h3 className="text-sm font-semibold text-txt-primary">Реквизиты ТОО «DentVision»</h3>
+            <h3 className="text-sm font-semibold text-txt-primary">Юридические реквизиты оператора платформы</h3>
           </div>
           <Button size="sm" icon={<Save size={14} />} onClick={() => saveMutation.mutate()} loading={saveMutation.isPending} className="min-h-11">
             Сохранить
           </Button>
         </div>
-        <p className="text-xs text-txt-muted mb-4">Эти данные подставляются во все шаблоны документов через переменные <code className="text-dv-gold">{'{{PLATFORM_*}}'}</code>.</p>
+        <p className="text-xs text-txt-muted mb-4">Указывайте только подтверждённые регистрационные и банковские данные юридического лица — оператора платформы. Название бренда не заменяет юридическое наименование. Эти данные подставляются в шаблоны через переменные <code className="text-dv-gold">{'{{PLATFORM_*}}'}</code>.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {FIELDS.map(f => (
             <div key={f.key}>

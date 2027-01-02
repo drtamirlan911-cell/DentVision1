@@ -5,6 +5,15 @@ import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { Card } from '@/components/ui/ds/Card';
 
+function formatStepCount(count: number): string {
+  const remainder100 = count % 100
+  if (remainder100 >= 11 && remainder100 <= 14) return `${count} шагов`
+  const remainder10 = count % 10
+  if (remainder10 === 1) return `${count} шаг`
+  if (remainder10 >= 2 && remainder10 <= 4) return `${count} шага`
+  return `${count} шагов`
+}
+
 export interface WorkspaceRoleStartProps {
   roleLabel: string;
   heading: string;
@@ -58,10 +67,10 @@ export function WorkspaceRoleStart({
         {compact ? (
           <details className="min-w-0 self-center rounded-lg bg-surface-2/70 px-3 py-2 text-xs">
             <summary className="cursor-pointer select-none font-medium text-txt-secondary">
-              Порядок работы · {Math.min(steps.length, 3)} шага
+              Порядок работы · {formatStepCount(steps.length)}
             </summary>
-            <ol className="mt-2 space-y-2">
-              {steps.slice(0, 3).map((step, index) => (
+            <ol className="mt-2 max-h-56 space-y-2 overflow-y-auto overscroll-contain pr-1">
+              {steps.map((step, index) => (
                 <li key={`${index}-${step}`} className="flex min-w-0 items-start gap-2">
                   <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-dv-gold" />
                   <span className="text-xs leading-5 text-txt-secondary">{step}</span>
@@ -71,7 +80,7 @@ export function WorkspaceRoleStart({
           </details>
         ) : (
           <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
-            {steps.slice(0, 3).map((step, index) => (
+            {steps.map((step, index) => (
               <li key={`${index}-${step}`} className="flex min-w-0 items-start gap-2 rounded-lg bg-surface-2/70 px-3 py-2">
                 <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-dv-gold" />
                 <span className="text-xs leading-5 text-txt-secondary">{step}</span>

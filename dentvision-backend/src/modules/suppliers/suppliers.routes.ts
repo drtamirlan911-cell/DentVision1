@@ -1,6 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import { Router } from 'express';
-import { SupplierStatus } from '@prisma/client';
+import { SupplierKind, SupplierStatus } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
@@ -12,6 +12,7 @@ import { syncPersonFromSupplierMember, removePersonFromSupplierMember } from '..
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { SUPPLIER_MARKETPLACE_SELECT } from './supplierPublicProjection.js';
 import { parseSupplierDocumentInput } from '../supplier-workspace/supplierDocument.js';
+import { parseSupplierRegistrationInput } from './supplierRegistration.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -92,98 +93,258 @@ async function ensureSupplierLegalPartner(
   }
 }
 
-// POST /api/suppliers/register — self-serve: create supplier company + owner membership.
+// POST /api/suppliers/register — self-serve, idempotent and transactionally provisioned.
 suppliersRouter.post('/register', async (req: AuthRequest, res) => {
-  try {
-    const { name, kind, bin, legalAddress, contactPerson, phone, email } = req.body || {};
-    const supplierName = String(name || '').trim();
-    if (!supplierName) {
-      return res.status(400).json({ ok: false, error: 'Название компании обязательно' } satisfies ApiResponse);
-    }
+  const parsed = parseSupplierRegistrationInput(req.body);
+  if (parsed.ok === false) {
+    return res.status(400).json({
+      ok: false,
+      error: parsed.error,
+      code: 'SUPPLIER_REGISTRATION_INVALID',
+    } satisfies ApiResponse);
+  }
 
-    // A user may operate multiple supplier organizations. Only prevent an exact
-    // duplicate membership for the same supplier name; do not block other orgs.
-    const existing = await prisma.supplierMember.findFirst({
-      where: { userId: req.user!.id, supplier: { name: supplierName } },
-      include: { supplier: true },
-    });
-    if (existing) {
-      const existingOrg = await prisma.organization.findUnique({
-        where: { originalType_originalId: { originalType: 'Supplier', originalId: existing.supplierId } },
+  try {
+    const userId = req.user!.id;
+    const input = parsed.data;
+    const normalizedName = input.name.toLocaleLowerCase('en-US');
+    const registration = await prisma.$transaction(async (tx) => {
+      // Serialize same-user/same-name submissions so two mobile retries cannot
+      // create duplicate supplier companies before the first request completes.
+      await tx.$executeRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        `supplier-register:${userId}:${normalizedName}`,
+      );
+      if (input.bin) {
+        // Serialize BIN-level onboarding across different user accounts so two
+        // people cannot create duplicate legal-company records concurrently.
+        await tx.$executeRawUnsafe(
+          'SELECT pg_advisory_xact_lock(hashtext($1))',
+          `supplier-register-bin:${input.bin}`,
+        );
+      }
+
+      const existingByBin = input.bin
+        ? await tx.supplierMember.findFirst({
+            where: { userId, supplier: { bin: input.bin } },
+            include: { supplier: true },
+          })
+        : null;
+      const existingMembership = existingByBin || await tx.supplierMember.findFirst({
+        where: {
+          userId,
+          supplier: { name: { equals: input.name, mode: 'insensitive' } },
+        },
+        include: { supplier: true },
       });
-      if (existingOrg) await ensureSupplierLegalPartner(existing.supplier, req.user!.id, existingOrg.id);
+
+      // A BIN already claimed by another supplier account is not an invitation.
+      // Never auto-attach a new user or disclose the existing owner's identity.
+      if (!existingMembership && input.bin) {
+        const claimedBin = await tx.supplier.findFirst({
+          where: { bin: input.bin },
+          select: { id: true },
+        });
+        if (claimedBin) return { kind: 'bin_conflict' as const };
+      }
+
+      if (existingMembership) {
+        const organization = await tx.organization.upsert({
+          where: {
+            originalType_originalId: {
+              originalType: 'Supplier',
+              originalId: existingMembership.supplierId,
+            },
+          },
+          update: {
+            name: existingMembership.supplier.name,
+            phone: existingMembership.supplier.phone,
+            email: existingMembership.supplier.email,
+          },
+          create: {
+            id: uid(),
+            name: existingMembership.supplier.name,
+            type: 'SUPPLIER_COMPANY',
+            phone: existingMembership.supplier.phone,
+            email: existingMembership.supplier.email,
+            originalType: 'Supplier',
+            originalId: existingMembership.supplierId,
+          },
+        });
+        return {
+          kind: 'existing' as const,
+          supplier: existingMembership.supplier,
+          member: existingMembership,
+          organization,
+        };
+      }
+
+      const supplier = await tx.supplier.create({
+        data: {
+          name: input.name,
+          kind: input.kind as SupplierKind,
+          bin: input.bin || null,
+          legalAddress: input.legalAddress || null,
+          contactPerson: input.contactPerson
+            || [req.user!.firstName, req.user!.lastName].filter(Boolean).join(' ')
+            || null,
+          phone: input.phone || null,
+          email: input.email || req.user!.email || null,
+          status: 'pending',
+          commissionRate: 1000,
+          members: { create: { userId, role: 'owner' } },
+        },
+        include: { members: true },
+      });
+
+      const organization = await tx.organization.upsert({
+        where: {
+          originalType_originalId: {
+            originalType: 'Supplier',
+            originalId: supplier.id,
+          },
+        },
+        update: {
+          name: supplier.name,
+          phone: supplier.phone,
+          email: supplier.email,
+        },
+        create: {
+          id: uid(),
+          name: supplier.name,
+          type: 'SUPPLIER_COMPANY',
+          phone: supplier.phone,
+          email: supplier.email,
+          originalType: 'Supplier',
+          originalId: supplier.id,
+        },
+      });
+
+      await writeAuditLog({
+        userId,
+        action: 'SUPPLIER_SELF_REGISTRATION_CREATED',
+        entity: 'supplier',
+        entityId: supplier.id,
+        details: {
+          supplierId: supplier.id,
+          kind: supplier.kind,
+          status: supplier.status,
+        },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+
+      return {
+        kind: 'created' as const,
+        supplier,
+        member: supplier.members.find((member) => member.userId === userId) || null,
+        organization,
+      };
+    });
+
+    if (registration.kind === 'bin_conflict') {
       return res.status(409).json({
         ok: false,
-        error: 'Вы уже привязаны к этому поставщику. Откройте кабинет продавца.',
-        data: { supplierId: existing.supplierId, organizationId: existingOrg?.id },
+        error: 'Компания с таким БИН уже зарегистрирована. Запросите приглашение у её владельца или обратитесь в поддержку.',
+        code: 'SUPPLIER_BIN_ALREADY_REGISTERED',
       } satisfies ApiResponse);
     }
 
-    const supplier = await prisma.supplier.create({
-      data: {
-        name: supplierName,
-        kind: kind || 'SUPPLIER',
-        bin: bin || null,
-        legalAddress: legalAddress || null,
-        contactPerson: contactPerson || [req.user!.firstName, req.user!.lastName].filter(Boolean).join(' ') || null,
-        phone: phone || req.user!.email || null,
-        email: email || req.user!.email || null,
-        status: 'pending',
-        commissionRate: 1000,
-        members: { create: { userId: req.user!.id, role: 'owner' } },
-      },
-      include: { members: true },
-    });
+    // Legal onboarding is supplementary and non-fatal. Supplier, owner
+    // membership and Organization are already committed as one unit.
+    await ensureSupplierLegalPartner(registration.supplier, userId, registration.organization.id);
 
-    const organization = await prisma.organization.upsert({
-      where: { originalType_originalId: { originalType: 'Supplier', originalId: supplier.id } },
-      update: { name: supplier.name, phone: supplier.phone, email: supplier.email },
-      create: {
-        id: uid(),
-        name: supplier.name,
-        type: 'SUPPLIER_COMPANY',
-        phone: supplier.phone,
-        email: supplier.email,
-        originalType: 'Supplier',
-        originalId: supplier.id,
-      },
-    });
-
-    await ensureSupplierLegalPartner(supplier, req.user!.id, organization.id);
-
-    const ownerMember = supplier.members[0];
-    if (ownerMember) await syncPersonFromSupplierMember(ownerMember.id, supplier.id, req.user!.id);
-
-    try {
-      const dvSupplier = await prisma.supplier.findFirst({ where: { name: 'DentVision' } });
-      const existingCount = dvSupplier ? await prisma.product.count({ where: { supplierId: supplier.id } }) : 0;
-      if (dvSupplier && existingCount === 0) {
-        const dvProducts = await prisma.product.findMany({ where: { supplierId: dvSupplier.id, isActive: true }, take: 200 });
-        if (dvProducts.length > 0) {
-          await prisma.product.createMany({
-            data: dvProducts.map((p) => ({
-              id: uid(), name: p.name, brand: p.brand, category: p.category, categoryId: p.categoryId,
-              price: p.price, oldPrice: p.oldPrice, stock: p.stock, minStock: p.minStock,
-              description: p.description, imageUrl: p.imageUrl, images: p.images, rating: p.rating,
-              reviewCount: 0, supplierId: supplier.id, ownBrand: false, sku: p.sku, unit: p.unit,
-              currency: p.currency, tags: p.tags, specs: p.specs, manufacturer: p.manufacturer,
-              country: p.country, compatibility: p.compatibility, isActive: true,
-              sharedProductId: p.sharedProductId || p.id,
-            })),
-          });
-          console.log(`[SUPPLIER] ${supplier.name}: duplicated ${dvProducts.length} starter products`);
-        }
-      }
-    } catch (e) {
-      console.warn('[SUPPLIER] Starter catalog duplication failed (non-fatal):', safeErrorKind(e));
+    if (!registration.member) {
+      return res.status(503).json({
+        ok: false,
+        error: 'Компания создана, но участник кабинета не найден. Повторите активацию.',
+        code: 'SUPPLIER_MEMBER_PROVISIONING_PENDING',
+        data: {
+          supplierId: registration.supplier.id,
+          organizationId: registration.organization.id,
+        },
+      } satisfies ApiResponse);
     }
 
-    publish('supplier.status_changed', {
-      supplierId: supplier.id, status: 'pending', from: 'pending', to: 'pending',
-      userId: req.user?.id,
-    });
+    try {
+      await syncPersonFromSupplierMember(registration.member.id, registration.supplier.id, userId);
+    } catch (error) {
+      console.error('[SUPPLIER] workspace context sync pending:', safeErrorKind(error));
+      return res.status(503).json({
+        ok: false,
+        error: 'Компания зарегистрирована. Не удалось активировать рабочий контекст; повторите действие для завершения.',
+        code: 'SUPPLIER_CONTEXT_SYNC_PENDING',
+        data: {
+          supplierId: registration.supplier.id,
+          organizationId: registration.organization.id,
+        },
+      } satisfies ApiResponse);
+    }
 
-    return res.status(201).json({ ok: true, data: { ...supplier, organizationId: organization.id } } satisfies ApiResponse);
+    if (registration.kind === 'created') {
+      try {
+        const dvSupplier = await prisma.supplier.findFirst({ where: { name: 'DentVision' } });
+        if (dvSupplier) {
+          const existingCount = await prisma.product.count({ where: { supplierId: registration.supplier.id } });
+          if (existingCount === 0) {
+            const dvProducts = await prisma.product.findMany({
+              where: { supplierId: dvSupplier.id, isActive: true },
+              take: 200,
+            });
+            if (dvProducts.length > 0) {
+              await prisma.product.createMany({
+                data: dvProducts.map((product) => ({
+                  id: uid(),
+                  name: product.name,
+                  brand: product.brand,
+                  category: product.category,
+                  categoryId: product.categoryId,
+                  price: product.price,
+                  oldPrice: product.oldPrice,
+                  stock: product.stock,
+                  minStock: product.minStock,
+                  description: product.description,
+                  imageUrl: product.imageUrl,
+                  images: product.images,
+                  rating: product.rating,
+                  reviewCount: 0,
+                  supplierId: registration.supplier.id,
+                  ownBrand: false,
+                  sku: product.sku,
+                  unit: product.unit,
+                  currency: product.currency,
+                  tags: product.tags,
+                  specs: product.specs,
+                  manufacturer: product.manufacturer,
+                  country: product.country,
+                  compatibility: product.compatibility,
+                  isActive: true,
+                  sharedProductId: product.sharedProductId || product.id,
+                })),
+              });
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('[SUPPLIER] Starter catalog duplication failed (non-fatal):', safeErrorKind(error));
+      }
+
+      publish('supplier.status_changed', {
+        supplierId: registration.supplier.id,
+        status: 'pending',
+        from: 'pending',
+        to: 'pending',
+        userId,
+      });
+    }
+
+    return res.status(registration.kind === 'created' ? 201 : 200).json({
+      ok: true,
+      data: {
+        ...registration.supplier,
+        organizationId: registration.organization.id,
+        alreadyExists: registration.kind === 'existing',
+      },
+    } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier register error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось зарегистрировать поставщика' } satisfies ApiResponse);

@@ -61,10 +61,13 @@ jobs:
       # Сборка, которую можно поставить на телефон: подписана отладочным
       # ключом, ходит на боевой API. Подробности — в комментарии к типу
       # `preview` в app/build.gradle.kts.
+      # APK intentionally remains opt-in until the user resumes Android release acceptance.
       - name: Сборка preview
+        if: github.event_name == 'workflow_dispatch'
         run: ./gradlew --no-daemon assemblePreview
 
       - name: Выложить APK
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: dentvision-preview-apk

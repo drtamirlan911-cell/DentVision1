@@ -1,6 +1,7 @@
 ﻿import React, { useState, useMemo, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Stethoscope, User, Heart, AlertTriangle, Pill, FileText, Phone, Shield, Plus, Search, Edit3, Save, X, Activity, Droplets, ThermometerSun, Microscope, Building2, Image as ImageIcon, Users, UserMinus } from 'lucide-react';
 import { gid, today } from '../../utils/constants';
 import { cn } from '@/lib/utils';
@@ -61,6 +62,7 @@ export default function MedicalCard() {
   const canReadBillingSummary = permissions.includes('*')
     || permissions.some((key) => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key));
   const navigate = useNavigate();
+  const prefersReducedMotion = useReducedMotion();
   const [params] = useSearchParams();
   const { patients, medicalCards, upsertMedicalCard, visits, doctors } = useDataQuery(clinic?.id);
   const toast = useToast();
@@ -92,19 +94,12 @@ export default function MedicalCard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [editing, setEditing] = useState(false);
   const [activeSection, setActiveSection] = useState('personal');
-  const [ccHistory, setCcHistory] = useState<api.CrossClinicHistoryBlock[] | null>(null);
-  const [ccLoading, setCcLoading] = useState(false);
-
-  useEffect(() => {
-    if (!selectedPatientId || activeSection !== 'cross-clinic') return;
-    let cancelled = false;
-    setCcLoading(true);
-    api.getCrossClinicHistory(selectedPatientId)
-      .then((blocks) => { if (!cancelled) setCcHistory(blocks); })
-      .catch(() => { if (!cancelled) setCcHistory([]); })
-      .finally(() => { if (!cancelled) setCcLoading(false); });
-    return () => { cancelled = true; };
-  }, [selectedPatientId, activeSection]);
+  const crossClinicHistoryQuery = useQuery({
+    queryKey: ['patient-cross-clinic-history', clinic.id, selectedPatientId],
+    queryFn: () => api.getCrossClinicHistory(selectedPatientId as string),
+    enabled: Boolean(clinic.id && selectedPatientId && activeSection === 'cross-clinic'),
+    staleTime: 0,
+  });
   const [form, setForm] = useState<MedicalCardForm>({
     bloodType: '', allergies: '', chronicDiseases: '', medications: '',
     pastSurgeries: '', familyHistory: '', emergencyContact: '', emergencyPhone: '',
@@ -163,7 +158,7 @@ export default function MedicalCard() {
   );
 
   return (
-    <div className="dv-page fade-in max-w-full space-y-6 overflow-x-hidden py-4 md:py-6">
+    <div className="dv-page fade-in mx-auto w-full max-w-[1680px] min-w-0 space-y-6 overflow-x-hidden px-3 py-4 sm:px-4 md:py-6 lg:px-6">
       <PageHeader
         title="Электронная медицинская карта"
         subtitle="Полная медицинская информация пациента (МКБ-10, аллергии, история)"
@@ -172,25 +167,28 @@ export default function MedicalCard() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Patient List */}
-        <Card className="p-4">
+        <Card className="border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
           <div className="relative mb-3">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
             <input
               placeholder="Поиск пациента..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="min-h-11 w-full pl-9"
+              aria-label="Поиск пациента в списке медицинских карт"
+              className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-2/60 pl-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40"
             />
           </div>
           <div className="max-h-[500px] space-y-1 overflow-y-auto">
             {filteredPatients.map(p => (
               <button
                 key={p.id}
+                type="button"
+                aria-pressed={selectedPatientId === p.id}
                 onClick={() => { setSelectedPatientId(p.id); setEditing(false); setActiveSection('personal'); void usePatientStore.getState().openPatient(p.id); }}
-                className={`w-full rounded-lg px-3 py-2.5 text-left transition-all ${
+                className={`group w-full rounded-xl border px-3 py-3 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-1 ${
                   selectedPatientId === p.id
-                    ? 'border border-dv-gold/30 bg-dv-gold/10 text-dv-gold'
-                    : 'text-txt-secondary hover:bg-white/5 hover:text-txt-primary'
+                    ? 'border-dv-gold/40 bg-dv-gold/10 text-dv-gold shadow-sm'
+                    : 'border-transparent text-txt-secondary hover:border-bdr-subtle hover:bg-surface-2 hover:text-txt-primary'
                 }`}
               >
                 <p className="text-sm font-semibold truncate">{p.name}</p>
@@ -211,7 +209,7 @@ export default function MedicalCard() {
           ) : (
             <>
               {/* Patient Header */}
-              <Card className="p-4">
+              <Card className="border-bdr-subtle bg-surface-1 p-4 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-bold text-txt-primary">{selectedPatient?.name}</h2>
@@ -238,14 +236,25 @@ export default function MedicalCard() {
               <AiInsightCard patientId={selectedPatientId} />
 
               {/* Section Tabs */}
-              <Tabs
-                tabs={CARD_SECTIONS.map(s => ({ id: s.id, label: s.label, icon: s.icon }))}
-                active={activeSection}
-                onChange={setActiveSection}
-              />
+              <div className="rounded-2xl border border-bdr-subtle bg-surface-1 p-1.5 shadow-sm">
+                <Tabs
+                  tabs={CARD_SECTIONS.map(s => ({ id: s.id, label: s.label, icon: s.icon }))}
+                  active={activeSection}
+                  onChange={setActiveSection}
+                  ariaLabel="Разделы медицинской карты"
+                />
+              </div>
 
               {/* Section Content */}
-              <Card className="p-5">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={activeSection}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: 'easeOut' }}
+                >
+              <Card className="border-bdr-subtle bg-surface-1 p-4 shadow-sm sm:p-5">
                 {activeSection === 'personal' && (
                   <div className="space-y-4">
                     <h3 className="flex items-center gap-2 text-sm font-bold text-txt-primary"><User size={16} className="text-dv-gold" /> Личная информация</h3>
@@ -316,12 +325,12 @@ export default function MedicalCard() {
                         Новое
                       </Button>
                     </div>
-                    <DiagnosticsList patientId={selectedPatientId} />
+                    <DiagnosticsList patientId={selectedPatientId} clinicId={clinic.id} />
                   </div>
                 )}
 
                 {activeSection === 'team' && selectedPatientId && (
-                  <ResponsibleStaff patientId={selectedPatientId} staff={doctors} />
+                  <ResponsibleStaff clinicId={clinic.id} patientId={selectedPatientId} staff={doctors} />
                 )}
 
                 {activeSection === 'allergies' && (
@@ -421,17 +430,27 @@ export default function MedicalCard() {
                       по его личному согласию. Они не сливаются с картой этой клиники — любые записи
                       о лечении здесь ведутся отдельно, как обычно.
                     </p>
-                    {ccLoading ? (
-                      <p className="text-sm text-txt-ghost">Загрузка…</p>
-                    ) : !ccHistory || ccHistory.length === 0 ? (
+                    {crossClinicHistoryQuery.isPending || crossClinicHistoryQuery.isFetching ? (
+                      <div role="status" aria-live="polite" className="py-3 text-sm text-txt-muted">Загружаем историю из других клиник…</div>
+                    ) : crossClinicHistoryQuery.isError ? (
+                      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-txt-primary">Не удалось загрузить межклиническую историю</p>
+                          <p className="mt-1 text-xs text-txt-muted">Статус доступа и согласие пациента не изменялись. Повторите запрос.</p>
+                        </div>
+                        <Button size="sm" variant="secondary" className="min-h-10" loading={crossClinicHistoryQuery.isFetching} onClick={() => void crossClinicHistoryQuery.refetch()}>
+                          Повторить
+                        </Button>
+                      </div>
+                    ) : !crossClinicHistoryQuery.data || crossClinicHistoryQuery.data.length === 0 ? (
                       <EmptyState
                         icon={<Building2 size={28} />}
-                        title="Нет доступа к данным других клиник"
-                        description="На вкладке пациента нажмите «Запросить историю из других клиник» — доступ откроется после подтверждения пациентом в его личном кабинете."
+                        title="Нет доступной истории"
+                        description="Записи из других клиник появятся здесь при наличии истории и действующего согласия пациента."
                       />
                     ) : (
                       <div className="space-y-5">
-                        {ccHistory.map((block, i) => (
+                        {crossClinicHistoryQuery.data.map((block, i) => (
                           <div key={i} className="rounded-lg border border-bdr-subtle bg-surface-raised p-4">
                             <div className="flex items-center justify-between mb-3">
                               <span className="flex items-center gap-2 text-sm font-bold text-dv-gold">
@@ -524,6 +543,8 @@ export default function MedicalCard() {
                   </div>
                 )}
               </Card>
+                </motion.div>
+              </AnimatePresence>
             </>
           )}
         </div>
@@ -532,34 +553,44 @@ export default function MedicalCard() {
   );
 }
 
-function DiagnosticsList({ patientId }: { patientId: string }) {
-  const [referrals, setReferrals] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+function DiagnosticsList({ patientId, clinicId }: { patientId: string; clinicId: string }) {
   const navigate = useNavigate();
+  const referralsQuery = useQuery({
+    queryKey: ['patient-diagnostic-referrals', clinicId, patientId],
+    queryFn: async () => {
+      const res = await api.getDiagnosticReferrals({ patientId, limit: '50' });
+      return (res?.items || res?.data || []) as any[];
+    },
+    enabled: Boolean(clinicId && patientId),
+  });
+  const referrals = referralsQuery.data || [];
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await api.getDiagnosticReferrals({ patientId, limit: '50' });
-        if (!cancelled) setReferrals(res?.items || res?.data || []);
-      } catch {
-        if (!cancelled) setReferrals([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [patientId]);
-
-  if (loading) return <p className="text-xs text-txt-muted">Загрузка...</p>;
-  if (referrals.length === 0) return <p className="text-xs text-txt-muted">Нет направлений</p>;
+  if (referralsQuery.isPending) {
+    return <div role="status" aria-live="polite" className="py-3 text-xs text-txt-muted">Загружаем направления…</div>;
+  }
+  if (referralsQuery.isError) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-txt-primary">Не удалось загрузить направления</p>
+          <p className="mt-1 text-xs text-txt-muted">Список не считается пустым. Повторите загрузку.</p>
+        </div>
+        <Button size="sm" variant="secondary" className="min-h-10" loading={referralsQuery.isFetching} onClick={() => void referralsQuery.refetch()}>
+          Повторить
+        </Button>
+      </div>
+    );
+  }
+  if (referrals.length === 0) {
+    return <EmptyState icon={<Microscope size={28} />} title="Направлений пока нет" description="Созданные для пациента направления появятся здесь." />;
+  }
 
   return (
     <div className="space-y-2">
       {referrals.map((r: any) => (
         <button key={r.id} onClick={() => navigate(`/diagnostics/referrals/${r.id}`)}
-          className="w-full text-left flex items-start gap-3 p-3 rounded-xl border border-bdr-subtle bg-white/[0.02] hover:bg-surface-1 transition-colors">
+          type="button"
+          className="w-full rounded-xl border border-bdr-subtle bg-surface-1 p-3 text-left transition-all hover:border-dv-gold/25 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">
           <div className={cn(
             'w-2 h-2 rounded-full mt-1.5 shrink-0',
             r.status === 'COMPLETED' ? 'bg-success' : r.status === 'ACCEPTED' ? 'bg-warning' : 'bg-txt-muted',
@@ -593,34 +624,36 @@ const ASSIGNMENT_ROLE_LABELS: Record<string, string> = {
  * a second opinion, an assistant who should see the card, or someone who no
  * longer treats this patient.
  */
-function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: UserType[] }) {
+function ResponsibleStaff({ clinicId, patientId, staff }: { clinicId: string; patientId: string; staff: UserType[] }) {
   const toast = useToast();
-  const [rows, setRows] = useState<api.PatientAssignment[] | null>(null);
+  const queryClient = useQueryClient();
+  const queryKey = ['patient-assignments', clinicId, patientId] as const;
+  const assignmentsQuery = useQuery({
+    queryKey,
+    queryFn: () => api.getPatientAssignments(patientId),
+    enabled: Boolean(clinicId && patientId),
+  });
+  const rows = assignmentsQuery.data || [];
   const [adding, setAdding] = useState(false);
   const [pickedUser, setPickedUser] = useState('');
   const [pickedRole, setPickedRole] = useState<api.PatientAssignmentRole>('treating_doctor');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    setRows(null);
-    api.getPatientAssignments(patientId)
-      .then((data) => { if (!cancelled) setRows(data); })
-      .catch(() => { if (!cancelled) setRows([]); });
-    return () => { cancelled = true; };
-  }, [patientId]);
-
-  const assignedIds = useMemo(() => new Set((rows || []).map((r) => `${r.userId}:${r.role}`)), [rows]);
+  const assignedIds = useMemo(
+    () => new Set((assignmentsQuery.data || []).map((row) => `${row.userId}:${row.role}`)),
+    [assignmentsQuery.data],
+  );
   const available = useMemo(
-    () => staff.filter((s) => !assignedIds.has(`${s.id}:${pickedRole}`)),
+    () => staff.filter((member) => !assignedIds.has(`${member.id}:${pickedRole}`)),
     [staff, assignedIds, pickedRole],
   );
 
   async function handleAdd() {
-    if (!pickedUser) return;
+    if (!pickedUser || assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError) return;
     setBusy(true);
     try {
-      setRows(await api.addPatientAssignment(patientId, pickedUser, pickedRole));
+      const updated = await api.addPatientAssignment(patientId, pickedUser, pickedRole);
+      queryClient.setQueryData(queryKey, updated);
       setAdding(false);
       setPickedUser('');
       toast.success('Ответственный назначен');
@@ -635,7 +668,9 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
     setBusy(true);
     try {
       await api.removePatientAssignment(patientId, assignment.id);
-      setRows((prev) => (prev || []).filter((r) => r.id !== assignment.id));
+      queryClient.setQueryData<api.PatientAssignment[]>(queryKey, (current) =>
+        (current || []).filter((row) => row.id !== assignment.id),
+      );
       toast.success(`${assignment.name} снят${assignment.role === 'treating_doctor' ? '' : 'а'} с пациента`);
     } catch (error: any) {
       toast.error(error?.message || 'Не удалось снять');
@@ -646,12 +681,12 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-sm font-bold text-txt-primary">
           <Users size={16} className="text-dv-gold" /> Ответственные за пациента
         </h3>
         {!adding && (
-          <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => setAdding(true)}>
+          <Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError} onClick={() => setAdding(true)}>
             Добавить
           </Button>
         )}
@@ -663,36 +698,52 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
       </p>
 
       {adding && (
-        <div className="flex flex-col sm:flex-row gap-2 p-3 rounded-xl border border-bdr-subtle bg-white/[0.02]">
+        <div className="flex flex-col gap-2 rounded-xl border border-bdr-subtle bg-surface-1 p-3 sm:flex-row">
           <select
             value={pickedUser}
-            onChange={(e) => setPickedUser(e.target.value)}
-            className="flex-1 min-h-11 px-3 rounded-lg bg-surface-2 border border-bdr-subtle text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40"
+            onChange={(event) => setPickedUser(event.target.value)}
+            disabled={assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError || busy}
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-2 px-3 text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40"
           >
             <option value="">Выберите сотрудника</option>
-            {available.map((s) => (
-              <option key={s.id} value={s.id}>{s.name || 'Без имени'}</option>
+            {available.map((member) => (
+              <option key={member.id} value={member.id}>{member.name || 'Без имени'}</option>
             ))}
           </select>
           <select
             value={pickedRole}
-            onChange={(e) => setPickedRole(e.target.value as api.PatientAssignmentRole)}
-            className="sm:w-48 min-h-11 px-3 rounded-lg bg-surface-2 border border-bdr-subtle text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40"
+            onChange={(event) => setPickedRole(event.target.value as api.PatientAssignmentRole)}
+            disabled={assignmentsQuery.isPending || assignmentsQuery.isError || busy}
+            className="min-h-11 rounded-lg border border-bdr-subtle bg-surface-2 px-3 text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40 sm:w-48"
           >
             {Object.entries(ASSIGNMENT_ROLE_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
           <div className="flex gap-2">
-            <Button size="sm" onClick={handleAdd} disabled={!pickedUser || busy}>Назначить</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setAdding(false); setPickedUser(''); }}>Отмена</Button>
+            <Button size="sm" className="min-h-11" onClick={handleAdd} disabled={!pickedUser || busy || assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError}>Назначить</Button>
+            <Button size="sm" variant="ghost" className="min-h-11" onClick={() => { setAdding(false); setPickedUser(''); }}>Отмена</Button>
           </div>
         </div>
       )}
 
-      {rows === null && <p className="text-xs text-txt-muted">Загрузка...</p>}
+      {assignmentsQuery.isPending && (
+        <p role="status" aria-live="polite" className="py-2 text-xs text-txt-muted">Загружаем список ответственных…</p>
+      )}
 
-      {rows !== null && rows.length === 0 && (
+      {assignmentsQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-txt-primary">Не удалось загрузить ответственных</p>
+            <p className="mt-1 text-xs text-txt-muted">Список не считается пустым. Повторите загрузку.</p>
+          </div>
+          <Button size="sm" variant="secondary" className="min-h-10" loading={assignmentsQuery.isFetching} onClick={() => void assignmentsQuery.refetch()}>
+            Повторить
+          </Button>
+        </div>
+      )}
+
+      {assignmentsQuery.isSuccess && rows.length === 0 && (
         <EmptyState
           icon={<Users size={24} />}
           title="Пока никто не назначен"
@@ -700,16 +751,16 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
         />
       )}
 
-      {rows !== null && rows.length > 0 && (
+      {assignmentsQuery.isSuccess && rows.length > 0 && (
         <div className="space-y-2">
           {rows.map((row) => (
-            <div key={row.id} className="flex items-center gap-3 p-3 rounded-xl border border-bdr-subtle bg-white/[0.02]">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
+            <div key={row.id} className="flex items-center gap-3 rounded-xl border border-bdr-subtle bg-surface-1 p-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold text-txt-primary">{row.name}</p>
                   <Badge variant="outline" size="xs">{ASSIGNMENT_ROLE_LABELS[row.role] || row.role}</Badge>
                 </div>
-                <p className="text-xs text-txt-muted mt-0.5">
+                <p className="mt-0.5 text-xs text-txt-muted">
                   {row.spec || row.systemRole || '—'} · с {new Date(row.createdAt).toLocaleDateString()}
                 </p>
               </div>
@@ -717,6 +768,7 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
                 size="sm"
                 variant="ghost"
                 icon={<UserMinus size={14} />}
+                className="min-h-11 shrink-0"
                 disabled={busy}
                 onClick={() => handleRemove(row)}
               >

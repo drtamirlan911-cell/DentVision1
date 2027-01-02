@@ -7,9 +7,19 @@ import { Prisma } from '@prisma/client';
  * a seller snapshot belong to Order.supplierId when present; only older orders
  * without an order-level supplier fall back to current product ownership.
  */
+export interface SupplierOrderCandidateOptions {
+  /** Inclusive lower bound. Used by bounded seller-only analytics. */
+  createdAtFrom?: Date;
+  /** Exclusive upper bound. Used by bounded seller-only analytics. */
+  createdAtBefore?: Date;
+  /** Defaults to the dashboard page limit; null deliberately removes the limit. */
+  limit?: number | null;
+}
+
 export function buildSupplierOrderCandidatesQuery(
   supplierId: string,
   productIds: readonly string[],
+  options: SupplierOrderCandidateOptions = {},
 ): Prisma.Sql {
   const lineRows = Prisma.sql`jsonb_array_elements(
     CASE
@@ -37,10 +47,8 @@ export function buildSupplierOrderCandidatesQuery(
       `
     : Prisma.empty;
 
-  return Prisma.sql`
-    SELECT o."id"
-    FROM "orders" AS o
-    WHERE EXISTS (
+  const ownershipPredicate = Prisma.sql`(
+    EXISTS (
       SELECT 1
       FROM ${lineRows}
       WHERE ${lineSupplierId} = ${supplierId}
@@ -56,7 +64,23 @@ export function buildSupplierOrderCandidatesQuery(
           ${currentProductFallback}
         )
     )
+  )`;
+  const predicates: Prisma.Sql[] = [ownershipPredicate];
+  if (options.createdAtFrom) {
+    predicates.unshift(Prisma.sql`o."createdAt" >= ${options.createdAtFrom}`);
+  }
+  if (options.createdAtBefore) {
+    predicates.unshift(Prisma.sql`o."createdAt" < ${options.createdAtBefore}`);
+  }
+  const limit = options.limit === null
+    ? Prisma.empty
+    : Prisma.sql`LIMIT ${options.limit ?? 200}`;
+
+  return Prisma.sql`
+    SELECT o."id"
+    FROM "orders" AS o
+    WHERE ${Prisma.join(predicates, ' AND ')}
     ORDER BY o."createdAt" DESC
-    LIMIT 200
+    ${limit}
   `;
 }

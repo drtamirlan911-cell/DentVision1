@@ -42,7 +42,7 @@ function DatePicker({ label, error, size = 'md', className, placeholder = 'дд.
         <input
           type="date"
           className={cn(
-            'dv-date-native w-full rounded-lg border bg-surface-raised text-txt-primary transition-colors',
+            'dv-date-native dv-touch-target w-full rounded-lg border bg-surface-raised text-txt-primary transition-colors',
             'focus:outline-none focus:ring-2 focus:ring-dv-gold/40 focus:border-dv-gold',
             'placeholder:text-txt-ghost',
             error ? 'border-error/40' : 'border-bdr-subtle hover:border-bdr',

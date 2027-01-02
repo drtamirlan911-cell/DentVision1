@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const API = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -15,6 +16,7 @@ async function registerUser(request: any, email: string, firstName: string) {
   const body = await response.json();
   const token = body.data?.accessToken || body.accessToken;
   expect(token).toBeTruthy();
+  await acceptRequiredPlatformConsents(request, API, String(token));
   return String(token);
 }
 

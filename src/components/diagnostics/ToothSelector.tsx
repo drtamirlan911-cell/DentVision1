@@ -36,10 +36,13 @@ function Tooth({ num, selected, onClick }: { num: number; selected: boolean; onC
       aria-pressed={selected}
       title={`Зуб ${TOOTH_LABELS[num] || num}`}
       onClick={onClick}
-      className={cn('flex min-h-9 min-w-9 items-center justify-center rounded text-[10px] font-bold transition-all border', size, bg,
-        selected ? 'border-dv-gold/60 shadow-sm' : 'border-bdr-subtle')}
+      className="inline-flex h-11 w-9 shrink-0 items-center justify-center rounded p-0"
+      style={{ width: 36, minWidth: 36, flex: '0 0 36px' }}
     >
-      {num}
+      <span className={cn('flex items-center justify-center rounded border text-[10px] font-bold transition-colors', size, bg,
+        selected ? 'border-dv-gold/60 shadow-sm' : 'border-bdr-subtle')}>
+        {num}
+      </span>
     </button>
   );
 }
@@ -80,7 +83,7 @@ export default function ToothSelector({ selected, onChange }: Props) {
             key={a.value}
             type="button"
             onClick={() => selectRegion(a.value)}
-            className="min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs font-medium bg-surface-1 border border-bdr-subtle text-txt-muted hover:text-txt-primary transition-colors"
+            className="min-h-[44px] min-w-[44px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-surface-1 border border-bdr-subtle text-txt-muted hover:text-txt-primary transition-colors"
           >
             {a.label}
           </button>
@@ -89,19 +92,23 @@ export default function ToothSelector({ selected, onChange }: Props) {
 
       <div className="bg-surface-2/30 rounded-xl p-3 border border-bdr-subtle">
         <div className="text-[10px] text-txt-ghost text-center mb-2">{t('diagnostics.upper_jaw')}</div>
-        <div className="flex justify-center gap-0.5">
+        <div className="dv-scroll-x -mx-1 px-1">
+          <div className="flex w-max min-w-full justify-center gap-0.5">
           {UPPER_ARCH.map(num => (
             <Tooth key={num} num={num} selected={selected.includes(num)} onClick={() => toggleTooth(num)} />
           ))}
+          </div>
         </div>
 
         <div className="border-t border-bdr-subtle/50 my-3" />
 
         <div className="text-[10px] text-txt-ghost text-center mb-2">{t('diagnostics.lower_jaw')}</div>
-        <div className="flex justify-center gap-0.5">
+        <div className="dv-scroll-x -mx-1 px-1">
+          <div className="flex w-max min-w-full justify-center gap-0.5">
           {LOWER_ARCH.map(num => (
             <Tooth key={num} num={num} selected={selected.includes(num)} onClick={() => toggleTooth(num)} />
           ))}
+          </div>
         </div>
       </div>
 

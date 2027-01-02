@@ -1,9 +1,9 @@
 /**
  * Что клиника уже знает о себе — фактура для контента.
  *
- * Собирается детерминированно, без обращения к модели: услуги, которые в
- * клинике действительно делают, её собственные цены, живые акции, месяцы
- * загрузки и простоя, частые диагнозы, состав врачей.
+ * Собирается детерминированно, без обращения к модели: только публичные
+ * услуги действующего прайса, агрегированные цены/сезонность и живые акции.
+ * Персональные данные и диагнозы не включаются в маркетинговый контекст.
  *
  * Смысл в том, чтобы модель не выдумывала клинику. Пост «приходите на
  * профгигиену» одинаково подходит кому угодно; пост «в феврале у вас
@@ -18,6 +18,8 @@ import { parseMeta } from '../crm/appointmentMeta.js';
 /** Сколько дней назад смотрим на приёмы. Полгода — сезон плюс запас. */
 const LOOKBACK_DAYS = 180;
 const SEASON_MONTHS = 12;
+// Suppress small cohorts in marketing material.
+export const MIN_MARKETING_AGGREGATE_COUNT = 5;
 
 const MONTHS_RU = [
   'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
@@ -43,13 +45,13 @@ export interface ServiceFact {
   name: string;
   /** Сколько раз услугу делали за период. */
   count: number;
-  /** Средний чек по этой услуге, ₸. */
+  /** Текущая публичная цена по прайсу клиники, ₸. */
   averagePrice: number;
 }
 
 export interface PromotionFact {
+  /** Public campaign title only; free-form description is not shared with AI. */
   title: string;
-  description: string | null;
   discountPercent: number;
   endsAt: string | null;
 }
@@ -70,17 +72,9 @@ export interface MarketingContext {
   /** Месяцы по загрузке: самый занятой и самый пустой. */
   busiestMonth: SeasonFact | null;
   quietestMonth: SeasonFact | null;
-  /** Частые диагнозы: код МКБ-10 и сколько раз встретился. */
-  frequentDiagnoses: Array<{ code: string; count: number }>;
   doctorCount: number;
   /** Приёмов за период — чтобы понимать, на чём вообще построена статистика. */
   appointmentsAnalysed: number;
-}
-
-/** Код МКБ-10 из свободного текста диагноза («K02.1 — Кариес дентина»). */
-function icdCode(raw: unknown): string | null {
-  const m = String(raw || '').match(/(?:^|[^A-Za-z0-9.])([A-Z]\d{2}(?:\.\d{1,2})?)/);
-  return m ? m[1].toUpperCase() : null;
 }
 
 export async function buildMarketingContext(clinicId: string): Promise<MarketingContext> {
@@ -105,12 +99,12 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
         active: true,
         OR: [{ endDate: null }, { endDate: { gte: new Date() } }],
       },
-      select: { title: true, description: true, discountPercent: true, endDate: true },
+      select: { title: true, discountPercent: true, endDate: true },
       take: 10,
     }),
     prisma.priceListItem.findMany({
       where: { clinicId, active: true },
-      select: { name: true, serviceCode: true },
+      select: { name: true, price: true },
       take: 200,
     }),
     // Состав клиники живёт в ClinicMember: у User поля clinicId нет —
@@ -118,33 +112,43 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     prisma.clinicMember.count({ where: { clinicId, role: 'DOCTOR' } }),
   ]);
 
-  // --- услуги: частота и средний чек ---
-  const byService = new Map<string, { count: number; total: number }>();
-  const diagnoses = new Map<string, number>();
+  // --- услуги: только названия из действующего прайса.
+  // Произвольные значения из appointment.meta не передаём внешнему AI provider.
+  const priceByService = new Map<string, number>(
+    priceList
+      .filter((item) => Boolean(String(item.name || '').trim()))
+      .map((item) => [
+        String(item.name).trim().toLowerCase(),
+        Number(item.price) || 0,
+      ] as const),
+  );
+  const approvedServiceNames = new Set(priceByService.keys());
+  const byService = new Map<string, number>();
 
   for (const row of closed) {
     const meta = parseMeta(row.meta);
     for (const line of meta.services || []) {
       const name = String((line as { name?: string }).name || '').trim();
-      if (!name || name === 'Услуга') continue;
-      const price = Number((line as { price?: number }).price) || 0;
-      const acc = byService.get(name) || { count: 0, total: 0 };
-      acc.count += 1;
-      acc.total += price;
-      byService.set(name, acc);
+      if (!name || name === 'Услуга' || !approvedServiceNames.has(name.toLowerCase())) continue;
+      byService.set(name, (byService.get(name) || 0) + 1);
     }
-    const code = icdCode(meta.diagnosis);
-    if (code) diagnoses.set(code, (diagnoses.get(code) || 0) + 1);
   }
 
+  const observedServices = new Set([...byService.keys()].map((name) => name.toLowerCase()));
   const topServices: ServiceFact[] = [...byService.entries()]
-    .map(([name, a]) => ({ name, count: a.count, averagePrice: Math.round(a.total / a.count) }))
+    .filter(([, count]) => count >= MIN_MARKETING_AGGREGATE_COUNT)
+    .map(([name, count]) => ({
+      name,
+      count,
+      averagePrice: priceByService.get(name.toLowerCase()) || 0,
+    }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 10);
 
-  const performed = new Set(topServices.map((s) => s.name.toLowerCase()));
+  // 1–4 observed cases are suppressed, not misrepresented as zero usage.
+  const performed = observedServices;
   const neglectedServices = priceList
-    .map((p) => String(p.name || p.serviceCode))
+    .map((p) => String(p.name || '').trim())
     .filter((n) => n && !performed.has(n.toLowerCase()))
     .slice(0, 10);
 
@@ -155,6 +159,7 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     byMonth.set(m, (byMonth.get(m) || 0) + 1);
   }
   const season: SeasonFact[] = [...byMonth.entries()]
+    .filter(([, appointments]) => appointments >= MIN_MARKETING_AGGREGATE_COUNT)
     .map(([m, appointments]) => ({ month: MONTHS_RU[m], appointments }))
     .sort((a, b) => b.appointments - a.appointments);
 
@@ -165,7 +170,6 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     neglectedServices,
     activePromotions: promotions.map((p) => ({
       title: p.title,
-      description: p.description,
       discountPercent: Number(p.discountPercent) || 0,
       endsAt: p.endDate ? p.endDate.toISOString().slice(0, 10) : null,
     })),
@@ -173,12 +177,8 @@ export async function buildMarketingContext(clinicId: string): Promise<Marketing
     // Самый пустой месяц берём только когда данных хватает на сравнение:
     // на двух месяцах «просадка» — это не сезонность, а отсутствие истории.
     quietestMonth: season.length >= 3 ? season[season.length - 1] : null,
-    frequentDiagnoses: [...diagnoses.entries()]
-      .map(([code, count]) => ({ code, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5),
-    doctorCount,
-    appointmentsAnalysed: closed.length,
+    doctorCount: doctorCount >= MIN_MARKETING_AGGREGATE_COUNT ? doctorCount : 0,
+    appointmentsAnalysed: closed.length >= MIN_MARKETING_AGGREGATE_COUNT ? closed.length : 0,
   };
 }
 
@@ -188,7 +188,7 @@ export function describeContext(ctx: MarketingContext): string {
 
   if (ctx.topServices.length) {
     lines.push('Чаще всего делают: ' + ctx.topServices
-      .map((s) => `${s.name} (${s.count} ${plural(s.count, 'раз', 'раза', 'раз')}, средний чек ${s.averagePrice} ₸)`)
+      .map((s) => `${s.name} (${s.count} ${plural(s.count, 'раз', 'раза', 'раз')}, цена по прайсу ${s.averagePrice} ₸)`)
       .join('; ') + '.');
   } else {
     lines.push('Закрытых приёмов за полгода нет — статистики по услугам пока не набралось.');
@@ -205,9 +205,7 @@ export function describeContext(ctx: MarketingContext): string {
   if (ctx.busiestMonth && ctx.quietestMonth) {
     lines.push(`Загрузка по месяцам: пик — ${ctx.busiestMonth.month} (${ctx.busiestMonth.appointments} приёмов), спад — ${ctx.quietestMonth.month} (${ctx.quietestMonth.appointments}).`);
   }
-  if (ctx.frequentDiagnoses.length) {
-    lines.push('Частые диагнозы: ' + ctx.frequentDiagnoses.map((d) => `${d.code} (${d.count})`).join(', ') + '.');
-  }
-  lines.push(`Врачей в клинике: ${ctx.doctorCount}. Проанализировано приёмов: ${ctx.appointmentsAnalysed}.`);
+  if (ctx.doctorCount >= MIN_MARKETING_AGGREGATE_COUNT) lines.push(`Врачей в клинике: ${ctx.doctorCount}.`);
+  if (ctx.appointmentsAnalysed >= MIN_MARKETING_AGGREGATE_COUNT) lines.push(`Проанализировано приёмов: ${ctx.appointmentsAnalysed}.`);
   return lines.join('\n');
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Stethoscope, ShoppingCart, Bot, Activity, MoreHorizontal, Building2, Store, GraduationCap, BriefcaseBusiness, FlaskConical, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth, type WorkspaceContext } from '@/store/auth.store';
@@ -10,6 +10,8 @@ import { firstAllowedCrmPath } from '@/lib/roleAccess';
 import { useGuestStore } from '@/store/guest.store';
 import { useUIStore } from '@/store/ui.store';
 import { useIam } from '@/iam';
+
+const MotionLink = motion(Link);
 
 interface BottomNavItem {
   id: string;
@@ -106,7 +108,9 @@ export function BottomNav() {
   const location = useLocation();
   const { isAuthenticated, activeWorkspace, pages, user, workspaceContexts } = useAuth();
   const { isGuest, setRegistrationModal } = useGuestStore();
+  const prefersReducedMotion = useReducedMotion();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
+  const sidebarOpen = useUIStore((state) => state.sidebarOpen);
   const { t } = useTranslation();
   const iam = useIam();
 
@@ -189,32 +193,39 @@ export function BottomNav() {
     return items;
   }, [activeWorkspace, pages, iam, isAuthenticated, isGuest, t, user, workspaceContexts]);
 
-  const handleNavClick = useCallback((item: BottomNavItem) => {
+  const handleActionClick = useCallback((item: BottomNavItem) => {
     if (item.onClick) {
       item.onClick();
       return;
     }
-    if (item.id === 'more') {
-      toggleSidebar();
-      return;
-    }
+    if (item.id === 'more') toggleSidebar();
+  }, [toggleSidebar]);
+
+  const handleRouteClick = useCallback((
+    event: React.MouseEvent<HTMLAnchorElement>,
+    item: BottomNavItem,
+  ) => {
     if (item.id === 'crm' && (!isAuthenticated || isGuest)) {
+      event.preventDefault();
       navigate('/crm/schedule?demo=1');
       return;
     }
     if (item.requiresAuth && !isAuthenticated && !isGuest) {
+      event.preventDefault();
       setRegistrationModal(true);
-    } else if (item.requiresAuth && isGuest) {
-      setRegistrationModal(true, () => navigate(item.path!));
-    } else if (item.path) {
-      navigate(item.path);
+      return;
     }
-  }, [isAuthenticated, isGuest, navigate, setRegistrationModal, toggleSidebar]);
+    if (item.requiresAuth && isGuest) {
+      event.preventDefault();
+      setRegistrationModal(true, () => navigate(item.path!));
+    }
+  }, [isAuthenticated, isGuest, navigate, setRegistrationModal]);
 
   return (
     <nav
       aria-label={t('nav.nav_sections', 'Главная навигация')}
-      className="fixed bottom-0 left-0 right-0 z-50 overflow-x-hidden border-t border-bdr-subtle bg-surface-1"
+      data-testid="bottom-navigation"
+      className="fixed bottom-0 left-0 right-0 z-navigation overflow-x-hidden border-t border-bdr-subtle bg-surface-1"
       style={{
         paddingBottom: 'var(--dv-safe-bottom)',
         paddingLeft: 'var(--dv-safe-left)',
@@ -233,22 +244,14 @@ export function BottomNav() {
                 return isWorkspaceNavigationActive(location.pathname, location.search, cabinetTarget, { matchAllTabs: true })
               })()
             : Boolean(item.path) && (location.pathname === item.path || location.pathname.startsWith(item.path + '/'));
-          return (
-            <motion.button
-              key={item.id}
-              type="button"
-              onClick={() => handleNavClick(item)}
-              whileTap={{ scale: 0.97 }}
-              className="relative flex h-full min-h-11 min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-center"
-              aria-current={isActive ? 'page' : undefined}
-              aria-label={item.label}
-            >
+          const content = (
+            <>
               {isActive && (
                 <motion.div
-                  layoutId="bottomnav-indicator"
+                  layoutId={prefersReducedMotion ? undefined : 'bottomnav-indicator'}
                   className="absolute left-1/2 top-0 h-0.5 w-8 -translate-x-1/2 rounded-full"
                   style={{ backgroundColor: item.color }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                 />
               )}
               <span className={cn('shrink-0 transition-colors', isActive ? '' : 'text-txt-muted')} style={isActive ? { color: item.color } : undefined}>
@@ -257,6 +260,38 @@ export function BottomNav() {
               <span className={cn('max-w-full truncate px-0.5 text-[clamp(9px,2.6vw,10px)] font-medium leading-tight transition-colors', isActive ? '' : 'text-txt-muted')} style={isActive ? { color: item.color } : undefined}>
                 {item.label}
               </span>
+            </>
+          );
+
+          const itemClassName = "relative flex h-full min-h-11 min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-center";
+
+          if (item.path && !item.onClick && item.id !== 'more') {
+            return (
+              <MotionLink
+                key={item.id}
+                to={item.path}
+                onClick={(event) => handleRouteClick(event, item)}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                className={itemClassName}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={item.label}
+              >
+                {content}
+              </MotionLink>
+            );
+          }
+
+          return (
+            <motion.button
+              key={item.id}
+              type="button"
+              onClick={() => handleActionClick(item)}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+              className={itemClassName}
+              aria-label={item.label}
+              aria-expanded={item.id === 'more' ? sidebarOpen : undefined}
+            >
+              {content}
             </motion.button>
           );
         })}

@@ -22,30 +22,34 @@ export interface RequiredConsent {
   title: string;
   /** Blocks "all satisfied" until accepted; non-mandatory are informational. */
   mandatory: boolean;
+  /** Draft documents cannot be accepted by users or used to authorize processing. */
+  documentStatus?: 'DRAFT' | 'PUBLISHED';
+  /** Stable processing purpose code; must match the approved disclosure. */
+  purposeCode?: string;
+  /** Locale of the exact document shown to the subject. */
+  documentLocale?: 'ru' | 'kk';
+  /** SHA-256 of the approved rendered legal text; null until published and verified. */
+  documentHash?: string | null;
   /** Where the full text lives (for the UI to link/render). */
   link?: string;
 }
 
 /** Bump a `version` to force re-acceptance of that agreement across all parties. */
 export const REQUIRED_CONSENTS: RequiredConsent[] = [
-  { type: 'terms_of_service', version: '1.0', audience: ['all'], title: 'Пользовательское соглашение', mandatory: true, link: '/legal/terms' },
-  { type: 'privacy_policy', version: '1.0', audience: ['all'], title: 'Политика конфиденциальности', mandatory: true, link: '/legal/privacy' },
-  { type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Согласие на обработку персональных и медицинских данных', mandatory: true, link: '/legal/data-processing' },
-  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', mandatory: true, link: '/legal/offer' },
-  // Non-mandatory on purpose: a patient who declines still gets the whole
-  // portal, they just do not get the assistant. Making it mandatory would put
-  // a consent wall in front of someone who only wants to see when their
-  // appointment is — and would make "agree or leave" the price of the record
-  // they already consented to under `data_processing`.
-  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', mandatory: false, link: '/legal/ai-assistant' },
-  // Separate from `ai_assistant` on purpose. Agreeing to chat with the
-  // assistant is not agreeing to have your radiographs read by a model, and
-  // one consent standing in for the other would be consent the patient never
-  // actually gave. Non-mandatory for the same reason as `ai_assistant`.
-  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', mandatory: false, link: '/legal/ai-assistant' },
+  { type: 'terms_of_service', version: '1.0', audience: ['all'], title: 'Пользовательское соглашение', documentStatus: 'DRAFT', purposeCode: 'PLATFORM_TERMS', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/terms' },
+  { type: 'privacy_policy', version: '1.0', audience: ['all'], title: 'Политика конфиденциальности', documentStatus: 'DRAFT', purposeCode: 'PRIVACY_DISCLOSURE', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/privacy' },
+  { type: 'data_processing', version: '1.0', audience: ['patient'], title: 'Согласие на обработку персональных и медицинских данных', documentStatus: 'DRAFT', purposeCode: 'PATIENT_CLINICAL_DATA', documentLocale: 'ru', documentHash: null, mandatory: true, link: '/data-processing' },
+  // B2B terms are accepted by the legally authorised organisation signatory
+  // through the organisation legal-document + EDS workflow, not by every staff account.
+  { type: 'platform_offer', version: '1.0', audience: ['clinic', 'supplier', 'center', 'lab', 'lecturer'], title: 'Публичная оферта платформы DentVision', documentStatus: 'DRAFT', purposeCode: 'PLATFORM_OFFER', documentLocale: 'ru', documentHash: null, mandatory: false, link: '/offer' },
+  // Non-mandatory for portal access, but no AI processing until the separate
+  // purpose-specific text has been legally approved and published.
+  { type: 'ai_assistant', version: '1.0', audience: ['patient'], title: 'Согласие на обработку медицинских данных ИИ-ассистентом', documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_ASSISTANT', documentLocale: 'ru', documentHash: null, mandatory: false, link: '/patient-ai-consent' },
+  // Radiograph analysis is a separate purpose and requires separate consent.
+  { type: 'ai_image_analysis', version: '1.0', audience: ['patient'], title: 'Согласие на анализ снимков ИИ', documentStatus: 'DRAFT', purposeCode: 'PATIENT_AI_IMAGE_ANALYSIS', documentLocale: 'ru', documentHash: null, mandatory: false, link: '/ai-image-consent' },
 ];
 
-export type ConsentState = 'accepted' | 'stale' | 'missing';
+export type ConsentState = 'accepted' | 'stale' | 'missing' | 'unpublished';
 
 export interface ConsentStatusItem {
   type: string;
@@ -54,6 +58,7 @@ export interface ConsentStatusItem {
   acceptedVersion: string | null;
   status: ConsentState;
   mandatory: boolean;
+  documentStatus?: 'DRAFT' | 'PUBLISHED';
   link?: string;
 }
 
@@ -80,7 +85,14 @@ export function requiredVersionFor(type: string): string | null {
  */
 export function computeConsentStatus(
   required: RequiredConsent[],
-  existing: Array<{ type: string; version: string; accepted: boolean }>,
+  existing: Array<{
+    type: string;
+    version: string;
+    accepted: boolean;
+    documentHash?: string | null;
+    documentLocale?: string | null;
+    purposeCode?: string | null;
+  }>,
   audience: ConsentAudience,
 ): ConsentStatus {
   const byType = new Map(existing.map((c) => [c.type, c]));
@@ -90,8 +102,17 @@ export function computeConsentStatus(
     if (!audienceMatches(r, audience)) continue;
     const cur = byType.get(r.type);
     let status: ConsentState;
-    if (!cur || !cur.accepted) status = 'missing';
-    else if (cur.version !== r.version) status = 'stale';
+    // A current Consent row is only a mutable status pointer. It is not
+    // evidence of which legal wording was displayed. Require a matching
+    // append-only acceptance event for the exact published text.
+    if (!isConsentDocumentPublishable(r)) status = 'unpublished';
+    else if (!cur || !cur.accepted) status = 'missing';
+    else if (
+      cur.version !== r.version
+      || cur.documentHash !== r.documentHash
+      || cur.documentLocale !== r.documentLocale
+      || cur.purposeCode !== r.purposeCode
+    ) status = 'stale';
     else status = 'accepted';
     items.push({
       type: r.type,
@@ -100,12 +121,36 @@ export function computeConsentStatus(
       acceptedVersion: cur?.accepted ? cur.version : null,
       status,
       mandatory: r.mandatory,
+      documentStatus: r.documentStatus,
       link: r.link,
     });
   }
 
   const pending = items.filter((i) => i.mandatory && i.status !== 'accepted').map((i) => i.type);
   return { items, pending, allSatisfied: pending.length === 0 };
+}
+
+
+/** A document is eligible for click-wrap only after legal approval and a verified immutable content hash. */
+export function isConsentDocumentPublishable(consent: RequiredConsent): boolean {
+  return consent.documentStatus === 'PUBLISHED'
+    && typeof consent.documentHash === 'string'
+    && /^[a-f0-9]{64}$/i.test(consent.documentHash)
+    && Boolean(consent.documentLocale && consent.purposeCode && consent.link);
+}
+
+/** Server-derived evidence attached to every consent acceptance/revocation event. */
+export function consentAuditDetails(consent: RequiredConsent, accepted: boolean): Record<string, unknown> {
+  return {
+    consentType: consent.type,
+    accepted,
+    documentVersion: consent.version,
+    documentStatus: consent.documentStatus ?? 'LEGACY_UNVERIFIED',
+    purposeCode: consent.purposeCode ?? 'UNSPECIFIED',
+    documentLocale: consent.documentLocale ?? null,
+    documentHash: consent.documentHash ?? null,
+    documentLink: consent.link ?? null,
+  };
 }
 
 /** Map a user role / org type to the consent audience it must satisfy. */

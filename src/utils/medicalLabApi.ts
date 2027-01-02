@@ -67,8 +67,9 @@ export interface MedicalLabCapabilities {
   capabilities: string[];
 }
 export interface MedicalLabFinance {
-  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string };
-  availableBalanceMinor: string;
+  scope: { kind: 'organization' | 'branch'; branchId?: string };
+  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string } | null;
+  availableBalanceMinor: string | null;
   canRequestPayout: boolean;
   payouts: Array<{ id: string; amount: string; status: 'requested' | 'approved' | 'paid' | 'rejected'; createdAt: string; updatedAt: string }>;
   economics: {
@@ -113,10 +114,64 @@ export const revokeMedicalLabOrderAssignment = (id: string, assignmentId: string
 
 export const getMedicalLabCapabilities = () => request<MedicalLabCapabilities>('/capabilities');
 export const getMedicalLabFinance = () => request<MedicalLabFinance>('/finance');
-export const requestMedicalLabPayout = (amount: string) =>
+export interface MedicalLabFinanceRefundPayload {
+  operationId: string;
+  amount: string;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+}
+export const getMedicalLabFinanceLedger = (params: { from?: string; to?: string; branchId?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.branchId) query.set('branchId', params.branchId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<any>(`/finance/ledger${suffix}`);
+};
+export const recordMedicalLabFinanceRefund = (payload: MedicalLabFinanceRefundPayload) =>
+  request<any>('/finance/refunds', { method: 'POST', body: JSON.stringify(payload) });
+export const getMedicalLabFinancePeriodCloses = (branchId?: string) =>
+  request<any[]>(`/finance/period-closes${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`);
+export const closeMedicalLabFinancePeriod = (payload: { periodStart: string; periodEnd: string; branchId?: string | null }) =>
+  request<any>('/finance/period-closes', { method: 'POST', body: JSON.stringify(payload) });
+
+
+export interface MedicalLabCashRegister {
+  scope: { kind: 'organization' | 'branch'; branchId?: string };
+  period: { from: string; to: string };
+  records: Array<{ id: string; orderId: string | null; provider: string; amountMinor: string; createdAt: string }>;
+  reconciliation: {
+    expectedPaidMinor: string;
+    recordedPaidMinor: string;
+    differenceMinor: string;
+    settledOperationCount: number;
+    paymentCount: number;
+    missingPaymentCount: number;
+    orphanPaymentCount: number;
+    duplicatePaymentLinkCount: number;
+    amountMismatchCount: number;
+    totalSettledOperations: number;
+    complete: boolean;
+    totalPaymentRows: number;
+    byMethod: Record<'cash' | 'card' | 'other', { count: number; amountMinor: string }>;
+  };
+}
+export const getMedicalLabCashRegister = (params: { from?: string; to?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<MedicalLabCashRegister>(`/cash-register${suffix}`);
+};
+export const requestMedicalLabPayout = (amount: string, idempotencyKey: string = crypto.randomUUID()) =>
   request<{ id: string; amount: string; status: 'requested' }>(
     '/payouts',
-    { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) },
+    {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({ amount: amount.trim() }),
+    },
   );
 
 export const listMedicalLabOrders = (params: { patientId?: string; caseId?: string; status?: string } = {}) => {
@@ -127,7 +182,7 @@ export const listMedicalLabOrders = (params: { patientId?: string; caseId?: stri
   return request<MedicalLabOrder[]>(`/orders${q.toString() ? `?${q}` : ''}`);
 };
 export const getMedicalLabOrder = (id: string) => request<MedicalLabDetail>(`/orders/${id}`);
-export const createMedicalLabOrder = (body: { patientId?: string; treatmentCaseId?: string; labId?: string; priority?: string; notes?: string; specimenType?: string; tests?: Array<{ name: string; testId?: string; analyteCode?: string }>; metadata?: unknown }) => request<MedicalLabOrder>('/orders', { method: 'POST', body: JSON.stringify(body) });
+export const createMedicalLabOrder = (body: { patientId?: string; treatmentCaseId?: string; clinicBranchId: string; labId: string; partnerConnectionId: string; partnerWorkLocationId: string; partnerServiceMappingId: string; category: string; studyType: string; priority?: string; notes?: string; specimenType?: string; metadata?: unknown }) => request<MedicalLabOrder>('/orders', { method: 'POST', body: JSON.stringify(body) });
 export const updateMedicalLabStatus = (id: string, status: MedicalLabStatus, note?: string) => request<MedicalLabOrder>(`/orders/${id}/status`, { method: 'POST', body: JSON.stringify({ status, note }) });
 export const saveMedicalLabResults = (id: string, results: Array<Partial<MedicalLabTest> & { id: string }>) => request<MedicalLabOrder>(`/orders/${id}/results`, { method: 'POST', body: JSON.stringify({ results }) });
 export const performMedicalLabQualityControl = (id: string, decision: 'passed' | 'failed', note?: string) =>

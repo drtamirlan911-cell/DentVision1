@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, request as apiRequest } from '@playwright/test';
 import { cleanupTestUser, prisma } from '../helpers/db';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const API = process.env.VITE_API_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -32,6 +33,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
     const registrationBody = await registration.json();
     studentToken = registrationBody.data?.accessToken || registrationBody.accessToken;
     expect(studentToken).toBeTruthy();
+    await acceptRequiredPlatformConsents(api, API, studentToken);
 
     const otherRegistration = await api.post(`${API}/api/auth/register`, {
       data: { email: otherEmail, password: PASSWORD, firstName: 'Other', lastName: 'Learner', role: 'STUDENT' },
@@ -40,6 +42,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
     const otherBody = await otherRegistration.json();
     otherStudentToken = otherBody.data?.accessToken || otherBody.accessToken;
     expect(otherStudentToken).toBeTruthy();
+    await acceptRequiredPlatformConsents(api, API, otherStudentToken);
 
     courseTitle = `Student OS E2E Course ${stamp}`;
     const course = await prisma.course.create({
@@ -50,7 +53,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
         category: 'E2E',
         price: 0,
         format: 'course',
-        meta: { audiences: ['ALL', 'PUBLIC'], certificateEnabled: true },
+        meta: { audiences: ['GENERAL', 'DENTAL_STUDENT'], certificateEnabled: true },
       },
     });
     courseId = course.id;
@@ -69,7 +72,7 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
         price: 25000,
         format: 'course',
         fileUrl: 'https://private.example.test/course-material.pdf',
-        meta: { audiences: ['ALL', 'PUBLIC'], certificateEnabled: true },
+        meta: { audiences: ['GENERAL', 'DENTAL_STUDENT'], certificateEnabled: true },
       },
     });
     previewCourseId = previewCourse.id;
@@ -202,6 +205,18 @@ test.describe('Student OS — personal learning, assessment and credentials', ()
     const certificatesBeforeExam = await api.get(`${API}/api/school/certificates`, { headers: auth(studentToken) });
     expect(certificatesBeforeExam.status()).toBe(200);
     expect((await certificatesBeforeExam.json()).data.some((item: any) => item.courseId === courseId)).toBe(false);
+
+    // An ordinary lesson must never be promoted into a certification exam
+    // by calling the assessment endpoint directly.
+    const ordinaryLessonExam = await api.get(`${API}/api/school/lessons/${encodeURIComponent(lessonId)}/exam`, {
+      headers: auth(studentToken),
+    });
+    expect(ordinaryLessonExam.status(), 'ordinary lesson cannot expose an exam').toBe(404);
+    const ordinaryLessonSubmit = await api.post(`${API}/api/school/lessons/${encodeURIComponent(lessonId)}/exam/submit`, {
+      headers: auth(studentToken),
+      data: { answers: { q1: 1, q2: 2, q3: 1, q4: 2 } },
+    });
+    expect(ordinaryLessonSubmit.status(), 'ordinary lesson cannot issue a certificate').toBe(404);
 
     const examId = `exam-${courseId}`;
     const examResponse = await api.get(`${API}/api/school/lessons/${encodeURIComponent(examId)}/exam`, {

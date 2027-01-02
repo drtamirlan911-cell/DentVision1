@@ -30,10 +30,14 @@ vi.mock('../../middleware/auth.js', () => ({
 }));
 
 vi.mock('./legal.audit.js', () => ({ writeAuditLog: vi.fn() }));
-vi.mock('./legal.service.js', () => ({
-  onboardPartner: vi.fn(),
-  buildDocumentContent: vi.fn(),
-}));
+vi.mock('./legal.service.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./legal.service.js')>();
+  return {
+    ...actual,
+    onboardPartner: vi.fn(),
+    buildDocumentContent: vi.fn(),
+  };
+});
 vi.mock('./legal.trust.service.js', () => ({
   ensureLegalTrustPackage: mocks.ensureLegalTrustPackage,
   getLegalPartnerForContext: mocks.getLegalPartnerForContext,
@@ -80,7 +84,7 @@ beforeEach(() => {
     email: 'clinic@example.test',
   });
   mocks.hasOrganizationLegalOwnerAuthority.mockResolvedValue(false);
-  mocks.ensureLegalTrustPackage.mockResolvedValue({ partner: { id: 'new-partner' }, documents: [] });
+  mocks.ensureLegalTrustPackage.mockResolvedValue({ partner: { id: 'new-partner' }, documents: [], createdDocuments: [], missingTypes: [], unsupportedType: false });
   mocks.legalPartnerFindUnique.mockResolvedValue({
     id: 'legacy-partner',
     legalName: 'Legacy legal entity',
@@ -146,7 +150,7 @@ describe('legal partner organization context isolation', () => {
     const response = await fetch(`${baseUrl}/api/partner/legal/onboard`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ legalName: 'Organization LLP', director: 'Authorized Director', address: 'Taraz, Kazakhstan', bin: '123456789012', iban: 'KZ551231234564567891', email: 'legal@example.test' }),
     });
 
     expect(response.status).toBe(200);

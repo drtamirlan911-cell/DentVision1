@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, AlertTriangle, ArrowRight, BriefcaseBusiness, CheckCircle2, Clock3, FlaskConical, History, Inbox, PackageCheck, RefreshCw, ShieldCheck, Truck, Users, Wallet, Wrench } from 'lucide-react';
@@ -6,18 +6,22 @@ import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { Tabs } from '@/components/ui/ds/Misc';
-import { PageHeader } from '@/components/ui/ds/StatCard';
+import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
-import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
+import { Skeleton } from '@/components/ui/ds/Skeleton';
+import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformFinanceLedger, getLabPlatformFinancePeriodCloses, recordLabPlatformFinanceRefund, closeLabPlatformFinancePeriod, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
 import DentalLabInquiriesTab from './DentalLabInquiriesTab';
 import DentalLabDirectOrdersTab from './DentalLabDirectOrdersTab';
+import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog';
 import { useIam } from '@/iam';
 import { getDentalLabAvailableTabs, hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, resolveDentalLabWorkspaceRole, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
@@ -147,7 +151,7 @@ function OrderCard({
     : shipment?.status === 'dispatched' ? 'Передано перевозчику' : '';
 
   return (
-    <Card padding="md" className="space-y-3">
+    <Card padding="md" className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-txt-primary">{order.type || 'Лабораторная работа'}</p>
@@ -159,13 +163,13 @@ function OrderCard({
         <Status status={order.status} />
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg bg-surface-2 p-2"><span className="text-txt-muted">Зуб</span><div className="mt-1 font-medium">{order.toothNumber || '—'}</div></div>
-        <div className="rounded-lg bg-surface-2 p-2"><span className="text-txt-muted">Материал</span><div className="mt-1 truncate font-medium">{order.material || '—'}</div></div>
+        <div className="min-w-0 rounded-xl border border-bdr-subtle bg-surface-2/70 p-3"><span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted">Зуб</span><div className="mt-1.5 font-semibold tabular-nums text-txt-primary">{order.toothNumber || '—'}</div></div>
+        <div className="min-w-0 rounded-xl border border-bdr-subtle bg-surface-2/70 p-3"><span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted">Материал</span><div className="mt-1.5 truncate font-semibold text-txt-primary">{order.material || '—'}</div></div>
       </div>
       {order.deadline && <div className="flex items-center gap-2 text-xs text-txt-muted"><Clock3 size={13} /> Дедлайн {new Date(order.deadline).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>}
       {canAssignTechnician && (
         <label className="block space-y-1 text-xs text-txt-secondary">Ответственный техник
-          <select aria-label={`Ответственный техник для заказа ${order.id}`} value={order.technicianId || ''} disabled={assignmentBusy} onChange={(event) => onAssignTechnician(order.id, event.target.value || null)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+          <select aria-label={`Ответственный техник для заказа ${order.id}`} value={order.technicianId || ''} disabled={assignmentBusy} onChange={(event) => onAssignTechnician(order.id, event.target.value || null)} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40">
             <option value="">Не назначен</option>
             {technicians.map((member) => <option key={member.id} value={member.id}>{member.firstName} {member.lastName} · {member.role || 'техник'}</option>)}
           </select>
@@ -312,7 +316,8 @@ export default function DentalLabPlatform() {
   const iam = useIam();
   const canManageTeamAccess = iam.hasPermission('staff.manage');
   const context = useEcosystemUrlContext();
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, user, effectiveRole, role } = useAuth();
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') });
   // Billing identity and cached permissions follow only the selected workspace.
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
   const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
@@ -320,8 +325,10 @@ export default function DentalLabPlatform() {
   // The active organization-scoped membership is authoritative. Finance-only
   // roles do not have lab.read and must not request the production dashboard.
   const scopedAccess = resolveDentalLabRoleCapabilities(workspaceRoleScope);
+  const hasEffectiveFinanceRead = iam.hasPermission('billing.read');
+  const hasEffectiveFinanceManage = iam.hasPermission('billing.manage');
   const dashboardEnabled = shouldLoadDentalLabProductionDashboard(workspaceRoleScope);
-  const financeOnly = scopedAccess.canReadFinance && !dashboardEnabled;
+  const financeOnly = (scopedAccess.canReadFinance || hasEffectiveFinanceRead) && !dashboardEnabled;
   const dashboard = useQuery({
     queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'],
     queryFn: getLabPlatformDashboard,
@@ -335,7 +342,7 @@ export default function DentalLabPlatform() {
     canManageQc,
     canPerformQc,
     canManageShipping,
-    canReadFinance,
+    canReadFinance: canReadFinanceByRole,
     canManageFinance,
     canManageServices,
     canReadMaterials,
@@ -343,7 +350,12 @@ export default function DentalLabPlatform() {
     canConsumeMaterials,
     canReadOrders,
   } = resolveDentalLabRoleCapabilities(memberRole);
-  const availableTabIds = getDentalLabAvailableTabs(memberRole)
+  const canReadFinance = canReadFinanceByRole || hasEffectiveFinanceRead;
+  const canManagePartnerFinance = canManageFinance || hasEffectiveFinanceManage;
+  const availableTabIdsBase = getDentalLabAvailableTabs(memberRole);
+  const availableTabIds = canReadFinance && !availableTabIdsBase.includes('finance')
+    ? [...availableTabIdsBase, 'finance']
+    : availableTabIdsBase
   const fallbackTab = canPerformQc && !canManageQc ? 'quality'
     : canReadProduction ? 'board'
       : canReadFinance ? 'finance'
@@ -390,7 +402,10 @@ export default function DentalLabPlatform() {
   });
   const deliveryMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: { proofUrl: string; recipientName: string; note?: string } }) => confirmLabPlatformDelivery(id, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] }); },
+    onSuccess: () => {
+      reportRoleOnboardingTaskVerified('lab.production', onboardingContextIdentity);
+      qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] });
+    },
   });
   const technicians = (team.data || []).filter((member) => hasDentalLabRole(
     member.role,
@@ -402,15 +417,20 @@ export default function DentalLabPlatform() {
     'orthodontic_technician',
   ));
   const [payoutAmount, setPayoutAmount] = useState('');
-  useEffect(() => { setPayoutAmount(''); setExpandedStages({}); }, [workspaceCacheScope]);
+  const payoutRequestKey = useRef<string | null>(null);
+  useEffect(() => { payoutRequestKey.current = null; setPayoutAmount(''); setExpandedStages({}); }, [workspaceCacheScope]);
   const payoutAmountMinor = payoutAmountToMinor(payoutAmount);
   const invoiceMutation = useMutation({
     mutationFn: (id: string) => issueLabPlatformInvoice(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] }); },
   });
   const payoutMutation = useMutation({
-    mutationFn: () => requestLabPlatformPayout(payoutAmount.trim()),
+    mutationFn: () => {
+      const idempotencyKey = payoutRequestKey.current ?? (payoutRequestKey.current = crypto.randomUUID());
+      return requestLabPlatformPayout(payoutAmount.trim(), idempotencyKey);
+    },
     onSuccess: () => {
+      payoutRequestKey.current = null;
       setPayoutAmount('');
       qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope, 'finance'] });
     },
@@ -429,8 +449,47 @@ export default function DentalLabPlatform() {
     [grouped, filter],
   );
 
-  if (dashboardEnabled && dashboard.isLoading) return <div className="p-6"><Card padding="lg"><div className="h-32 animate-pulse rounded-xl bg-surface-2" /></Card></div>;
-  if (dashboardEnabled && dashboard.isError) return <div className="p-6"><QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} /></div>;
+  if (dashboardEnabled && dashboard.isLoading) return (
+    <div
+      role="status"
+      aria-label="Загрузка кабинета зуботехнической лаборатории"
+      aria-busy="true"
+      className="mx-auto w-full max-w-[1680px] space-y-5 p-3 sm:p-5 xl:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-7 w-64 max-w-full rounded-lg" />
+          <Skeleton className="h-4 w-80 max-w-full rounded-md" />
+        </div>
+        <Skeleton className="h-11 w-28 rounded-xl" />
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-24 rounded-xl" />
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)]">
+        <Card padding="md" className="space-y-4">
+          <Skeleton className="h-6 w-48 rounded-md" />
+          <div className="space-y-2">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-20 rounded-xl" />
+            ))}
+          </div>
+        </Card>
+        <Card padding="md" className="space-y-4">
+          <Skeleton className="h-6 w-36 rounded-md" />
+          <Skeleton className="h-36 rounded-xl" />
+          <Skeleton className="h-20 rounded-xl" />
+        </Card>
+      </div>
+    </div>
+  );
+  if (dashboardEnabled && dashboard.isError) return (
+    <div className="mx-auto w-full max-w-[1680px] p-3 sm:p-5 xl:p-6">
+      <QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} />
+    </div>
+  );
   const d = dashboard.data || (financeOnly ? {
     lab: { id: activeWorkspace?.scopeId || '', name: activeWorkspace?.name || 'Зуботехническая лаборатория' },
     membershipRole: workspaceRoleScope,
@@ -438,7 +497,7 @@ export default function DentalLabPlatform() {
     byStatus: {},
     priority: [],
   } : undefined);
-  if (!d) return <div className="p-6"><QueryError what="данные кабинета лаборатории" onRetry={() => dashboard.refetch()} /></div>;
+  if (!d) return <div className="mx-auto w-full max-w-[1680px] p-3 sm:p-5 xl:p-6"><QueryError what="данные кабинета лаборатории" onRetry={() => dashboard.refetch()} /></div>;
 
   const tabs = [
     ...(canPerformQc ? [{ id: 'quality', label: 'Контроль качества', icon: <CheckCircle2 size={14} /> }] : []),
@@ -492,9 +551,28 @@ export default function DentalLabPlatform() {
             };
 
   return (
-    <div className="max-w-full space-y-6 overflow-x-hidden p-4 sm:p-6">
+    <div data-onboarding="dental-lab-workspace" className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       {context.patientId || context.caseId ? <EcosystemRelationRail node="lab-order" title="Клинический контекст заказа" patientId={context.patientId} caseId={context.caseId} branchId={context.branchId} organizationId={context.organizationId} /> : null}
-      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canReadFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
+      <PageHeader
+        eyebrow="ПАРТНЁРСКИЙ КАБИНЕТ · ЗУБОТЕХНИЧЕСКАЯ ЛАБОРАТОРИЯ"
+        title={d.lab.name}
+        subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача"
+        icon={<FlaskConical size={22} />}
+        actions={(
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-h-11"
+            onClick={() => {
+              if (dashboardEnabled) dashboard.refetch()
+              if (canReadOrders) orders.refetch()
+              if (effectiveTab === 'finance' && canReadFinance) finance.refetch()
+            }}
+          >
+            <RefreshCw size={15} /> Обновить
+          </Button>
+        )}
+      />
       <WorkspaceRoleStart
         compact
         roleLabel={roleGuide.role}
@@ -503,13 +581,11 @@ export default function DentalLabPlatform() {
         steps={roleGuide.steps}
       />
       {dashboardEnabled && <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          ['В работе', d.totals.active, <Wrench size={18} />],
-          ['До 48 часов', d.totals.dueSoon, <Clock3 size={18} />],
-          ['Просрочено', d.totals.overdue, <AlertTriangle size={18} />],
-          ['Готово', d.byStatus.ready || 0, <PackageCheck size={18} />],
-        ].map(([label, value, icon]) => <Card key={String(label)} padding="md"><div className="flex items-center justify-between"><span className="text-xs text-txt-muted">{label}</span>{icon}</div><div className="mt-2 text-2xl font-semibold text-txt-primary">{String(value)}</div></Card>)}
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+        <StatCard label="В работе" value={d.totals.active} icon={<Wrench size={18} />} />
+        <StatCard label="До 48 часов" value={d.totals.dueSoon} icon={<Clock3 size={18} />} tone="warning" />
+        <StatCard label="Просрочено" value={d.totals.overdue} icon={<AlertTriangle size={18} />} tone="error" />
+        <StatCard label="Готово" value={d.byStatus.ready || 0} icon={<PackageCheck size={18} />} tone="success" />
       </div>
       <Card padding="md" className="border-dv-gold/20 bg-surface-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -519,6 +595,20 @@ export default function DentalLabPlatform() {
       </Card>
       </>}
       {effectiveTab === 'board' && <>
+        <WorkflowCoachCard
+          topic="dentalLabProduction"
+          title="Зуботехнический заказ: производство, QC и вручение"
+          summary="Готовность изделия, прохождение контроля качества, отправка и подтверждённое вручение — отдельные этапы."
+          steps={[
+            { title: "Проверьте заказ и техническое задание", detail: "Сверьте изделие, материал, оттенок, файлы, срок и согласованную стоимость. Не начинайте производство по неполному заданию." },
+            { title: "Ведите заказ по фактическим этапам", detail: "Назначьте исполнителя и переводите заказ через производство, примерку и коррекцию только после реального завершения соответствующего этапа." },
+            { title: "Проведите независимый QC", detail: "Проверьте посадку, края, цвет, окклюзию, поверхность и комплектность. При отказе зафиксируйте причину, отправьте на коррекцию или переделку и повторите QC." },
+            { title: "Оформите отправку и подтвердите вручение", detail: "Укажите перевозчика и трек-номер. После фактического вручения сохраните доказательство доставки и имя получателя." },
+          ]}
+          warning="READY не означает DELIVERED. Нельзя пропускать QC или закрывать переделку простым переводом заказа в готовность."
+          className="mb-3"
+        />
+        <div data-onboarding="dental-lab-production-navigation">
         <Tabs
           size="sm"
           ariaLabel="Фильтр по этапам производства — используйте горизонтальную прокрутку"
@@ -534,6 +624,7 @@ export default function DentalLabPlatform() {
           onChange={(id) => setFilter(id === 'all' ? undefined : id)}
           className="mb-2"
         />
+        </div>
         {orders.isLoading ? (
           <Card padding="lg"><p className="m-0 text-sm text-txt-muted">Загружаем производственную очередь…</p></Card>
         ) : orders.isError ? (
@@ -549,7 +640,7 @@ export default function DentalLabPlatform() {
             </div>
           </Card>
         ) : (
-          <div className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
+          <div data-onboarding="dental-lab-production" className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
             {visibleBoardStages.map((stage) => (
               <section key={stage.id} className="min-w-0 space-y-3 rounded-2xl bg-surface-0/60 p-2">
                 <div className="flex items-center justify-between px-1"><h3 className="text-xs font-semibold text-txt-secondary">{stage.label}</h3><Badge variant="outline">{grouped[stage.id]?.length || 0}</Badge></div>
@@ -583,7 +674,7 @@ export default function DentalLabPlatform() {
       </div>}
       {effectiveTab === 'services' && canManageServices && <DentalLabServicesTab canManage={canManageServices} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
-      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canManageQc} />}
+      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canReadFinance} canManageFinance={canManagePartnerFinance} />}
       {effectiveTab === 'materials' && canReadMaterials && <DentalLabMaterialsTab canManage={canManageServices} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'team' && <div className="space-y-3">
         <Card padding="md">
@@ -622,20 +713,51 @@ export default function DentalLabPlatform() {
             ? <QueryError what="финансы лаборатории" onRetry={() => finance.refetch()} />
             : finance.data && <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Card padding="md"><p className="text-xs text-txt-muted">Учётный баланс</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.wallet.balance)}</p><p className="mt-1 text-[11px] leading-snug text-txt-muted">Включает расчётные записи по прямым оплатам заказчиков</p></Card>
-                <Card padding="md"><p className="text-xs text-txt-muted">Доступно к выплате</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.availableBalanceMinor)}</p></Card>
+                {finance.data.scope.kind === 'organization' && finance.data.wallet && <Card padding="md"><p className="text-xs text-txt-muted">Учётный баланс организации</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.wallet.balance)}</p><p className="mt-1 text-[11px] leading-snug text-txt-muted">Включает расчётные записи по платформенным операциям</p></Card>}
+                {finance.data.scope.kind === 'organization' && <Card padding="md"><p className="text-xs text-txt-muted">Доступно к выплате</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.availableBalanceMinor)}</p></Card>}
                 <Card padding="md"><p className="text-xs text-txt-muted">Оплаченный оборот</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.economics.totals.grossMinor)}</p></Card>
                 <Card padding="md"><p className="text-xs text-txt-muted">Комиссия DentVision</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.economics.totals.commissionMinor)}</p></Card>
               </div>
+              <Card padding="md" className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><h3 className="text-sm font-semibold text-txt-primary">Касса самостоятельных B2B-заказов</h3><p className="mt-1 text-xs text-txt-muted">Фактические поступления от внешних стоматологических практик</p></div>
+                  <Badge variant={finance.data.directOrderCashRegister.complete && finance.data.directOrderCashRegister.differenceMinor === '0' && finance.data.directOrderCashRegister.missingPaymentCount === 0 && finance.data.directOrderCashRegister.orphanPaymentCount === 0 && finance.data.directOrderCashRegister.duplicateReferenceCount === 0 && finance.data.directOrderCashRegister.amountMismatchCount === 0 ? 'success' : 'warning'}>
+                    {finance.data.directOrderCashRegister.complete ? 'Сверка B2B' : 'Сверка неполная'}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div><p className="text-xs text-txt-muted">По оплаченным заказам</p><p className="mt-1 text-lg font-semibold text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.expectedPaidMinor)}</p><p className="text-[11px] text-txt-muted">{finance.data.directOrderCashRegister.totalPaidOrders} заказов</p></div>
+                  <div><p className="text-xs text-txt-muted">Зафиксировано платежами</p><p className="mt-1 text-lg font-semibold text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.recordedPaidMinor)}</p><p className="text-[11px] text-txt-muted">{finance.data.directOrderCashRegister.totalPaymentRows} записей</p></div>
+                  <div><p className="text-xs text-txt-muted">Разница</p><p className="mt-1 text-lg font-semibold text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.differenceMinor)}</p><p className="text-[11px] text-txt-muted">Ожидаемая сумма минус кассовые записи</p></div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                  <p className="text-txt-muted">Наличные: <strong className="text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.byMethod.cash.amountMinor)}</strong></p>
+                  <p className="text-txt-muted">Карта: <strong className="text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.byMethod.card.amountMinor)}</strong></p>
+                  <p className="text-txt-muted">Другие: <strong className="text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.byMethod.other.amountMinor)}</strong></p>
+                </div>
+                {(finance.data.directOrderCashRegister.missingPaymentCount + finance.data.directOrderCashRegister.orphanPaymentCount + finance.data.directOrderCashRegister.duplicateReferenceCount + finance.data.directOrderCashRegister.amountMismatchCount > 0 || !finance.data.directOrderCashRegister.complete) && (
+                  <p className="text-xs text-warning">
+                    Расхождения: без платежа — {finance.data.directOrderCashRegister.missingPaymentCount}; платежи без заказа — {finance.data.directOrderCashRegister.orphanPaymentCount}; дубликаты — {finance.data.directOrderCashRegister.duplicateReferenceCount}; несовпадения сумм — {finance.data.directOrderCashRegister.amountMismatchCount}.
+                    {!finance.data.directOrderCashRegister.complete ? ' Записей больше лимита сверки; показана неполная выборка.' : ''}
+                  </p>
+                )}
+                {finance.data.directOrderCashRegister.records.length > 0 && <div className="divide-y divide-bdr-subtle border-t border-bdr-subtle">
+                  {finance.data.directOrderCashRegister.records.slice(0, 10).map((payment) => <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                    <span className="font-mono text-txt-muted">Заказ {(payment.orderId || '').slice(0, 12)}</span>
+                    <span className="text-txt-muted">{payment.method === 'cash' ? 'Наличные' : payment.method === 'card' ? 'Карта' : 'Другой способ'} · {new Date(payment.createdAt).toLocaleDateString('ru-RU')}</span>
+                    <strong className="text-txt-primary">{formatMinor(payment.amountMinor)}</strong>
+                  </div>)}
+                </div>}
+              </Card>
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-                {canManageFinance && finance.data.canRequestPayout ? (
+                {canManagePartnerFinance && finance.data.canRequestPayout ? (
                   <Card padding="md" className="space-y-3">
                     <div><h3 className="text-sm font-semibold text-txt-primary">Запрос выплаты</h3><p className="mt-1 text-xs text-txt-muted">Сумма резервируется на время рассмотрения. Проводка выполняется только после статуса «Выплачена».</p></div>
                     <label className="block space-y-1 text-xs text-txt-secondary">Сумма, ₸
-                      <input type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => setPayoutAmount(event.target.value)} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+                      <input type="number" min="0.01" step="0.01" value={payoutAmount} disabled={payoutMutation.isPending} onChange={(event) => { payoutRequestKey.current = null; setPayoutAmount(event.target.value); }} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
                     </label>
                     {payoutMutation.isError && <p className="text-xs text-error">{payoutMutation.error instanceof Error ? payoutMutation.error.message : 'Не удалось создать заявку'}</p>}
-                    <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor)} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
+                    <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor ?? '0')} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
                   </Card>
                 ) : (
                   <Card padding="md"><p className="text-sm text-txt-muted">Просмотр расчётов доступен. Для запроса выплаты требуется отдельное право billing.manage.</p></Card>
@@ -663,13 +785,23 @@ export default function DentalLabPlatform() {
                 </div> : <p className="py-5 text-center text-xs text-txt-muted">Оплаченных заказов пока нет. Начисления появятся после успешного расчёта.</p>}
                 {finance.data.economics.discrepancies > 0 && <p className="text-xs text-error">Обнаружены расхождения в финансовых записях: {finance.data.economics.discrepancies}.</p>}
               </Card>
+              <PartnerFinanceControls
+                cacheKey={`dental-lab:${workspaceCacheScope}`}
+                title="Возвраты, сверка ledger и закрытие периодов"
+                canManage={canManagePartnerFinance}
+                branchId={finance.data.scope.kind === 'branch' ? finance.data.scope.branchId : undefined}
+                loadLedger={(branchId, period) => getLabPlatformFinanceLedger({ ...period, branchId: branchId || undefined })}
+                loadPeriodCloses={(branchId) => getLabPlatformFinancePeriodCloses(branchId || undefined)}
+                recordRefund={(payload) => recordLabPlatformFinanceRefund(payload)}
+                closePeriod={(payload) => closeLabPlatformFinancePeriod(payload)}
+              />
             </div>)}
 
-      {effectiveTab === 'finance' && canReadFinance && billingOrganizationId && (
+      {effectiveTab === 'finance' && canReadFinance && finance.data?.scope.kind === 'organization' && billingOrganizationId && (
         <PartnerBranchSubscriptionBilling
           organizationId={billingOrganizationId}
           canReadBilling={canReadFinance}
-          canManageBilling={canManageFinance}
+          canManageBilling={canManagePartnerFinance}
         />
       )}
     </div>

@@ -93,12 +93,14 @@ test.describe('Platform Owner governance boundary', () => {
     });
     expect(ownerQualityScan.status()).toBe(200);
 
-    const ownerPlatformDashboard = await owner.context.get('/api/bi/dashboard', {
+    // PLATFORM_OWNER receives platform aggregate snapshots through the
+    // dedicated owner overview and explicitly granted metric endpoints.
+    // /bi/dashboard is intentionally tenant-scoped and remains unavailable
+    // to the owner so the role cannot inherit SUPERADMIN's operator surface.
+    const ownerTenantBiDashboard = await owner.context.get('/api/bi/dashboard', {
       headers: auth(owner.token),
     });
-    expect(ownerPlatformDashboard.status()).toBe(200);
-    const ownerPlatformDashboardBody = await ownerPlatformDashboard.json();
-    expect((ownerPlatformDashboardBody.data ?? ownerPlatformDashboardBody).mode).toBe('platform');
+    expect(ownerTenantBiDashboard.status()).toBe(403);
 
     const ownerClinicBi = await owner.context.get('/api/bi/clinic', {
       headers: auth(owner.token),

@@ -193,6 +193,15 @@ describe('diagnostics partner finance authorization', () => {
     }
   });
 
+  it('requires explicit billing.manage for medical-lab partner roles, not a manager title', () => {
+    expect(partnerRoleKeysHavePermission(['MEDICAL_LAB_OWNER'], 'billing.manage')).toBe(true);
+    expect(partnerRoleKeysHavePermission(['MEDICAL_LAB_FINANCE'], 'billing.manage')).toBe(true);
+    expect(partnerRoleKeysHavePermission(['MEDICAL_LAB_MANAGER'], 'billing.read')).toBe(true);
+    expect(partnerRoleKeysHavePermission(['MEDICAL_LAB_MANAGER'], 'billing.manage')).toBe(false);
+    expect(partnerRoleKeysHavePermission(['MEDICAL_LAB_RECEPTION'], 'billing.manage')).toBe(false);
+    expect(partnerRoleKeysHavePermission(['DIAGNOSTIC_MANAGER'], 'billing.manage')).toBe(false);
+  });
+
   it('removes financial amounts but preserves the operational paid state for non-finance roles', () => {
     const visible = redactPartnerReferralFinancials({
       id: 'ref-1',

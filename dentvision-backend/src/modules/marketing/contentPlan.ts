@@ -100,10 +100,10 @@ function deterministicPlan(ctx: MarketingContext, count: number): ContentIdea[] 
       hook: s.count > 2
         ? `${s.name} — одна из самых частых процедур в клинике.`
         : `${s.name}: рассказываем, как проходит приём.`,
-      caption: `За последние полгода мы провели ${s.name.toLowerCase()} ${times}. Рассказываем, как проходит приём, сколько занимает времени и что чувствует пациент. Средняя стоимость — ${s.averagePrice.toLocaleString('ru-RU')} ₸.`,
+      caption: `За последние полгода мы провели ${s.name.toLowerCase()} ${times}. Рассказываем, как проходит приём, сколько занимает времени и что чувствует пациент. Текущая цена по прайсу — ${s.averagePrice.toLocaleString('ru-RU')} ₸.`,
       hashtags: ['#стоматология', '#здоровыезубы', '#лечениезубов'],
       callToAction: 'Записаться на приём',
-      basedOn: `Услуга «${s.name}»: ${visits} за полгода, средний чек ${s.averagePrice} ₸.`,
+      basedOn: `Услуга «${s.name}»: ${visits} за полгода; текущая цена по прайсу ${s.averagePrice} ₸.`,
     });
   }
 
@@ -113,7 +113,7 @@ function deterministicPlan(ctx: MarketingContext, count: number): ContentIdea[] 
       title: p.title,
       format: 'story',
       hook: p.discountPercent ? `−${p.discountPercent}% — до конца акции.` : p.title,
-      caption: p.description || p.title,
+      caption: p.title,
       hashtags: ['#акция', '#стоматология'],
       callToAction: 'Записаться по акции',
       basedOn: `Действующая акция «${p.title}»${p.endsAt ? ` до ${p.endsAt}` : ''}.`,

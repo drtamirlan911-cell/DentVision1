@@ -1,7 +1,9 @@
 import prisma from '../../lib/prisma.js';
+import { assertCurrentConsentVersion } from './consentVersion.js';
+import { CONSENT_LEGAL_TEMPLATE_TYPES, getEffectiveConsentCatalog, getConsentCatalogItem, inspectLegalConsentDocument } from './consentDocuments.service.js';
+export { getConsentCatalogItem } from './consentDocuments.service.js';
 import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 import {
-  REQUIRED_CONSENTS,
   computeConsentStatus,
   type ConsentAudience,
 } from './consent.catalog.js';
@@ -11,6 +13,7 @@ import {
 export async function getConsents(userId: string) {
   return prisma.consent.findMany({
     where: { userId },
+    select: { id: true, type: true, version: true, accepted: true, createdAt: true, updatedAt: true },
     orderBy: { createdAt: 'desc' },
   });
 }
@@ -19,12 +22,95 @@ export async function getConsents(userId: string) {
  * Click-wrap status for a user: which required agreements are accepted / stale /
  * missing for their audience, and whether all mandatory ones are satisfied.
  */
-export async function getRequiredConsents(userId: string, audience: ConsentAudience = 'all') {
-  const existing = await prisma.consent.findMany({
+/** Read-only, current-user consent evidence; sensitive IP values are never returned. */
+export async function getConsentHistory(userId: string) {
+  return prisma.consentEvent.findMany({
     where: { userId },
-    select: { type: true, version: true, accepted: true },
+    select: {
+      id: true,
+      type: true,
+      version: true,
+      accepted: true,
+      documentHash: true,
+      documentLocale: true,
+      documentStatus: true,
+      purposeCode: true,
+      documentLink: true,
+      createdAt: true,
+    },
+    orderBy: { eventSequence: 'desc' },
+    take: 100,
   });
-  return computeConsentStatus(REQUIRED_CONSENTS, existing, audience);
+}
+
+export async function getRequiredConsents(userId: string, audience: ConsentAudience = 'all') {
+  type ConsentEvidenceRow = {
+    type: string;
+    version: string;
+    accepted: boolean;
+    eventVersion: string | null;
+    eventAccepted: boolean | null;
+    documentHash: string | null;
+    documentLocale: string | null;
+    purposeCode: string | null;
+  };
+
+  // One parameterized query reads each current consent row and its latest
+  // immutable evidence event. The auth middleware needs one DB round trip.
+  const rows = await prisma.$queryRaw<ConsentEvidenceRow[]>`
+    SELECT
+      c."type" AS "type",
+      c."version" AS "version",
+      c."accepted" AS "accepted",
+      latest."version" AS "eventVersion",
+      latest."accepted" AS "eventAccepted",
+      latest."documentHash" AS "documentHash",
+      latest."documentLocale" AS "documentLocale",
+      latest."purposeCode" AS "purposeCode"
+    FROM "consents" AS c
+    LEFT JOIN LATERAL (
+      SELECT
+        e."version",
+        e."accepted",
+        e."documentHash",
+        e."documentLocale",
+        e."purposeCode"
+      FROM "consent_events" AS e
+      WHERE e."userId" = c."userId"
+        AND e."type" = c."type"
+      ORDER BY e."eventSequence" DESC
+      LIMIT 1
+    ) AS latest ON TRUE
+    WHERE c."userId" = ${userId}
+  `;
+
+  const evidence = rows.map((consent) => {
+    const matchesLatestEvent = Boolean(
+      consent.accepted === true
+      && consent.eventAccepted === true
+      && consent.eventVersion === consent.version
+    );
+    return {
+      type: consent.type,
+      version: consent.version,
+      accepted: consent.accepted,
+      documentHash: matchesLatestEvent ? consent.documentHash : null,
+      documentLocale: matchesLatestEvent ? consent.documentLocale : null,
+      purposeCode: matchesLatestEvent ? consent.purposeCode : null,
+    };
+  });
+
+  const catalog = await getEffectiveConsentCatalog();
+  const status = computeConsentStatus(catalog, evidence, audience);
+  return {
+    ...status,
+    items: status.items.map((item) => ({
+      ...item,
+      link: item.link && item.requiredVersion
+        ? `${item.link}${item.link.includes('?') ? '&' : '?'}version=${encodeURIComponent(item.requiredVersion)}`
+        : item.link,
+    })),
+  };
 }
 
 /**
@@ -61,24 +147,183 @@ export async function upsertConsent(
   accepted: boolean,
   ipAddress?: string,
   version?: string,
+  evidence: { audience?: string; role?: string; organizationId?: string; sessionId?: string } = {},
 ) {
-  const catalogItem = REQUIRED_CONSENTS.find((item) => item.type === type);
-  if (!catalogItem) {
+  // Audience and purpose policy are static; the accepted text version is
+  // re-resolved inside the transaction while holding a shared template lock.
+  const policyItem = await getConsentCatalogItem(type);
+  if (!policyItem) {
     throw Object.assign(new Error('Unknown consent type'), { code: 'UNKNOWN_CONSENT' });
   }
 
-  // The client may not back-date an acceptance to an older document version.
-  // The catalog is the source of truth for the version that is actually accepted.
-  const resolvedVersion = catalogItem.version;
-  if (version && version !== resolvedVersion) {
-    throw Object.assign(new Error('Consent version is not current'), { code: 'STALE_CONSENT_VERSION' });
-  }
+  return prisma.$transaction(async (tx) => {
+    // Serialize same-user/same-purpose state transitions, including first
+    // acceptance before the Consent row exists.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}), hashtext(${type}))`;
 
-  return prisma.consent.upsert({
-    where: { userId_type: { userId, type } },
-    update: { accepted, version: resolvedVersion, ipAddress: ipAddress || null },
-    create: { userId, type, accepted, version: resolvedVersion, ipAddress: ipAddress || null },
+    const existing = await tx.consent.findUnique({
+      where: { userId_type: { userId, type } },
+      select: { version: true },
+    });
+
+    let currentEdition: {
+      version: string;
+      documentHash: string;
+      documentLocale: string;
+      documentStatus: string;
+    } | null = null;
+
+    if (accepted) {
+      const templateType = CONSENT_LEGAL_TEMPLATE_TYPES[type];
+      if (!templateType) {
+        throw Object.assign(new Error('Consent type has no published legal template mapping'), {
+          code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
+        });
+      }
+
+      // The publisher takes FOR UPDATE on these same LegalTemplate rows.
+      // FOR SHARE makes acceptance linearize before or after publication,
+      // never against a version that changed concurrently.
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "legal_templates"
+        WHERE "type" = ${templateType}::"TemplateType"
+        ORDER BY "updatedAt" DESC
+        FOR SHARE
+      `;
+
+      const templates = await tx.legalTemplate.findMany({
+        where: { type: templateType as any },
+        include: {
+          versions: {
+            where: { status: 'PUBLISHED' },
+            orderBy: [{ version: 'desc' }, { createdAt: 'desc' }],
+            take: 1,
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+      const selected = templates.find((template) => template.versions[0]);
+      const publishedVersion = selected?.versions[0];
+      const readiness = publishedVersion
+        ? inspectLegalConsentDocument(publishedVersion.content)
+        : null;
+
+      if (!publishedVersion || !readiness?.ready || !readiness.sha256 || !readiness.locale) {
+        throw Object.assign(new Error('Consent document has not been legally approved, published and hash-verified'), {
+          code: 'CONSENT_DOCUMENT_NOT_PUBLISHED',
+        });
+      }
+
+      currentEdition = {
+        version: `${publishedVersion.version}.0`,
+        documentHash: readiness.sha256,
+        documentLocale: readiness.locale,
+        documentStatus: 'PUBLISHED',
+      };
+      assertCurrentConsentVersion(true, version, currentEdition.version);
+    }
+
+    // A withdrawal belongs to the edition previously accepted, not to the
+    // current edition if the registry has since changed or been unpublished.
+    const resolvedVersion = accepted
+      ? currentEdition!.version
+      : (existing?.version || policyItem.version);
+
+    const priorAcceptance = accepted ? null : await tx.consentEvent.findFirst({
+      where: { userId, type, version: resolvedVersion, accepted: true },
+      orderBy: { eventSequence: 'desc' },
+      select: {
+        version: true,
+        documentHash: true,
+        documentLocale: true,
+        documentStatus: true,
+        purposeCode: true,
+        documentLink: true,
+      },
+    });
+
+    const versionedPolicyLink = policyItem.link
+      ? `${policyItem.link}${policyItem.link.includes('?') ? '&' : '?'}version=${encodeURIComponent(resolvedVersion)}`
+      : null;
+
+    const consent = await tx.consent.upsert({
+      where: { userId_type: { userId, type } },
+      update: { accepted, version: resolvedVersion, ipAddress: ipAddress || null },
+      create: { userId, type, accepted, version: resolvedVersion, ipAddress: ipAddress || null },
+    });
+    await tx.consentEvent.create({
+      data: {
+        userId,
+        type,
+        version: resolvedVersion,
+        accepted,
+        documentHash: accepted
+          ? currentEdition!.documentHash
+          : priorAcceptance ? priorAcceptance.documentHash : policyItem.documentHash ?? null,
+        documentLocale: accepted
+          ? currentEdition!.documentLocale
+          : priorAcceptance ? priorAcceptance.documentLocale : policyItem.documentLocale ?? null,
+        documentStatus: accepted
+          ? 'PUBLISHED'
+          : priorAcceptance ? priorAcceptance.documentStatus : policyItem.documentStatus ?? 'LEGACY_UNVERIFIED',
+        purposeCode: priorAcceptance
+          ? priorAcceptance.purposeCode
+          : policyItem.purposeCode ?? null,
+        documentLink: priorAcceptance
+          ? priorAcceptance.documentLink
+          : versionedPolicyLink,
+        audience: evidence.audience || null,
+        role: evidence.role || null,
+        organizationId: evidence.organizationId || null,
+        sessionId: evidence.sessionId || null,
+        ipAddress: ipAddress || null,
+      },
+    });
+    return consent;
   });
+}/**
+ * Audit metadata derived from the immutable consent event just written.
+ * This avoids attributing a withdrawal to the currently published edition
+ * when the person actually withdrew an older accepted edition.
+ */
+export async function getConsentAuditEvidence(
+  userId: string,
+  type: string,
+  version: string,
+  accepted: boolean,
+): Promise<Record<string, unknown>> {
+  const event = await prisma.consentEvent.findFirst({
+    where: { userId, type, version, accepted },
+    orderBy: { eventSequence: 'desc' },
+    select: {
+      version: true,
+      accepted: true,
+      documentHash: true,
+      documentLocale: true,
+      documentStatus: true,
+      purposeCode: true,
+      documentLink: true,
+    },
+  });
+
+  const previousAcceptance = accepted ? null : await prisma.consentEvent.findFirst({
+    where: { userId, type, version, accepted: true },
+    orderBy: { eventSequence: 'desc' },
+    select: { version: true },
+  });
+
+  return {
+    consentType: type,
+    accepted,
+    documentVersion: event?.version || version,
+    documentStatus: event?.documentStatus ?? 'LEGACY_UNVERIFIED',
+    purposeCode: event?.purposeCode ?? 'UNSPECIFIED',
+    documentLocale: event?.documentLocale ?? null,
+    documentHash: event?.documentHash ?? null,
+    documentLink: event?.documentLink ?? null,
+    withdrawnPreviousEdition: !accepted && Boolean(previousAcceptance),
+  };
 }
 
 // ─── MEDICAL FILE ACCESS ───

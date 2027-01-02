@@ -425,3 +425,42 @@ describe('Super Admin partner workspace catalogue', () => {
     expect(workspacePage).toContain('selectedCatalogWorkspace?.organizationId');
   });
 });
+
+
+describe('organization-scoped legal profile read', () => {
+  it('checks the active organization owner before looking up the exact legal context and returns an empty profile without legacy fallback', async () => {
+    const fs = await import('node:fs/promises');
+    const routes = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const api = await fs.readFile(
+      resolve(process.cwd(), 'src/utils/api.ts'),
+      'utf8',
+    );
+    const panel = await fs.readFile(
+      resolve(process.cwd(), 'src/components/legal/OrganizationLegalPanel.tsx'),
+      'utf8',
+    );
+
+    const routeStart = routes.indexOf("organizationsRouter.get('/me/legal'");
+    const routeEnd = routes.indexOf("organizationsRouter.post('/me/legal'", routeStart);
+    expect(routeStart).toBeGreaterThan(-1);
+    expect(routeEnd).toBeGreaterThan(routeStart);
+    const route = routes.slice(routeStart, routeEnd);
+
+    expect(route).toContain('currentOrganizationPerson(req.user!.id, requestedOrganizationId)');
+    expect(route).toContain('hasOrganizationLegalOwnerAuthority(req.user!.id, organization.id, organization.type)');
+    expect(route).toContain('getLegalPartnerForContext(req.user!.id, organization.id)');
+    expect(route.indexOf('hasOrganizationLegalOwnerAuthority')).toBeLessThan(route.indexOf('getLegalPartnerForContext'));
+    expect(route).toContain('if (!partner) return res.json({ ok: true, data: null }');
+    expect(route).toContain('legalDetails: partner.legalDetails');
+    expect(route).not.toContain('prisma.legalPartner.findMany');
+    expect(route).not.toContain('findFirst({ where: { userId: req.user!.id }');
+
+    expect(api).toContain("apiRequest('/api/organizations/me/legal')");
+    expect(panel).toContain('queryFn: api.getMyOrganizationLegalProfile');
+    expect(panel).not.toContain('queryFn: api.getMyPartnerLegalProfile');
+    expect(panel).toContain("queryKey: ['my-organization-legal-profile', activeOrganizationContextKey]");
+  });
+});

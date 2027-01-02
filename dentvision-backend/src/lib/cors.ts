@@ -88,6 +88,7 @@ export const CORS_METHODS = ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'O
 
 export const CORS_HEADERS = [
   'Content-Type',
+  'Idempotency-Key',
   'Authorization',
   'X-Platform-Ops-Key',
   'X-Cron-Secret',
@@ -101,3 +102,19 @@ export const CORS_HEADERS = [
   'X-DentVision-Branch-Id',
   'X-DentVision-Workflow',
 ] as const;
+
+/** Exact-origin CORS policy for long-lived server-sent event responses. */
+export function resolveSseCorsHeaders(
+  origin: string | undefined,
+  isAllowed: (candidate: string | undefined) => boolean = isOriginAllowed,
+): Record<string, string> | null {
+  if (!origin) return {};
+  if (!isAllowed(origin)) return null;
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': [...CORS_HEADERS, 'Cache-Control'].join(', '),
+    Vary: 'Origin',
+  };
+}

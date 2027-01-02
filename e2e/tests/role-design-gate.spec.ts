@@ -2,6 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isExpectedOptionalReadNavigationCancellation, isNonBlockingOptionalAiRead } from '../helpers/expected-navigation-cancellation';
+import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
+import { prisma } from '../helpers/db';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -75,10 +77,12 @@ function isAnonymousPublicRoute(route: string): boolean {
 
 // /settings is the personal profile/security/preferences surface. Organization and
 // clinic-management tabs inside it are independently hidden by the active role.
-const AUTH_COMMON_ROUTES = ['/', '/ai', '/help', '/notifications', '/profile', '/settings'];
+// /workspaces is the authenticated user's own context directory, not an organization feature page.
+// /iam/me/contexts requires authentication and returns only the current user's contexts.
+const AUTH_COMMON_ROUTES = ['/', '/ai', '/workspaces', '/help', '/notifications', '/profile', '/settings'];
 const AUTHENTICATED_BASE_PAGES = ['shop','school','profile','settings','diagnostics','diagnostics-centers','diagnostics-labs','diagnostics-laboratories'] as const;
 const ROUTES = [
-  '/ai','/analytics','/settings','/help','/notifications','/admin','/bi','/security','/audit','/agent-activity','/ai-approvals','/backup','/profile',
+  '/ai','/workspaces','/analytics','/settings','/help','/notifications','/admin','/bi','/security','/audit','/agent-activity','/ai-approvals','/backup','/profile',
   '/supplier','/jobs','/community','/quality','/platform-finance','/ai-governance','/support','/employer',
   '/crm/schedule','/crm/patients','/crm/cashier','/crm/pricelist','/crm/lab','/crm/inventory','/crm/stock-rules','/crm/marketing','/crm/promotions','/crm/staff',
   '/crm/medical-card','/crm/icd10','/crm/visits','/crm/documents','/crm/reminders','/crm/workflow','/crm/dental-chart','/crm/treatment-plans','/crm/clinic-settings','/crm/billing','/crm/patient-inbox','/crm/integrations/messaging','/crm/finance',
@@ -142,9 +146,9 @@ const SPECIALIST_PARTNER_ROLES: readonly (Role & {
   teamPath?: string;
   teamHeading?: string;
 })[] = [
-  { id: 'supplier-owner', email: 'supplier-owner@test.com', label: 'Владелец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', teamPath: '/supplier?tab=team', teamHeading: 'Команда компании' },
-  { id: 'supplier-manager', email: 'supplier-manager@test.com', label: 'Управляющий', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников'], deniedTabPath: '/supplier?tab=team' },
-  { id: 'supplier-seller', email: 'supplier-seller@test.com', label: 'Продавец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников', 'Финансы и выплаты', 'Зоны доставки'], deniedTabPath: '/supplier?tab=finance' },
+  { id: 'supplier-owner', email: 'supplier-owner@test.com', label: 'Владелец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Обзор компании', workspaceHeading: 'Кабинет поставщика', teamPath: '/supplier?tab=team', teamHeading: 'Команда компании' },
+  { id: 'supplier-manager', email: 'supplier-manager@test.com', label: 'Управляющий', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Обзор компании', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников'], deniedTabPath: '/supplier?tab=team' },
+  { id: 'supplier-seller', email: 'supplier-seller@test.com', label: 'Продавец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Обзор компании', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников', 'Финансы и выплаты', 'Зоны доставки'], deniedTabPath: '/supplier?tab=finance' },
 
   { id: 'diagnostic-admin', email: 'diagnostic-admin@test.com', label: 'Администратор диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Касса'], teamPath: '/diagnostics/workspace?tab=team', teamHeading: 'Сотрудники центра' },
   { id: 'diagnostic-manager', email: 'diagnostic-manager@test.com', label: 'Управляющий диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Настройки центра', 'Касса'], teamPath: '/diagnostics/workspace?tab=team', teamHeading: 'Сотрудники центра' },
@@ -162,8 +166,8 @@ const SPECIALIST_PARTNER_ROLES: readonly (Role & {
   { id: 'medical-lab-finance', email: 'medical-lab-finance@test.com', label: 'Финансы медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab&tab=finance', primarySidebarLabel: 'Расчёты и выплаты', forbiddenSidebarLabels: ['Заказы и образцы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=operations' },
   { id: 'medical-lab-quality', email: 'medical-lab-quality@test.com', label: 'Контроль качества лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', forbiddenSidebarLabels: ['Финансы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=finance' },
 
-  { id: 'dental-lab-admin', email: 'dental-lab-admin@test.com', label: 'Администратор зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Мои приоритетные задачи' },
-  { id: 'dental-lab-manager', email: 'dental-lab-manager@test.com', label: 'Управляющий зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Материалы', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'dental-lab-admin', email: 'dental-lab-admin@test.com', label: 'Администратор зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Производственная доска' },
+  { id: 'dental-lab-manager', email: 'dental-lab-manager@test.com', label: 'Управляющий зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Производственная доска', forbiddenSidebarLabels: ['Материалы', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
   { id: 'lab-coordinator', email: 'lab-coordinator@test.com', label: 'Координатор лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
   { id: 'cad-designer', email: 'cad-designer@test.com', label: 'CAD-дизайнер', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
   { id: 'ceramist', email: 'ceramist@test.com', label: 'Керамист', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
@@ -337,7 +341,7 @@ test('browser and visual role matrices cover every canonical clinic and partner 
   expect(clinicKeys, 'canonical clinic role inventory changed; update this gate deliberately').toHaveLength(8);
   expect(partnerKeys, 'canonical diagnostic/laboratory role inventory changed; update this gate deliberately').toHaveLength(28);
   expect(roleDesignIds.size, 'unexpected role-design profile count; reconcile the role inventory').toBe(50);
-  expect(visualIds.size, 'unexpected Visual Agent profile count; reconcile the role inventory').toBe(49);
+  expect(visualIds.size, 'unexpected Visual Agent profile count; reconcile the role inventory').toBe(50);
   expect(missingRoleDesign, 'canonical roles without role-design browser profiles').toEqual([]);
   expect(missingVisual, 'canonical roles without Visual Agent profiles').toEqual([]);
 });
@@ -473,6 +477,7 @@ async function login(page: Page, email: string) {
   };
   page.on('request', captureGuestSession);
   await navigateWithDocumentBoundary(page, BASE_URL + '/login?role=owner', {waitUntil:'domcontentloaded',timeout:30000});
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button',{name:'Войти в DentVision'}).click();
@@ -487,9 +492,33 @@ async function login(page: Page, email: string) {
     timeout: 10000,
     message: email + ': authenticated workspace did not render',
   }).toMatch(/.{20,}/s);
+  await acceptRequiredLegalConsents(page);
   await waitForRouteActivity(page, email, 'post-login');
   page.off('request', captureGuestSession);
   expect(guestSessionRequests, email + ': guest session must not race authenticated login').toEqual([]);
+}
+
+async function captureFreshRoleWelcome(page: Page, role: Role, viewportName: string) {
+  const close = page.getByTestId('onboarding-welcome-close');
+  await close.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  if (!(await close.isVisible().catch(() => false))) return false;
+
+  await page.screenshot({
+    path: `${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${viewportName}-onboarding-welcome.png`,
+    fullPage: true,
+  });
+  await close.click();
+  await expect(close).toBeHidden({ timeout: 10000 });
+  return true;
+}
+
+async function resetE2EOnboardingProgress(email: string) {
+  const account = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  if (!account?.id) throw new Error(`Missing seeded role account for clean onboarding evidence: ${email}`);
+  await prisma.onboardingProgress.deleteMany({ where: { userId: account.id } });
 }
 
 async function activateSeededClinicWorkspace(page: Page) {
@@ -935,16 +964,27 @@ async function inspectDialogsAndMenus(page: Page, role: Role, route: string) {
     return overlays.map(el => {
       const h = el as HTMLElement, r = h.getBoundingClientRect();
       const text = (h.innerText || '').trim();
-      const close = h.querySelector('button[aria-label*="закры" i],button[aria-label*="close" i],button[title*="закры" i],button[title*="close" i]');
+      const hasClose = Array.from(h.querySelectorAll('button')).filter(visible).some((button) => {
+        const control = button as HTMLButtonElement;
+        const name = [
+          control.getAttribute('aria-label'),
+          control.getAttribute('title'),
+          control.innerText,
+        ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim();
+        return /close|dismiss|cancel|later|skip|finish|закрыть|закрыва|отмена|позже|отложить|пропустить|завершить/i.test(name);
+      });
       const interactive = Array.from(h.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="option"],[role="menuitem"]')).filter(visible);
+      const style = getComputedStyle(h);
+      const horizontalOverflow = h.scrollWidth > h.clientWidth + 2 && !['auto', 'scroll'].includes(style.overflowX);
+      const verticalOverflow = h.scrollHeight > h.clientHeight + 2 && !['auto', 'scroll'].includes(style.overflowY);
       return {
         role: h.getAttribute('role'),
         width: r.width, height: r.height, text,
         hasHeading: !!h.querySelector('h1,h2,h3,h4,h5,h6,[role="heading"]'),
-        hasClose: !!close,
+        hasClose,
         interactive: interactive.length,
         unnamed: interactive.filter(x => !isNamed(x)).length,
-        overflow: h.scrollWidth > h.clientWidth + 2 || h.scrollHeight > h.clientHeight + 2
+        overflow: horizontalOverflow || verticalOverflow
       };
     });
   });
@@ -1314,11 +1354,11 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     }
     if (info.status !== 'passed') {
       // Replace earlier retry evidence: never leave a stale passing/failed screenshot behind.
-      await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {});
+      await page.screenshot({ path: screenshotPath, fullPage: (page.viewportSize()?.width ?? 1280) > 430 }).catch(() => {});
       await fs.writeFile(runtimePath, JSON.stringify({ testStatus: info.status, testError: info.error?.message || null }, null, 2), 'utf8');
       return;
     }
-    try { await fs.access(screenshotPath); } catch { await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {}); }
+    try { await fs.access(screenshotPath); } catch { await page.screenshot({ path: screenshotPath, fullPage: (page.viewportSize()?.width ?? 1280) > 430 }).catch(() => {}); }
     try { await fs.access(runtimePath); } catch { await fs.writeFile(runtimePath, JSON.stringify({ testStatus: info.status, testError: info.error?.message || null }, null, 2), 'utf8'); }
   });
 
@@ -1330,8 +1370,21 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
         'Canonical role/route acceptance runs on desktop 1280, tablet 820 and mobile 390; Visual Agent and Mobile Design cover the additional desktop, mobile and WebKit viewports.',
       );
       const problems=collectors(page);
+      // The seeded E2E account may have completed onboarding in a previous
+      // suite. Clear only this isolated test user's progress before taking the
+      // first-login screenshot; never touch another user's workspace state.
+      await resetE2EOnboardingProgress(role.email);
       await login(page,role.email);
+      const hasPartnerWorkspace = ['academy', 'supplier', 'employer', 'diagnostic', 'medical-lab', 'dental-lab'].includes(role.family);
+      if (hasPartnerWorkspace) {
+        // The base Student/legacy context can have its own welcome layer. Close
+        // that layer before selecting the real organization-scoped workspace.
+        await captureFreshRoleWelcome(page, role, info.project.name + '-base-context');
+      }
       await activatePartnerWorkspace(page, role);
+      if (role.id !== 'patient') {
+        await captureFreshRoleWelcome(page, role, info.project.name);
+      }
       if (role.id === 'patient') await acceptPatientPortalConsents(page);
       await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
         timeout: 10000,
@@ -1409,7 +1462,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             const drawer = page.getByTestId('ecosystem-sidebar');
             await expect(drawer, 'dental lab navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
             await expect(
-              drawer.getByRole('button', { name: 'DentVision AI', exact: true }),
+              drawer.getByRole('link', { name: 'DentVision AI', exact: true }),
               'mobile drawer must not duplicate the fixed AI destination',
             ).toHaveCount(0);
             for (const groupLabel of ['Контроль качества', 'Управление лабораторией', 'Выдача и доставка', 'Финансы']) {
@@ -1419,7 +1472,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             }
 
             await expect(
-              drawer.getByRole('button', { name: 'Производственная доска', exact: true }),
+              drawer.getByRole('link', { name: 'Производственная доска', exact: true }),
               'mobile drawer must expose the production-board route',
             ).toBeVisible();
 
@@ -1429,12 +1482,12 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             ];
             for (const label of expectedWorkflows) {
               await expect(
-                drawer.getByRole('button', { name: label, exact: true }),
+                drawer.getByRole('link', { name: label, exact: true }),
                 'mobile drawer must expose owner workflow: ' + label,
               ).toBeVisible();
             }
 
-            await drawer.getByRole('button', { name: 'Материалы', exact: true }).click();
+            await drawer.getByRole('link', { name: 'Материалы', exact: true }).click();
             await expect.poll(() => {
               const current = new URL(page.url());
               return current.pathname + current.search;
@@ -1467,7 +1520,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
         expect(problems.page, role.id + ': page errors in responsive journeys').toEqual([]);
         expect(problems.requests, role.id + ': failed requests in responsive journeys').toEqual([]);
         expect(problems.server, role.id + ': HTTP 5xx in responsive journeys').toEqual([]);
-        await page.screenshot({ path: `${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${info.project.name}.png`, fullPage: true });
+        await page.screenshot({ path: `${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${info.project.name}.png`, fullPage: (page.viewportSize()?.width ?? 1280) > 430 });
         await fs.writeFile(`${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${info.project.name}-runtime.json`, JSON.stringify({ console: problems.console, page: problems.page, requests: problems.requests, navigationCancellations: problems.navigationCancellations, http: problems.http, server: problems.server }, null, 2), 'utf8');
         return;
       }
@@ -1705,10 +1758,33 @@ test.describe('Specialist partner workspace role acceptance', () => {
         await expect(sidebar, role.id + ': mobile cabinet drawer did not open').toHaveAttribute('data-mobile-open', 'true');
         await expect(sidebar, role.id + ': mobile cabinet drawer must be announced as a dialog').toHaveAttribute('role', 'dialog');
       }
-      const sidebarText = await sidebar.innerText();
-      expect(sidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
-      for (const forbidden of role.forbiddenSidebarLabels || []) {
-        expect(sidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+      const compactTablet = info.project.name.startsWith('role-tablet-');
+      let sidebarText = '';
+      if (compactTablet) {
+        // The tablet rail intentionally renders icon-only links to protect workspace
+        // width. Verify their accessible names, active state and discoverability
+        // tooltip instead of expecting hidden text in innerText.
+        const accessibleSidebarText = await sidebar.locator('a').evaluateAll((links) =>
+          links.map((link) => [
+            link.getAttribute('aria-label') || '',
+            link.getAttribute('data-tooltip') || '',
+          ].join(' ')).join('\n'),
+        );
+        sidebarText = accessibleSidebarText;
+        const primaryLink = sidebar.getByRole('link', { name: role.primarySidebarLabel, exact: true });
+        expect(accessibleSidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
+        await expect(primaryLink, role.id + ': role-specific primary destination is not visible').toBeVisible();
+        await expect(primaryLink, role.id + ': collapsed destination lacks an accessible tooltip label').toHaveAttribute('data-tooltip', role.primarySidebarLabel);
+        await expect(primaryLink, role.id + ': primary destination is not marked active').toHaveAttribute('aria-current', 'page');
+        for (const forbidden of role.forbiddenSidebarLabels || []) {
+          expect(accessibleSidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+        }
+      } else {
+        sidebarText = await sidebar.innerText();
+        expect(sidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
+        for (const forbidden of role.forbiddenSidebarLabels || []) {
+          expect(sidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+        }
       }
 
       if (compactMobile) {
@@ -1722,7 +1798,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
         await reopenMenu.click();
         const mobileDrawer = page.getByTestId('ecosystem-sidebar');
         await expect(mobileDrawer, role.id + ': profile navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
-        const returnToCabinet = mobileDrawer.getByRole('button', { name: 'Открыть рабочий кабинет' });
+        const returnToCabinet = mobileDrawer.getByRole('link', { name: 'Открыть рабочий кабинет' });
         await expect(returnToCabinet, role.id + ': active workspace return shortcut missing').toBeVisible();
         await returnToCabinet.click();
 
@@ -1782,7 +1858,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
 
       const evidenceDir = path.join(VISUAL_EVIDENCE_ROOT, 'partner-specialists', role.id);
       await fs.mkdir(evidenceDir, { recursive: true });
-      await page.screenshot({ path: path.join(evidenceDir, 'role-' + info.project.name + '.png'), fullPage: true });
+      await page.screenshot({ path: path.join(evidenceDir, 'role-' + info.project.name + '.png'), fullPage: (page.viewportSize()?.width ?? 1280) > 430 });
       await fs.writeFile(
         path.join(evidenceDir, 'runtime-' + info.project.name + '.json'),
         JSON.stringify({ role: role.id, project: info.project.name, home: role.home, deniedTabPath: role.deniedTabPath || null, sidebarText }, null, 2),

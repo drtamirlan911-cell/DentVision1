@@ -23,6 +23,7 @@ const BUCCAL_VB_H = 62
 
 interface AnatomicalToothSvgProps {
   toothNumber: number
+  ariaLabel?: string
   status?: StatusKey
   surfaces?: ToothSurfaces | null
   selected?: boolean
@@ -520,6 +521,7 @@ function OcclusalSurfaceMarks({ surfaces, pattern, toothNumber }: { surfaces?: T
 
 export function AnatomicalToothSvg({
   toothNumber,
+  ariaLabel,
   status,
   surfaces,
   selected,
@@ -565,7 +567,7 @@ export function AnatomicalToothSvg({
       onFocus={onHover ? () => onHover(toothNumber) : undefined}
       onBlur={onHover ? () => onHover(null) : undefined}
       title={tooltip}
-      aria-label={tooltip}
+      aria-label={ariaLabel || tooltip}
       aria-pressed={selected}
       className={cn(
         'relative flex flex-col items-center justify-center rounded-lg p-0.5 transition-transform duration-150',

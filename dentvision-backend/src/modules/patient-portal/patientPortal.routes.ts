@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireConsent } from '../../middleware/consentGate.js';
+import { getRequiredConsents } from '../compliance/compliance.service.js';
 import { decryptPatientFields, encryptMedicalHistory, isClientSuppliedEncryptedMedicalHistory, isStructuredMedicalHistoryRoot } from '../../lib/phi.js';
 import { resolvePatientForUser } from './patientLink.js';
 import { isStorageKey, keyFromStorageUrl, signedDownloadUrl, storageConfigured } from '../../lib/storage.js';
@@ -75,7 +76,48 @@ patientPortalRouter.post('/claim', async (req: AuthRequest, res) => {
 
 patientPortalRouter.post('/link', async (req: AuthRequest, res) => { try { const body = req.body || {}; const clinicId = body.clinicId as string; if (!clinicId) return res.status(400).json({ ok: false, error: 'clinicId обязателен' }); if (await isClinicOrganizationArchived(clinicId)) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const clinic = await (prisma as any).clinic.findUnique({ where: { id: clinicId }, select: { id: true, name: true } }); if (!clinic) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const match = await resolvePatientForUser(req.user!, { clinicId: clinic.id }); if (match) return res.json({ ok: true, data: { clinicName: clinic.name, alreadyLinked: match.via === 'userId', linkedExisting: match.via !== 'userId', matchedBy: match.via } }); return res.status(403).json({ ok: false, error: 'Аккаунт ещё не связан с картой. Попросите клинику выдать одноразовую ссылку для привязки' }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 
-patientPortalRouter.use(requireConsent());
+// Consent status is non-clinical metadata and must be available before the patient can accept.
+patientPortalRouter.get('/consents/required', async (req: AuthRequest, res) => {
+  try {
+    const status = await getRequiredConsents(req.user!.id, 'patient');
+    return res.json({ ok: true, data: { audience: 'patient', ...status } });
+  } catch {
+    return res.status(503).json({ ok: false, error: 'Не удалось проверить документы пациента', code: 'CONSENT_STATUS_UNAVAILABLE' });
+  }
+});
+
+// Return only a no-record marker before the link is established. Once a card is linked,
+// the response is gated by patient-specific consent before any clinical fields are selected.
+patientPortalRouter.get('/me', async (req: AuthRequest, res) => {
+  try {
+    const match = await resolvePatientForUser(req.user!);
+    if (!match) return res.json({ ok: true, data: { noPatientRecord: true } });
+
+    const status = await getRequiredConsents(req.user!.id, 'patient');
+    if (!status.allSatisfied) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Для доступа к медицинским данным необходимо актуальное согласие пациента.',
+        code: 'CONSENT_REQUIRED',
+        data: {
+          pending: status.pending,
+          items: status.items.filter((item) => item.mandatory && item.status !== 'accepted'),
+          acceptUrl: '/api/compliance/consents',
+        },
+      });
+    }
+
+    const patient = await getPatientRecord(req.user!);
+    if (!patient) return res.json({ ok: true, data: { noPatientRecord: true } });
+    return res.json({ ok: true, data: patient });
+  } catch {
+    return res.status(503).json({ ok: false, error: 'Не удалось проверить доступ к карте пациента', code: 'CONSENT_STATUS_UNAVAILABLE' });
+  }
+});
+
+patientPortalRouter.get('/clinics', async (req: AuthRequest, res) => { try { const search = String(req.query.search || '').trim(); if (!search || search.length < 2) return res.json({ ok: true, data: [] }); const clinics = await (prisma as any).clinic.findMany({ where: { name: { contains: search, mode: 'insensitive' } }, select: { id: true, name: true, city: true }, take: 50 }); const archivedRows = clinics.length ? await prisma.organization.findMany({ where: { originalType: 'Clinic', originalId: { in: clinics.map((clinic: any) => clinic.id) }, archivedAt: { not: null } }, select: { originalId: true } }) : []; const archivedIds = new Set(archivedRows.map((row) => row.originalId)); return res.json({ ok: true, data: clinics.filter((clinic: any) => !archivedIds.has(clinic.id)).slice(0, 10) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+
+patientPortalRouter.use(requireConsent('patient'));
 
 async function getPatientRecord(user: { id: string; email?: string | null; phone?: string | null }) {
   const match = await resolvePatientForUser(user);
@@ -84,7 +126,7 @@ async function getPatientRecord(user: { id: string; email?: string | null; phone
   return decryptPatientFields(patient);
 }
 
-patientPortalRouter.get('/me', async (req: AuthRequest, res) => { try { const patient = await getPatientRecord(req.user!); if (!patient) return res.json({ ok: true, data: { noPatientRecord: true } }); return res.json({ ok: true, data: patient }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+
 
 async function getPatientSummary(user: { id: string; email?: string | null; phone?: string | null }) {
   const match = await resolvePatientForUser(user);
@@ -244,7 +286,6 @@ patientPortalRouter.put('/me/profile', ensurePatient, async (req: AuthRequest, r
     return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' });
   }
 });
-patientPortalRouter.get('/clinics', async (req: AuthRequest, res) => { try { const search = String(req.query.search || '').trim(); if (!search || search.length < 2) return res.json({ ok: true, data: [] }); const clinics = await (prisma as any).clinic.findMany({ where: { name: { contains: search, mode: 'insensitive' } }, select: { id: true, name: true, city: true }, take: 50 }); const archivedRows = clinics.length ? await prisma.organization.findMany({ where: { originalType: 'Clinic', originalId: { in: clinics.map((clinic: any) => clinic.id) }, archivedAt: { not: null } }, select: { originalId: true } }) : []; const archivedIds = new Set(archivedRows.map((row) => row.originalId)); return res.json({ ok: true, data: clinics.filter((clinic: any) => !archivedIds.has(clinic.id)).slice(0, 10) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 patientPortalRouter.post('/appointments/:id/cancel', ensurePatient, async (req: AuthRequest, res) => { try { const patientId = resolvePatientId(req); const clinicId = patientId ? await resolvePatientClinicId(patientId) : null; if (!clinicId) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); if (!(await ensureClinicWritableForPatient(req, res, clinicId))) return; const result = await portalSvc.cancelAppointment(patientId, String(req.params.id)); return res.json({ ok: true, data: result }); } catch (e: any) { if (e instanceof portalSvc.PortalActionError) return res.status(e.code === 'NOT_FOUND' ? 404 : 400).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 async function resolvePatientClinicId(patientId: string): Promise<string | null> { const patient = await (prisma as any).patient.findUnique({ where: { id: patientId }, select: { clinicId: true } }); return patient?.clinicId ?? null; }
 

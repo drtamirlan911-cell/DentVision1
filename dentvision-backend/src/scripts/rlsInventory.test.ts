@@ -101,6 +101,14 @@ describe('RLS ownership inventory classification', () => {
       bypassesRls: false,
       canCreateRoles: false,
       canCreateDatabases: false,
+      inheritsRoles: true,
+      canAssumeElevatedRole: false,
+      canCreatePublicObjects: false,
+      sessionUserIsSuperuser: false,
+      sessionUserBypassesRls: false,
+      sessionUserCanCreateRoles: false,
+      sessionUserCanCreateDatabases: false,
+      sessionUserCanCreatePublicObjects: false,
     });
 
     expect(report.summary).toMatchObject({

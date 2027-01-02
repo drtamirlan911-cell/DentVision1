@@ -26,7 +26,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'doctor', email: 'doctor-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/dental-chart','/diagnostics/referrals'] },
   { id: 'assistant', email: 'assistant-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/visits','/diagnostics/referrals'] },
   { id: 'manager', email: 'manager-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/staff','/analytics'] },
-  { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes'] },
+  { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/school/my-learning','/profile','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes'] },
   { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'LECTURER', organizationType: 'ACADEMY', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'] },
   { id: 'academy-owner', email: 'academy-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Владелец академии' }, journeys: ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=content','/academy/workspace?section=team'] },
   { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', organizationType: 'SUPPLIER_COMPANY', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=delivery','/supplier?tab=team','/supplier?tab=finance'] },
@@ -68,6 +68,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'qc-specialist', email: 'qc-specialist@test.com', entry: /\/diagnostics\/lab/, workspaceEntry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Контроль качества лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=quality'] },
   { id: 'lab-finance', email: 'lab-finance@test.com', entry: /\/diagnostics\/lab/, workspaceEntry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Финансы лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=finance'] },
   { id: 'superadmin', email: 'superadmin@test.com', entry: /\/admin|\/ai/, journeys: ['/admin','/security','/admin?tab=ai-governance'] },
+  { id: 'platform-owner', email: 'platform-owner@test.com', entry: /\/admin(?:$|[/?#])/, journeys: ['/admin','/admin?tab=platform-admins','/quality','/bi'] },
   { id: 'support', email: 'support@test.com', entry: /\/help(?:$|[?#])/, journeys: ['/help','/profile','/settings'] },
   { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/labs','/crm/lab'] },
 ];
@@ -75,7 +76,9 @@ const ROLES: readonly AgentRole[] = [
 const VIEWPORTS = [
   { id: 'desktop-1440', width: 1440, height: 900 },
   { id: 'tablet-820', width: 820, height: 1180 },
-  { id: 'mobile-390', width: 390, height: 844 },
+  // Phone coverage is owned by the dedicated mobile and role-design release gates.
+  // Keep this deep route/action inspection on desktop and tablet to avoid repeating
+  // the same 49-role route matrix for a third viewport.
 ] as const;
 
 function safeName(value: string) {
@@ -143,10 +146,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
       return routeRoots.every((element) => Number.parseFloat(getComputedStyle(element).opacity || '1') >= 0.99);
     }, undefined, { timeout: 5000 });
 
-    // Full-page captures at 390px repeatedly exhausted the mobile Chromium
-    // renderer in the role matrix. The mobile route still gets a viewport
-    // screenshot; document geometry and scroll checkpoints preserve its evidence.
-    const fullPageCapture = checkpoint.startsWith('01_') && viewportId !== 'mobile-390';
+    const fullPageCapture = checkpoint.startsWith('01_');
     await page.screenshot({
       path: path.join(dir, stem + '.png'),
       fullPage: fullPageCapture,
@@ -179,6 +179,14 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
         const r = (el as HTMLElement).getBoundingClientRect();
         return { label: label(el), x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
       });
+    // Scroll width alone misses absolutely positioned controls clipped at the
+    // app shell boundary. Measure visible header controls against the viewport.
+    const headerControlsOutsideViewport = Array.from(
+      document.querySelectorAll('header button, header a, header [role="button"]'),
+    ).filter(visible).map(el => {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      return { label: label(el), x: Math.round(r.x), right: Math.round(r.right), width: Math.round(r.width) };
+    }).filter(control => control.x < -1 || control.right > innerWidth + 1);
     return {
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       document: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight },
@@ -187,10 +195,15 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
       controlsSampled: Math.min(controlNodes.length, controlSampleLimit),
       controlsTruncated: controlNodes.length > controlSampleLimit,
       controls,
+      headerControlsOutsideViewport,
       overflow: document.documentElement.scrollWidth > innerWidth + 2,
     };
   });
   await fs.writeFile(path.join(dir, stem + '.json'), JSON.stringify(geometry, null, 2), 'utf8');
+  expect(
+    geometry.headerControlsOutsideViewport,
+    role.id + ' ' + viewportId + ' ' + checkpoint + ': header controls outside viewport',
+  ).toEqual([]);
 }
 
 async function login(page: Page, role: AgentRole) {
@@ -339,7 +352,7 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   // read-only. Role-design E2E verifies the navigation and scoped entry contract.
   const isScopedDiagnosticOrLab = role.scopedWorkspace?.scopeType === 'DIAGNOSTIC_CENTER'
     || role.scopedWorkspace?.scopeType === 'LABORATORY';
-  if (role.id === 'regular' || role.id === 'lecturer' || role.id === 'academy-owner'
+  if (role.id === 'regular' || role.id === 'platform-owner' || role.id === 'lecturer' || role.id === 'academy-owner'
     || role.id.startsWith('supplier-') || role.id.startsWith('employer-') || isScopedDiagnosticOrLab) {
     await writeEvidence(page, role, viewportId, '02_' + route + '_read_only');
     await page.mouse.wheel(0, Math.min(900, Math.max(350, await page.evaluate(() => document.documentElement.scrollHeight / 2))));
@@ -349,7 +362,7 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   }
   const before = page.url();
   const beforeUrl = new URL(before);
-  const candidates = page.locator('button:visible, a:visible, [role="button"]:visible').filter({ hasText: /.+/ });
+  const candidates = page.locator('button:visible, a:visible:not(.dv-skip-link):not([href="#main-content"]), [role="button"]:visible').filter({ hasText: /.+/ });
   // Avoid triggering the global workspace prompt while inspecting a patient's
   // public market. Open a read-only city filter instead of an arbitrary sidebar link.
   const safeRoleAction = role.id === 'patient' && route === '/shop'
@@ -360,12 +373,8 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
     const first = safeRoleAction ? safeRoleAction.first() : candidates.nth(0);
     const label = ((await first.innerText().catch(() => '')) || '').trim();
     if (label && !/^(Выйти|Logout|Удалить|Delete)$/i.test(label)) {
-      // Mobile interaction evidence uses a direct tap; hover is not a meaningful
-      // input mode on touch devices and was adding a redundant page evaluation.
-      if (viewportId !== 'mobile-390') {
-        await first.hover().catch(() => {});
-        await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
-      }
+      await first.hover({ timeout: 2500 }).catch(() => {});
+      await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
       if (await first.isVisible().catch(() => false)) await first.click({ timeout: 3000 }).catch(() => {});
       expect(new URL(page.url()).origin, role.id + ' ' + route + ': action produced an unexpected external navigation')
         .toBe(new URL(BASE_URL).origin);
@@ -386,10 +395,6 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   await page.mouse.wheel(0, Math.min(900, Math.max(350, await page.evaluate(() => document.documentElement.scrollHeight / 2))));
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   await writeEvidence(page, role, viewportId, '04_' + route + '_scrolled');
-  // On mobile, the action above has already been exercised and the route is
-  // restored only when its URL actually changed. Do not reload the same route
-  // a second time merely to produce duplicate evidence.
-  if (viewportId === 'mobile-390') return;
   await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForRenderedPage(page, role.id + ' ' + route + ' after route restore');
   await writeEvidence(page, role, viewportId, '05_' + route + '_restored');

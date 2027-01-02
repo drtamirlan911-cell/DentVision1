@@ -51,6 +51,3 @@ export function getAllowedAudiences(activeContext: ActiveContentContext): readon
   return CONTEXT_AUDIENCES[activeContext];
 }
 
-export function isProfessionalAudience(audience: ContentAudience): boolean {
-  return PROFESSIONAL_AUDIENCES.has(audience);
-}

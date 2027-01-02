@@ -1,4 +1,5 @@
 import { test, expect, APIRequestContext } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import {
   createTestClinic,
   createTestDoctor,
@@ -7,6 +8,7 @@ import {
   createTestDiagnosticCenter,
 } from '../helpers/factories';
 import { prisma } from '../helpers/db';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const PASSWORD = 'Test1234!';
 
@@ -22,12 +24,80 @@ function auth(token: string) {
   return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
 }
 
+async function ensureCanonicalDoctorBranchAccess(clinic: { id: string; name: string }, doctor: { id: string; email: string; firstName: string | null; lastName: string | null }) {
+  const organization = await prisma.organization.upsert({
+    where: { originalType_originalId: { originalType: 'Clinic', originalId: clinic.id } },
+    update: { name: clinic.name, type: 'CLINIC' },
+    create: {
+      id: randomUUID(),
+      name: clinic.name,
+      type: 'CLINIC',
+      originalType: 'Clinic',
+      originalId: clinic.id,
+    },
+    select: { id: true },
+  });
+  const branch = await prisma.branch.findFirst({
+    where: { clinicId: clinic.id, active: true },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true },
+  });
+  expect(branch?.id, 'clinic fixture must have an active branch').toBeTruthy();
+
+  const person = await prisma.person.upsert({
+    where: { userId_organizationId: { userId: doctor.id, organizationId: organization.id } },
+    update: {
+      fullName: `${doctor.firstName || ''} ${doctor.lastName || ''}`.trim(),
+      personType: 'DOCTOR',
+      email: doctor.email,
+    },
+    create: {
+      id: randomUUID(),
+      fullName: `${doctor.firstName || ''} ${doctor.lastName || ''}`.trim(),
+      personType: 'DOCTOR',
+      email: doctor.email,
+      organizationId: organization.id,
+      userId: doctor.id,
+    },
+    select: { id: true },
+  });
+  // seed-permissions derives database role keys from CLINIC_ROLE_DEFINITIONS using lowercase keys.
+  // Use the exact canonical seeded key instead of a display/registry identifier.
+  const doctorRole = await prisma.role.findUniqueOrThrow({ where: { key: 'doctor' }, select: { id: true } });
+  const scopeKey = 'organization:' + organization.id;
+  await prisma.personRole.upsert({
+    where: { personId_roleId_scopeKey: { personId: person.id, roleId: doctorRole.id, scopeKey } },
+    update: { scopeType: 'organization', scopeId: organization.id },
+    create: {
+      id: randomUUID(),
+      personId: person.id,
+      roleId: doctorRole.id,
+      scopeType: 'organization',
+      scopeId: organization.id,
+      scopeKey,
+    },
+  });
+  await prisma.branchMember.upsert({
+    where: { personId_branchId: { personId: person.id, branchId: branch!.id } },
+    update: { active: true },
+    create: { id: randomUUID(), personId: person.id, branchId: branch!.id, active: true },
+  });
+  return { organizationId: organization.id, personId: person.id, branchId: branch!.id };
+}
+
 test.describe('Clinical tenant isolation / IDOR', () => {
   test('patient, appointment and referral IDs cannot cross clinic boundary', async ({ request }) => {
     const clinicA = await createTestClinic({ name: `IDOR A ${Date.now()}` });
     const clinicB = await createTestClinic({ name: `IDOR B ${Date.now()}` });
     const doctorA = await createTestDoctor(clinicA.id, { email: `idor-a-${Date.now()}@test.dentvision` });
     const doctorB = await createTestDoctor(clinicB.id, { email: `idor-b-${Date.now()}@test.dentvision` });
+    // The test must exercise the same canonical Organization → PersonRole →
+    // BranchMember graph used by production authorization. A legacy
+    // ClinicMember alone is not a valid access grant after canonicalization.
+    const [doctorScopeA, doctorScopeB] = await Promise.all([
+      ensureCanonicalDoctorBranchAccess(clinicA, doctorA),
+      ensureCanonicalDoctorBranchAccess(clinicB, doctorB),
+    ]);
     const patientA = await createTestPatient(clinicA.id);
     const patientB = await createTestPatient(clinicB.id);
     const appointmentA = await createTestAppointment(clinicA.id, patientA.id, doctorA.id);
@@ -47,6 +117,14 @@ test.describe('Clinical tenant isolation / IDOR', () => {
     const tokenA = await login(request, doctorA.email);
     const tokenB = await login(request, doctorB.email);
 
+    // Complete the same published platform click-wrap as a real clinic user.
+    // Otherwise CONSENT_REQUIRED masks the clinic authorization being tested.
+    const apiBaseUrl = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
+    await Promise.all([
+      acceptRequiredPlatformConsents(request, apiBaseUrl, tokenA),
+      acceptRequiredPlatformConsents(request, apiBaseUrl, tokenB),
+    ]);
+
     const patientRead = await request.get(`/api/patients/${patientA.id}`, { headers: auth(tokenB) });
     expect([403, 404]).toContain(patientRead.status());
     const patientPatch = await request.patch(`/api/patients/${patientA.id}`, { headers: auth(tokenB), data: { firstName: 'SHOULD_NOT_CHANGE' } });
@@ -59,12 +137,38 @@ test.describe('Clinical tenant isolation / IDOR', () => {
     expect([403, 404]).toContain(referralRead.status());
     const referralStatus = await request.post(`/api/diagnostics/referrals/${referralA.id}/status`, { headers: auth(tokenB), data: { status: 'ACCEPTED' } });
     expect([400, 403, 404]).toContain(referralStatus.status());
+
+    // Status codes alone are not enough: prove every denied write left the
+    // foreign tenant's persisted clinical state unchanged.
+    const patientAfterDeniedPatch = await prisma.patient.findUnique({
+      where: { id: patientA.id },
+      select: { firstName: true },
+    });
+    expect(patientAfterDeniedPatch?.firstName).toBe(patientA.firstName);
+
+    const appointmentAfterDeniedWrites = await prisma.appointment.findUnique({
+      where: { id: appointmentA.id },
+      select: { status: true },
+    });
+    expect(appointmentAfterDeniedWrites?.status).toBe(appointmentA.status);
+
+    const referralAfterDeniedWrite = await prisma.referral.findUnique({
+      where: { id: referralA.id },
+      select: { status: true },
+    });
+    expect(referralAfterDeniedWrite?.status).toBe('DRAFT');
+
     const ownPatient = await request.get(`/api/patients/${patientB.id}`, { headers: auth(tokenB) });
-    expect(ownPatient.ok()).toBeTruthy();
+    expect(ownPatient.status(), await ownPatient.text()).toBe(200);
 
     await prisma.referral.delete({ where: { id: referralA.id } }).catch(() => {});
     await prisma.appointment.delete({ where: { id: appointmentA.id } }).catch(() => {});
     await prisma.patient.deleteMany({ where: { id: { in: [patientA.id, patientB.id] } } }).catch(() => {});
+    await prisma.branchMember.deleteMany({ where: { personId: { in: [doctorScopeA.personId, doctorScopeB.personId] } } }).catch(() => {});
+    await prisma.personRole.deleteMany({ where: { personId: { in: [doctorScopeA.personId, doctorScopeB.personId] } } }).catch(() => {});
+    await prisma.person.deleteMany({ where: { id: { in: [doctorScopeA.personId, doctorScopeB.personId] } } }).catch(() => {});
+    await prisma.branch.deleteMany({ where: { id: { in: [doctorScopeA.branchId, doctorScopeB.branchId] } } }).catch(() => {});
+    await prisma.organization.deleteMany({ where: { id: { in: [doctorScopeA.organizationId, doctorScopeB.organizationId] } } }).catch(() => {});
     await prisma.clinicMember.deleteMany({ where: { userId: { in: [doctorA.id, doctorB.id] } } }).catch(() => {});
     await prisma.user.deleteMany({ where: { id: { in: [doctorA.id, doctorB.id] } } }).catch(() => {});
     await prisma.diagnosticCenter.delete({ where: { id: center.id } }).catch(() => {});

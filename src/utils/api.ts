@@ -187,7 +187,7 @@ export async function apiRequest(path: string, options: RequestInit = {}): Promi
       throw new Error('Session expired. Please log in again.');
     }
   }
-  if (!res.ok) { const err: any = new Error(data.error || data.message || `HTTP ${res.status}`); err.status = res.status; err.code = data.code; err.details = data.details; throw err; }
+  if (!res.ok) { const err: any = new Error(data.error || data.message || `HTTP ${res.status}`); err.status = res.status; err.code = data.code; err.details = data.details; err.missingTypes = Array.isArray(data.missingTypes) ? data.missingTypes : []; throw err; }
   if (data && typeof data === 'object' && 'ok' in data && data.data !== undefined) return data.data;
   return data;
 }
@@ -212,6 +212,7 @@ export interface CommercialTerm {
 export interface CommercialTermsResponse { version:string; effectiveDate:string; currency:'KZT'; disclosure:string; terms:CommercialTerm[]; }
 export async function getPublicCommercialTerms():Promise<CommercialTermsResponse>{ const res=await apiRequest('/api/public/commercial-terms'); return res.data??res; }
 export async function getPublicCommercialDocuments(type?:string):Promise<any[]>{ const res=await apiRequest(`/api/public/commercial-documents${type?`?type=${encodeURIComponent(type)}`:''}`); return res.data??res??[]; }
+export async function getPublishedLegalConsentDocument(type: string, version?: string): Promise<{ type: string; templateType: string; title: string; version: string; locale: 'ru' | 'kk'; content: string; sha256: string; publishedAt: string | null }> { const query = version ? `?version=${encodeURIComponent(version)}` : ''; return apiRequest(`/api/public/legal-documents/${encodeURIComponent(type)}${query}`); }
 
 export type SelfServiceOrganizationType = 'clinic' | 'dental_lab' | 'medical_lab' | 'diagnostic_center' | 'supplier' | 'academy' | 'employer';
 export async function createSelfServiceOrganization(data: { type: SelfServiceOrganizationType; name: string; city?: string; address?: string; phone?: string; email?: string; taxId?: string }): Promise<any> { return apiRequest('/api/organizations/self-service', { method: 'POST', body: JSON.stringify(data) }); }
@@ -230,10 +231,45 @@ export async function getClinic(clinicId: string): Promise<Clinic> { return apiR
 export async function updateClinic(clinicId: string, data: Partial<Clinic> & { settings?: import('../types').ClinicSettings }): Promise<Clinic> { return apiRequest(`/api/clinics/${clinicId}`, { method: 'PATCH', body: JSON.stringify(data) }); }
 export async function getClinicSettings(clinicId: string): Promise<{ clinic: Clinic; settings: import('../types').ClinicSettings }> { return apiRequest(`/api/clinics/${clinicId}/settings`); }
 export async function getMyContexts(): Promise<{ contexts: any[] }> { return apiRequest('/api/iam/me/contexts'); }
+
+export type RoleOnboardingStep = "welcome" | "setup" | "tour" | "checklist";
+export interface RoleOnboardingProgress {
+  id: string | null;
+  contextKey: string;
+  roleKey: string;
+  currentStep: RoleOnboardingStep;
+  wizardStep: number;
+  tourStep: number;
+  completedSteps: string[];
+  welcomeDismissed: boolean;
+  tourCompleted: boolean;
+  updatedAt: string | null;
+}
+export interface RoleOnboardingProgressPatch {
+  completedStep?: string;
+  completedSteps?: string[];
+  currentStep?: RoleOnboardingStep;
+  wizardStep?: number;
+  tourStep?: number;
+  welcomeDismissed?: boolean;
+  tourCompleted?: boolean;
+}
+export async function getRoleOnboardingProgress(): Promise<RoleOnboardingProgress> {
+  const result = await apiRequest("/api/onboarding/progress");
+  return result?.progress || result?.data?.progress || result?.data || result;
+}
+export async function updateRoleOnboardingProgress(patch: RoleOnboardingProgressPatch): Promise<RoleOnboardingProgress> {
+  const result = await apiRequest("/api/onboarding/progress", {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  return result?.progress || result?.data?.progress || result?.data || result;
+}
+
 export async function switchWorkspace(scopeType: string, scopeId: string, branchId?: string): Promise<any> {
   return switchContext(scopeType, scopeId, branchId);
 }
-export interface OrganizationMe { organization: any; person: any; branches: any[] }
+export interface OrganizationMe { organization: any; person: any; branches: any[]; canManageLegal: boolean }
 export async function getMyOrganization(): Promise<OrganizationMe> { return apiRequest('/api/organizations/me'); }
 export async function getPartnerLabWorkspace(organizationId: string): Promise<any> {
   return apiRequest(`/api/organizations/partner-lab-workspace?organizationId=${encodeURIComponent(organizationId)}`);
@@ -243,9 +279,189 @@ export async function getSuperadminPartnerWorkspaces(type: 'DIAGNOSTIC_CENTER' |
 }
 export async function updateMyOrganization(data: Record<string, unknown>): Promise<any> { return apiRequest('/api/organizations/me', { method: 'PATCH', body: JSON.stringify(data) }); }
 export async function submitMyOrganizationVerification(): Promise<any> { return apiRequest('/api/organizations/me/verification', { method: 'POST', body: JSON.stringify({}) }); }
+export async function createMyOrganizationLegalPackage(data: {
+  legalName: string; bin: string; director: string; address: string; iban: string;
+}): Promise<any> {
+  return apiRequest('/api/organizations/me/legal', { method: 'POST', body: JSON.stringify(data) });
+}
+export async function getMyOrganizationLegalProfile(): Promise<any | null> {
+  const result = await apiRequest('/api/organizations/me/legal');
+  return result?.data ?? null;
+}
+export async function getMyPartnerLegalProfile(): Promise<any | null> {
+  const result = await apiRequestOptional('/api/partner/legal/partner');
+  return result?.data ?? null;
+}
+export async function updateMyPartnerLegalProfile(data: Partial<{
+  legalName: string; bin: string; director: string; address: string; iban: string; phone: string; email: string;
+}>): Promise<any> {
+  return apiRequest('/api/partner/legal/partner', { method: 'PUT', body: JSON.stringify(data) });
+}
+export async function getMyPartnerLegalDocuments(): Promise<any[]> {
+  const result = await apiRequest('/api/partner/legal/documents');
+  return Array.isArray(result) ? result : [];
+}
+export async function getMyPartnerLegalDocument(documentId: string): Promise<any> {
+  return apiRequest(`/api/partner/legal/documents/${encodeURIComponent(documentId)}`);
+}
+export async function exportMyPartnerLegalDocument(documentId: string): Promise<any> {
+  return apiRequest(`/api/partner/legal/documents/${encodeURIComponent(documentId)}/export?format=json`);
+}
+export async function regenerateMyPartnerLegalDocuments(): Promise<any> {
+  return apiRequest('/api/partner/legal/documents/regenerate', { method: 'POST', body: JSON.stringify({}) });
+}
+export async function getMyPartnerLegalInvoices(): Promise<any[]> {
+  const result = await apiRequest('/api/partner/legal/invoices');
+  return Array.isArray(result) ? result : [];
+}
+export async function getMyPartnerLegalHistory(): Promise<any[]> {
+  const result = await apiRequest('/api/partner/legal/history');
+  return Array.isArray(result) ? result : [];
+}
+
 export async function listBranches(params: { organizationId?: string; clinicId?: string } = {}, signal?: AbortSignal): Promise<any[]> { const q = new URLSearchParams(); if (params.organizationId) q.set('organizationId', params.organizationId); if (params.clinicId) q.set('clinicId', params.clinicId); const res = await apiRequest(`/api/branches${q.toString() ? `?${q}` : ''}`, { signal }); return Array.isArray(res) ? res : (res?.data || []); }
 export async function createBranch(data: { organizationId: string; clinicId?: string | null; name: string; code?: string; city?: string; address?: string; phone?: string; settings?: unknown }): Promise<any> { return apiRequest('/api/branches', { method: 'POST', body: JSON.stringify(data) }); }
 export async function updateBranch(id: string, data: Record<string, unknown>): Promise<any> { return apiRequest(`/api/branches/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }); }
+export async function searchPartnerClinicDirectory(city?: string): Promise<any[]> {
+  const query = new URLSearchParams();
+  if (city?.trim()) query.set('city', city.trim());
+  const result = await apiRequest(`/api/partner-network/clinic-directory${query.size ? `?${query}` : ''}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function getPartnerClinicDiscoveryVisibility(organizationId: string): Promise<boolean> {
+  const result = await apiRequest(`/api/partner-network/clinic-discovery-visibility?organizationId=${encodeURIComponent(organizationId)}`);
+  return result?.enabled === true || result?.data?.enabled === true;
+}
+export async function setPartnerClinicDiscoveryVisibility(organizationId: string, enabled: boolean): Promise<any> {
+  return apiRequest('/api/partner-network/clinic-discovery-visibility', {
+    method: 'PATCH',
+    body: JSON.stringify({ organizationId, enabled }),
+  });
+}
+export async function createPartnerAgreement(connectionId: string, organizationId: string, terms: Record<string, unknown>): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, terms }),
+  });
+}
+export async function submitPartnerAgreement(connectionId: string, agreementId: string, organizationId: string): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements/${encodeURIComponent(agreementId)}/submit`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId }),
+  });
+}
+export async function decidePartnerAgreement(connectionId: string, agreementId: string, organizationId: string, decision: 'ACCEPT' | 'REJECT'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements/${encodeURIComponent(agreementId)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, decision }),
+  });
+}
+export async function cancelPartnerAgreement(connectionId: string, agreementId: string, organizationId: string): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements/${encodeURIComponent(agreementId)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId }),
+  });
+}
+export async function getPartnerReferralAssignmentOptions(organizationId: string, clinicBranchId: string): Promise<any[]> {
+  const query = new URLSearchParams({ organizationId, clinicBranchId });
+  const result = await apiRequest(`/api/partner-network/connections/assignment-options?${query.toString()}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function getPartnerConnections(organizationId: string): Promise<any[]> {
+  const result = await apiRequest(`/api/partner-network/connections?organizationId=${encodeURIComponent(organizationId)}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function requestPartnerConnection(fromOrganizationId: string, toOrganizationId: string, message?: string): Promise<any> {
+  return apiRequest('/api/partner-network/connections', {
+    method: 'POST',
+    body: JSON.stringify({ fromOrganizationId, toOrganizationId, message }),
+  });
+}
+export async function decidePartnerConnection(id: string, organizationId: string, decision: 'ACCEPT' | 'REJECT'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, decision }),
+  });
+}
+export async function updatePartnerConnectionStatus(id: string, organizationId: string, status: 'ACTIVE' | 'PAUSED' | 'TERMINATED'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/status`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, status }),
+  });
+}
+export async function getPartnerConnectionScopeOptions(connectionId: string, organizationId: string): Promise<any> {
+  const result = await apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/scope-options?organizationId=${encodeURIComponent(organizationId)}`);
+  return result?.data || result;
+}
+export async function proposePartnerConnectionScopes(id: string, organizationId: string, scopes: Array<{ clinicBranchId?: string | null; partnerWorkLocationId?: string | null; serviceCategories?: string[] }>): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/scopes/propose`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, scopes }),
+  });
+}
+export async function decidePartnerConnectionScopeProposal(id: string, proposalId: string, organizationId: string, decision: 'APPROVE' | 'REJECT'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/scopes/${encodeURIComponent(proposalId)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, decision }),
+  });
+}
+export async function getPartnerLocationHostRequests(organizationId: string): Promise<any[]> {
+  const result = await apiRequest(`/api/partner-network/host-requests?organizationId=${encodeURIComponent(organizationId)}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function requestPartnerLocationHostApproval(locationId: string): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/host-request`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+export async function decidePartnerLocationHostRequest(locationId: string, decision: 'APPROVE' | 'REJECT' | 'REVOKE'): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/host-decision`, {
+    method: 'POST',
+    body: JSON.stringify({ decision }),
+  });
+}
+export async function getPartnerLocationServiceCandidates(locationId: string): Promise<any> {
+  const result = await apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/service-candidates`);
+  return result?.data || result;
+}
+export async function setPartnerLocationServices(locationId: string, services: Array<{
+  vertical: string;
+  serviceId: string;
+  priceMinorOverride: string | null;
+  turnaroundValue: number | null;
+  turnaroundUnit: string | null;
+}>): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/services`, {
+    method: 'PUT',
+    body: JSON.stringify({ services }),
+  });
+}
+export async function getPartnerWorkLocations(organizationId: string): Promise<any[]> {
+  const result = await apiRequest(`/api/partner-network/locations?organizationId=${encodeURIComponent(organizationId)}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function createPartnerWorkLocation(data: Record<string, unknown> & { organizationId: string }): Promise<any> {
+  return apiRequest('/api/partner-network/locations', { method: 'POST', body: JSON.stringify(data) });
+}
+export async function updatePartnerWorkLocation(id: string, patch: Record<string, unknown>): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+export async function submitPartnerWorkLocation(id: string): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(id)}/submit`, { method: 'POST', body: JSON.stringify({}) });
+}
+export async function archivePartnerWorkLocation(id: string): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(id)}/archive`, { method: 'POST', body: JSON.stringify({}) });
+}
+export async function searchPartnerDirectory(params: { city?: string; category?: string; service?: string; serviceId?: string; partnerType?: string; latitude?: number; longitude?: number; radiusKm?: number } = {}): Promise<any[]> {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== '') query.set(key, String(value)); });
+  const result = await apiRequest(`/api/partner-network/directory${query.size ? `?${query}` : ''}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
 export async function setDefaultBranch(id: string): Promise<any> { return apiRequest(`/api/branches/${encodeURIComponent(id)}/default`, { method: 'POST', body: JSON.stringify({}) }); }
 export async function setBranchMemberActive(branchId: string, userId: string, active: boolean): Promise<any> { return apiRequest(`/api/branches/${encodeURIComponent(branchId)}/members/${encodeURIComponent(userId)}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }); }
 export async function openBranchWorkspace(id: string): Promise<any> { return apiRequest(`/api/branches/${encodeURIComponent(id)}/workspace`, { method: 'POST', body: JSON.stringify({}) }); }
@@ -270,9 +486,9 @@ export async function switchContext(scopeType: string, scopeId?: string, branchI
 }
 export async function getOrganizationPersons(organizationId: string): Promise<any[]> { const res = await getPersons({ organizationId, limit: 200 }); return Array.isArray(res?.data) ? res.data : []; }
 async function supplierFetch(path: string, token: string, options: RequestInit = {}): Promise<any> { const res = await fetch(`${API_URL}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string>) } }); const data = await res.json(); if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`); const payload = data.data !== undefined ? data.data : data; if (Array.isArray(payload) || !payload || typeof payload !== 'object') return payload; return { ...payload, ...(data.refundPending !== undefined ? { refundPending: data.refundPending } : {}), ...(data.code ? { responseCode: data.code } : {}) }; }
-export const supplierWs = { me: (t: string) => supplierFetch('/api/supplier/me', t), updateMe: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/me', t, { method: 'PATCH', body: JSON.stringify(b) }), documents: (t: string) => supplierFetch('/api/supplier/documents', t), addDocument: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/documents', t, { method: 'POST', body: JSON.stringify(b) }), deleteDocument: (t: string, id: string) => supplierFetch(`/api/supplier/documents/${encodeURIComponent(id)}`, t, { method: 'DELETE' }), products: (t: string) => supplierFetch('/api/supplier/products', t), createProduct: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/products', t, { method: 'POST', body: JSON.stringify(b) }), updateProduct: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'PATCH', body: JSON.stringify(b) }), deleteProduct: (t: string, id: string) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'DELETE' }), wallet: (t: string) => supplierFetch('/api/supplier/wallet', t), analytics: (t: string) => supplierFetch('/api/supplier/analytics', t), dashboard: (t: string) => supplierFetch('/api/supplier/dashboard', t), insights: (t: string) => supplierFetch('/api/supplier/insights', t), orders: (t: string) => supplierFetch('/api/supplier/orders', t), updateOrderStatus: (t: string, id: string, status: string) => supplierFetch(`/api/supplier/orders/${id}/status`, t, { method: 'PATCH', body: JSON.stringify({ status }) }), createPromotion: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/promotions', t, { method: 'POST', body: JSON.stringify(b) }), cashbackRules: (t: string) => supplierFetch('/api/supplier/cashback-rules', t), upsertCashbackRule: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/cashback-rules', t, { method: 'PUT', body: JSON.stringify(b) }), deleteCashbackRule: (t: string, id: string) => supplierFetch(`/api/supplier/cashback-rules/${id}`, t, { method: 'DELETE' }), requestPayout: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/payouts', t, { method: 'POST', body: JSON.stringify(b) }), createShipment: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/shipments`, t, { method: 'POST', body: JSON.stringify(b) }), confirmDelivery: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/delivery-confirmation`, t, { method: 'POST', body: JSON.stringify(b) }), deliveryZones: (t: string) => supplierFetch('/api/supplier/delivery-zones', t), createDeliveryZone: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/delivery-zones', t, { method: 'POST', body: JSON.stringify(b) }), updateDeliveryZone: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/delivery-zones/${encodeURIComponent(id)}`, t, { method: 'PUT', body: JSON.stringify(b) }), deactivateDeliveryZone: (t: string, id: string) => supplierFetch(`/api/supplier/delivery-zones/${encodeURIComponent(id)}`, t, { method: 'DELETE' }), orderFulfillment: (t: string, id: string) => supplierFetch(`/api/supplier/orders/${id}/fulfillment`, t), respondToReturn: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/returns/${id}/respond`, t, { method: 'POST', body: JSON.stringify(b) }), team: (t: string) => supplierFetch('/api/supplier/team', t), removeMember: (t: string, id: string) => supplierFetch(`/api/supplier/team/${encodeURIComponent(id)}`, t, { method: 'DELETE' }) };
+export const supplierWs = { me: (t: string) => supplierFetch('/api/supplier/me', t), updateMe: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/me', t, { method: 'PATCH', body: JSON.stringify(b) }), documents: (t: string) => supplierFetch('/api/supplier/documents', t), addDocument: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/documents', t, { method: 'POST', body: JSON.stringify(b) }), deleteDocument: (t: string, id: string) => supplierFetch(`/api/supplier/documents/${encodeURIComponent(id)}`, t, { method: 'DELETE' }), products: (t: string) => supplierFetch('/api/supplier/products', t), createProduct: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/products', t, { method: 'POST', body: JSON.stringify(b) }), updateProduct: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'PATCH', body: JSON.stringify(b) }), deleteProduct: (t: string, id: string) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'DELETE' }), wallet: (t: string) => supplierFetch('/api/supplier/wallet', t), analytics: (t: string) => supplierFetch('/api/supplier/analytics', t), dashboard: (t: string) => supplierFetch('/api/supplier/dashboard', t), insights: (t: string) => supplierFetch('/api/supplier/insights', t), orders: (t: string) => supplierFetch('/api/supplier/orders', t), updateOrderStatus: (t: string, id: string, status: string) => supplierFetch(`/api/supplier/orders/${id}/status`, t, { method: 'PATCH', body: JSON.stringify({ status }) }), createPromotion: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/promotions', t, { method: 'POST', body: JSON.stringify(b) }), cashbackRules: (t: string) => supplierFetch('/api/supplier/cashback-rules', t), upsertCashbackRule: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/cashback-rules', t, { method: 'PUT', body: JSON.stringify(b) }), deleteCashbackRule: (t: string, id: string) => supplierFetch(`/api/supplier/cashback-rules/${id}`, t, { method: 'DELETE' }), requestPayout: (t: string, b: Record<string, unknown>, idempotencyKey: string = crypto.randomUUID()) => supplierFetch('/api/supplier/payouts', t, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(b) }), createShipment: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/shipments`, t, { method: 'POST', body: JSON.stringify(b) }), confirmDelivery: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/delivery-confirmation`, t, { method: 'POST', body: JSON.stringify(b) }), deliveryZones: (t: string) => supplierFetch('/api/supplier/delivery-zones', t), createDeliveryZone: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/delivery-zones', t, { method: 'POST', body: JSON.stringify(b) }), updateDeliveryZone: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/delivery-zones/${encodeURIComponent(id)}`, t, { method: 'PUT', body: JSON.stringify(b) }), deactivateDeliveryZone: (t: string, id: string) => supplierFetch(`/api/supplier/delivery-zones/${encodeURIComponent(id)}`, t, { method: 'DELETE' }), orderFulfillment: (t: string, id: string) => supplierFetch(`/api/supplier/orders/${id}/fulfillment`, t), respondToReturn: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/returns/${id}/respond`, t, { method: 'POST', body: JSON.stringify(b) }), team: (t: string) => supplierFetch('/api/supplier/team', t), removeMember: (t: string, id: string) => supplierFetch(`/api/supplier/team/${encodeURIComponent(id)}`, t, { method: 'DELETE' }) };
 async function lecturerFetch(path: string, token: string, options: RequestInit = {}): Promise<any> { const res = await fetch(`${API_URL}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string>) } }); const data = await res.json(); if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`); return data.data !== undefined ? data.data : data; }
-export const lecturerWs = { register: (b: Record<string, unknown> = {}) => apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify(b) }), me: (t: string) => lecturerFetch('/api/lecturer/me', t), updateMe: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/me', t, { method: 'PATCH', body: JSON.stringify(b) }), courses: (t: string) => lecturerFetch('/api/lecturer/courses', t), createCourse: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/courses', t, { method: 'POST', body: JSON.stringify(b) }), updateCourse: (t: string, id: string, b: Record<string, unknown>) => lecturerFetch(`/api/lecturer/courses/${id}`, t, { method: 'PATCH', body: JSON.stringify(b) }), deleteCourse: (t: string, id: string) => lecturerFetch(`/api/lecturer/courses/${id}`, t, { method: 'DELETE' }), wallet: (t: string) => lecturerFetch('/api/lecturer/wallet', t), analytics: (t: string) => lecturerFetch('/api/lecturer/analytics', t), requestPayout: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/payouts', t, { method: 'POST', body: JSON.stringify(b) }) };
+export const lecturerWs = { register: (b: Record<string, unknown> = {}) => apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify(b) }), me: (t: string) => lecturerFetch('/api/lecturer/me', t), updateMe: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/me', t, { method: 'PATCH', body: JSON.stringify(b) }), courses: (t: string) => lecturerFetch('/api/lecturer/courses', t), createCourse: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/courses', t, { method: 'POST', body: JSON.stringify(b) }), updateCourse: (t: string, id: string, b: Record<string, unknown>) => lecturerFetch(`/api/lecturer/courses/${id}`, t, { method: 'PATCH', body: JSON.stringify(b) }), deleteCourse: (t: string, id: string) => lecturerFetch(`/api/lecturer/courses/${id}`, t, { method: 'DELETE' }), wallet: (t: string) => lecturerFetch('/api/lecturer/wallet', t), analytics: (t: string) => lecturerFetch('/api/lecturer/analytics', t), requestPayout: (t: string, b: Record<string, unknown>, idempotencyKey: string = crypto.randomUUID()) => lecturerFetch('/api/lecturer/payouts', t, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(b) }) };
 export async function saveClinicSettings(clinicId: string, settings: import('../types').ClinicSettings): Promise<any> { return apiRequest(`/api/clinics/${clinicId}/settings`, { method: 'PUT', body: JSON.stringify(settings) }); }
 export interface ClinicStaffMember { id: string; name: string; role: string; spec?: string | null; avatar?: string | null; joinedAt?: string; }
 export async function getClinicStaff(clinicId: string): Promise<ClinicStaffMember[]> { if (!clinicId) return []; const clinic = await apiRequest(`/api/clinics/${clinicId}`); const members = Array.isArray(clinic?.members) ? clinic.members : []; return members.filter((m: any) => m?.user?.id).map((m: any) => ({ id: m.user?.id, name: [m.user?.firstName, m.user?.lastName].filter(Boolean).join(' ').trim() || 'Без имени', role: String(m.role || '').toLowerCase() === 'owner' ? 'director' : String(m.role || '').toLowerCase() === 'cashier' ? 'admin' : String(m.role || '').toLowerCase(), spec: m.user?.spec || null, avatar: m.user?.avatar || null, email: m.user?.email || null, phone: m.user?.phone || null, commissionPercent: m.commissionPercent ?? 30, baseSalary: m.baseSalary ?? 0, payType: m.payType || 'commission', joinedAt: m.joinedAt })); }
@@ -535,9 +751,14 @@ export async function getShopSuppliers(params: Record<string, string> = {}): Pro
     name: supplier.name,
     country: typeof supplier.country === 'string' && supplier.country.trim() ? supplier.country.trim() : undefined,
     city: supplier.city || String(supplier.legalAddress || '').split(',')[0].trim() || '',
-    phone: supplier.phone,
-    email: supplier.email,
-    website: typeof supplier.website === 'string' && supplier.website.trim() ? supplier.website.trim() : undefined,
+    phone: typeof supplier.phone === 'string' && supplier.phone.trim() ? supplier.phone.trim() : undefined,
+    email: typeof supplier.email === 'string' && supplier.email.trim() ? supplier.email.trim() : undefined,
+    logo: typeof supplier.logo === 'string' && supplier.logo.trim() ? supplier.logo.trim() : undefined,
+    description: typeof supplier.description === 'string' && supplier.description.trim() ? supplier.description.trim() : undefined,
+    returnPolicy: typeof (supplier.return_policy ?? supplier.returnPolicy) === 'string'
+      ? String(supplier.return_policy ?? supplier.returnPolicy).trim() || undefined
+      : undefined,
+    minOrderPrice: optionalNumber(supplier.min_order_price ?? supplier.minOrderPrice),
     rating: optionalNumber(supplier.rating),
     reviewCount: optionalNumber(supplier.review_count ?? supplier.reviewCount),
     deliveryDays: optionalNumber(supplier.delivery_days ?? supplier.deliveryDays),
@@ -942,9 +1163,49 @@ export async function getSessions(): Promise<any> { return apiRequest('/api/comp
 export async function expireSession(id: string): Promise<any> { return apiRequest(`/api/compliance/sessions/${id}/expire`, { method: 'POST', body: '{}' }); }
 export async function expireAllSessions(): Promise<any> { return apiRequest('/api/compliance/sessions/expire-all', { method: 'POST', body: '{}' }); }
 export async function getConsents(): Promise<any> { return apiRequest('/api/compliance/consents'); }
-export interface RequiredConsentItem { type: string; title: string; requiredVersion: string; acceptedVersion: string | null; status: 'accepted' | 'missing' | 'stale'; mandatory: boolean; link?: string; }
-export async function getRequiredConsents(): Promise<{ audience: string; allSatisfied: boolean; pending: string[]; items: RequiredConsentItem[] }> { return apiRequest('/api/compliance/consents/required'); }
-export async function updateConsent(type: string, accepted: boolean): Promise<any> { return apiRequest('/api/compliance/consents', { method: 'POST', body: JSON.stringify({ type, accepted }) }); }
+export interface ConsentEvidenceEvent {
+  id: string;
+  type: string;
+  version: string;
+  accepted: boolean;
+  documentHash: string | null;
+  documentLocale: string | null;
+  documentStatus: string;
+  purposeCode: string | null;
+  documentLink: string | null;
+  createdAt: string;
+}
+export async function getConsentHistory(): Promise<ConsentEvidenceEvent[]> {
+  return apiRequest('/api/compliance/consents/history');
+}
+export interface RequiredConsentItem {
+  type: string;
+  title: string;
+  requiredVersion: string;
+  acceptedVersion: string | null;
+  status: 'accepted' | 'missing' | 'stale' | 'unpublished';
+  mandatory: boolean;
+  documentStatus?: 'DRAFT' | 'PUBLISHED';
+  link?: string;
+}
+export interface RequiredConsentStatus {
+  audience: string;
+  organizationId?: string | null;
+  organizationType?: string | null;
+  allSatisfied: boolean;
+  pending: string[];
+  items: RequiredConsentItem[];
+}
+export async function getRequiredConsents(): Promise<RequiredConsentStatus> { return apiRequest('/api/compliance/consents/required'); }
+export async function getPatientRequiredConsents(): Promise<RequiredConsentStatus> { return apiRequest('/api/patient-portal/consents/required'); }
+export function updateConsent(type: string, accepted: true, version: string): Promise<any>;
+export function updateConsent(type: string, accepted: false): Promise<any>;
+export async function updateConsent(type: string, accepted: boolean, version?: string): Promise<any> {
+  return apiRequest('/api/compliance/consents', {
+    method: 'POST',
+    body: JSON.stringify({ type, accepted, ...(accepted && version ? { version } : {}) }),
+  });
+}
 export async function getMedicalAccessLogs(patientId: string): Promise<any> { return apiRequest(`/api/compliance/medical/${patientId}`); }
 export async function getAIActions(): Promise<any> { return apiRequest('/api/compliance/ai'); }
 export async function confirmAIAction(id: string): Promise<any> { return apiRequest(`/api/compliance/ai/${id}/confirm`, { method: 'POST', body: '{}' }); }
@@ -1023,11 +1284,75 @@ export const createDiagnosticsCenterStudy = (centerId: string, data: { name: str
 export const getDiagnosticsLabPricing = (labId: string) => getDiagnosticLabTests(labId);
 export const updateDiagnosticsLabPricing = (labId: string, tests: { id: string; price: number }[]) => apiRequest(`/api/diagnostics/laboratories/${labId}/pricing`, { method: 'PATCH', body: JSON.stringify({ tests }) });
 export const getDiagnosticsCenterPayments = (centerId: string) => getDiagnosticReferrals({ centerId });
-export const collectDiagnosticsCashierPayment = (centerId: string, payload: { referralId: string; cost: number; platformFee?: number }) => apiRequest(`/api/diagnostics/centers/${centerId}/cashier/collect`, { method: 'POST', body: JSON.stringify(payload) });
+export interface DiagnosticsPartnerFinanceAccess {
+  canReadOrganizationFinance: boolean;
+  canManageOrganizationFinance: boolean;
+}
+export const getDiagnosticsPartnerFinanceAccess = (kind: 'CENTER' | 'LAB', organizationId: string) =>
+  apiRequest(`/api/diagnostics/${kind === 'CENTER' ? 'centers' : 'laboratories'}/${encodeURIComponent(organizationId)}/finance/access`);
+export const getDiagnosticsCenterFinance = (centerId: string) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance`);
+export interface DiagnosticCenterCashierBooking {
+  id: string;
+  patientName: string;
+  date: string;
+  time: string;
+  status: string;
+  source: 'WALK_IN' | 'PUBLIC_ONLINE';
+  priceMinorSnapshot: string | null;
+  branchId: string | null;
+}
+export const getDiagnosticsCenterCashierBookings = (centerId: string) =>
+  apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/cashier/bookings`);
+export const collectDiagnosticsCenterBookingCashPayment = (
+  centerId: string,
+  payload: { bookingId: string; paymentMethod: 'cash' | 'card' | 'other' },
+) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/cashier/bookings/collect`, {
+  method: 'POST',
+  body: JSON.stringify(payload),
+});
+
+export const requestDiagnosticsCenterPayout = (centerId: string, amount: string, idempotencyKey: string = crypto.randomUUID()) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/payouts`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ amount: amount.trim() }) });
+export interface PartnerFinancePeriodRange { periodStart: string; periodEnd: string; }
+export interface PartnerFinanceRefundPayload {
+  operationId: string;
+  amount: string;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+}
+export const getDiagnosticsCenterFinanceLedger = (centerId: string, params: { from?: string; to?: string; branchId?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.branchId) query.set('branchId', params.branchId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/ledger${suffix}`);
+};
+export const recordDiagnosticsCenterFinanceRefund = (centerId: string, payload: PartnerFinanceRefundPayload) =>
+  apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/refunds`, { method: 'POST', body: JSON.stringify(payload) });
+export const getDiagnosticsCenterFinancePeriodCloses = (centerId: string, branchId?: string) => {
+  const suffix = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+  return apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/period-closes${suffix}`);
+};
+export const closeDiagnosticsCenterFinancePeriod = (centerId: string, payload: PartnerFinancePeriodRange) =>
+  apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/period-closes`, { method: 'POST', body: JSON.stringify(payload) });
+
+
+export const collectDiagnosticsCashierPayment = (centerId: string, payload: { referralId: string; cost: string; paymentMethod: 'cash' | 'card' | 'other' }) => apiRequest(`/api/diagnostics/centers/${centerId}/cashier/collect`, { method: 'POST', body: JSON.stringify(payload) });
 export const createDiagnosticsLabTest = (labId: string, data: { name: string; category: string; price?: number }) => apiRequest(`/api/diagnostics/laboratories/${labId}/pricing`, { method: 'POST', body: JSON.stringify(data) });
-export const collectDiagnosticsLabCashierPayment = (labId: string, payload: { referralId: string; cost: number }) => apiRequest(`/api/diagnostics/laboratories/${labId}/cashier/collect`, { method: 'POST', body: JSON.stringify(payload) });
+export const collectDiagnosticsLabCashierPayment = (labId: string, payload: { referralId: string; cost: string; paymentMethod: 'cash' | 'card' | 'other' }) => apiRequest(`/api/diagnostics/laboratories/${labId}/cashier/collect`, { method: 'POST', body: JSON.stringify(payload) });
 export async function getDiagnosticsLabDashboard(labId: string): Promise<any> { return getDiagnosticsDashboard({ labId }); }
 export const getDiagnosticsLabPayments = (labId: string) => getDiagnosticReferrals({ labId });
+export type DiagnosticsPartnerCashRegisterKind = 'CENTER' | 'LAB';
+export async function getDiagnosticsPartnerCashRegister(kind: DiagnosticsPartnerCashRegisterKind, ownerId: string, params: { from?: string; to?: string } = {}): Promise<any> {
+  const segment = kind === 'CENTER' ? 'centers' : 'laboratories';
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiRequest(`/api/diagnostics/${segment}/${encodeURIComponent(ownerId)}/cashier/register${suffix}`);
+}
+
 export interface DiagnosticsSettlementsResponse {
   items: Array<{
     id: string;
@@ -1121,11 +1446,39 @@ export async function getOrganizationTypes(): Promise<any> { return apiRequest('
 export async function getRoles(): Promise<any> { return apiRequest('/api/iam/roles'); }
 export async function assignPersonRole(personId: string, roleId: string, scopeType?: string, scopeId?: string): Promise<any> { return apiRequest(`/api/iam/persons/${personId}/roles`, { method: 'POST', body: JSON.stringify({ roleId, scopeType, scopeId }) }); }
 export async function removePersonRole(personId: string, roleId: string): Promise<any> { return apiRequest(`/api/iam/persons/${personId}/roles/${roleId}`, { method: 'DELETE' }); }
-export interface PatientAiStatus { linked: boolean; consented: boolean; remaining: number; dailyLimit: number; }
+export interface PatientAiStatus {
+  linked: boolean;
+  ageEligible: boolean;
+  consented: boolean;
+  aiConsentRevocationAvailable: boolean;
+  consentDocumentStatus: 'DRAFT' | 'PUBLISHED';
+  consentDocumentVersion: string | null;
+  consentDocumentHash: string | null;
+  consentDocumentLink: string | null;
+  imageAnalysisConsented: boolean;
+  imageConsentRevocationAvailable: boolean;
+  imageConsentDocumentStatus: 'DRAFT' | 'PUBLISHED';
+  imageConsentDocumentVersion: string | null;
+  imageConsentDocumentHash: string | null;
+  imageConsentDocumentLink: string | null;
+  remaining: number;
+  dailyLimit: number;
+}
 export interface PatientAiMessage { id: string; role: 'user' | 'assistant'; content: string; createdAt: string; }
 export interface PatientAiReply { reply: string; toolsUsed: string[]; data: Record<string, unknown>; remaining: number; }
 export async function getPatientAiStatus(): Promise<PatientAiStatus> { const res = await apiRequest('/api/patient-portal/ai/status'); return res.data ?? res; }
-export async function acceptPatientAiConsent(): Promise<{ consented: boolean }> { const res = await apiRequest('/api/patient-portal/ai/consent', { method: 'POST', body: JSON.stringify({ accepted: true }) }); return res.data ?? res; }
+export function setPatientAiConsent(accepted: true, version: string): Promise<{ consented: boolean; version: string }>;
+export function setPatientAiConsent(accepted: false): Promise<{ consented: boolean; version: string }>;
+export async function setPatientAiConsent(accepted: boolean, version?: string): Promise<{ consented: boolean; version: string }> {
+  const res = await apiRequest('/api/patient-portal/ai/consent', {
+    method: 'POST',
+    body: JSON.stringify({ accepted, ...(accepted && version ? { version } : {}) }),
+  });
+  return res.data ?? res;
+}
+export async function acceptPatientAiConsent(version: string): Promise<{ consented: boolean; version: string }> {
+  return setPatientAiConsent(true, version);
+}
 export async function getPatientAiHistory(): Promise<PatientAiMessage[]> { const res = await apiRequest('/api/patient-portal/ai/history'); return res.data ?? res ?? []; }
 export async function sendPatientAiMessage(text: string): Promise<PatientAiReply> { const res = await apiRequest('/api/patient-portal/ai/chat', { method: 'POST', body: JSON.stringify({ text }) }); return res.data ?? res; }
 export type ConversationStatus = 'WAITING' | 'LIVE' | 'RESOLVED';

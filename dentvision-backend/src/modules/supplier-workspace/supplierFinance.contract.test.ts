@@ -30,7 +30,7 @@ describe('Supplier finance availability contract', () => {
   it('shows accounting and withdrawable balances separately and submits only available funds', () => {
     expect(ui).toContain('isPositiveMinor(kpis.balanceMinor)');
     expect(ui).toContain('const balanceMinor = String(kpis.balanceMinor ??');
-    expect(ui).toContain('requestPayout(token, { amountMinor: balanceMinor })');
+    expect(ui).toContain('api.supplierWs.requestPayout(token, { amountMinor: balanceMinor }, idempotencyKey)');
     expect(ui).toContain('Учётный баланс');
     expect(ui).toContain('Доступно к выплате');
     expect(ui).toContain('История выплат');
@@ -40,21 +40,23 @@ describe('Supplier finance availability contract', () => {
     const walletStart = routes.indexOf("supplierWorkspaceRouter.get('/wallet'");
     const walletEnd = routes.indexOf('supplierWorkspaceRouter.', walletStart + 1);
     const walletRoute = routes.slice(walletStart, walletEnd);
-    expect(walletRoute).toContain("supplierWorkspaceRouter.get('/wallet', requireSupplierFinance");
+    expect(walletRoute).toContain("supplierWorkspaceRouter.get('/wallet', requireSupplierBillingRead");
 
     const dashboardStart = routes.indexOf("supplierWorkspaceRouter.get('/dashboard'");
     const dashboardEnd = routes.indexOf("supplierWorkspaceRouter.get('/insights'", dashboardStart);
     const dashboardRoute = routes.slice(dashboardStart, dashboardEnd);
-    expect(dashboardRoute).toContain('projectSupplierDashboardForRole(data, req.user!.supplierRole)');
+    expect(dashboardRoute).toContain('projectSupplierDashboardForRole(data, req.user!.supplierRole, overrides)');
 
     const analyticsStart = routes.indexOf("supplierWorkspaceRouter.get('/analytics'");
     const analyticsEnd = routes.indexOf('// ─── Delivery Zones', analyticsStart);
     const analyticsRoute = routes.slice(analyticsStart, analyticsEnd);
-    expect(analyticsRoute).toContain('projectSupplierAnalyticsForRole(analytics, req.user!.supplierRole)');
+    expect(analyticsRoute).toContain('projectSupplierAnalyticsForRole(analytics, req.user!.supplierRole, overrides)');
   });
 
   it('does not render financial KPIs in seller workspace views', () => {
-    expect(ui).toContain("const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole)");
+    expect(ui).toContain("const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole, me?.workspacePermissions)");
+    expect(ui).toContain("const canWrite = hasSupplierWorkspacePermission('shop.write', me?.myRole, me?.workspacePermissions)");
+    expect(ui).toContain("const canManageOrders = hasSupplierWorkspacePermission('orders.manage', me?.myRole, me?.workspacePermissions)");
     expect(ui).toContain('{canViewFinance && <StatCell icon={<Wallet size={16} />} label="К выплате"');
     expect(ui).toContain('{canViewFinance && <StatCell icon={<TrendingUp size={16} />} label="Выручка 30 дн"');
     expect(ui).toContain('{canViewFinance && <StatCell icon={<Wallet size={16} />} label="Заработано"');
@@ -74,7 +76,8 @@ describe('Supplier finance availability contract', () => {
         openReturns: 2,
       },
       payouts: [{ id: 'payout-1', amount: '3000', status: 'requested' }],
-      orders: [{ id: 'order-1' }],
+      orders: [{ id: 'order-1', buyerName: 'Buyer', delivery: { address: 'Sensitive street' } }],
+      returns: [{ id: 'return-1', reason: 'Sensitive complaint' }],
     };
 
     expect(canViewSupplierFinance('owner')).toBe(true);
@@ -90,13 +93,15 @@ describe('Supplier finance availability contract', () => {
       expect(projected.kpis).not.toHaveProperty('revenue30');
       expect(projected.kpis).not.toHaveProperty('currency');
       expect(projected).not.toHaveProperty('payouts');
-      expect(projected.orders).toEqual(dashboard.orders);
+      expect(projected).not.toHaveProperty('orders');
+      expect(projected).not.toHaveProperty('returns');
       expect(projected.kpis.orders30).toBe(4);
       expect(projected.kpis.productCount).toBe(9);
     }
 
     expect(projectSupplierDashboardForRole(dashboard, 'owner')).toEqual(dashboard);
     expect(projectSupplierDashboardForRole(dashboard, 'manager')).toEqual(dashboard);
+    expect(projectSupplierDashboardForRole(dashboard, 'seller', { allowed: ['orders.read'], denied: [] }).orders).toEqual(dashboard.orders);
   });
 
   it('applies the same finance projection to standalone analytics', () => {
@@ -117,6 +122,13 @@ describe('Supplier finance availability contract', () => {
     expect(sellerAnalytics.salesCount).toBe(12);
     expect(sellerAnalytics.productCount).toBe(9);
     expect(projectSupplierAnalyticsForRole(analytics, 'manager')).toEqual(analytics);
+  });
+
+
+  it('uses execute semantics for transaction-scoped supplier locks', () => {
+    expect(routes).toMatch(/await tx\.\$executeRaw`SELECT pg_advisory_xact_lock/);
+    expect(routes.match(/await tx\.\$executeRaw`SELECT pg_advisory_xact_lock/g)?.length || 0).toBeGreaterThanOrEqual(2);
+    expect(routes).not.toMatch(/await tx\.\$queryRaw`SELECT pg_advisory_xact_lock/);
   });
 
 });

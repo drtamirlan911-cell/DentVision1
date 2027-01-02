@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { cleanupTestUser, prisma } from '../helpers/db';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const API = process.env.VITE_API_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -16,6 +17,7 @@ async function registerUser(api: APIRequestContext, email: string, role = 'STUDE
   const payload = await response.json();
   const token = payload.data?.accessToken || payload.accessToken;
   expect(token).toBeTruthy();
+  await acceptRequiredPlatformConsents(api, API, token);
   return token;
 }
 

@@ -8,17 +8,40 @@ describe('medical lab branch isolation contract', () => {
   it('checks branch membership for clinic medical-lab orders', () => {
     expect(source).toContain("from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('await resolveClinicBranchAccess({');
-    expect(source).toContain('requestedBranchId: user.branchId');
+    expect(source).toContain('requestedBranchId: requestedBranchId || undefined');
     expect(source).toContain("access.roleScope === 'ORGANIZATION'");
     expect(source).toContain("const organizationWide = access.roleScope === 'ORGANIZATION' && access.branchId === null");
     expect(source).toContain('if (!organizationWide && !branchIds.length) return false;');
-    expect(source).toContain('...(organizationWide ? {} : { branchId: { in: branchIds } })');
+    expect(source).toContain('const orderBranchId = order.clinicBranchId || patient.branchId');
     expect(source).toContain('o."clinicId" = $1');
     expect(source).not.toContain('o."clinicId" = ${args.length}');
     expect(source).toContain('o."labId" = $1');
     expect(source).not.toContain('o."labId" = ${args.length}');
-    expect(source).toContain('branchId: { in: branchIds }');
-    expect(source).toContain('p."branchId" = ANY($${args.length}::text[])');
+    expect(source).toContain('o."clinicBranchId" = ANY($${allowedBranchesParam}::text[])');
+    expect(source).toContain('o."clinicBranchId" IS NULL');
+    const branchPlaceholderDeclaration = "const patientBranchPlaceholder = " + "'" + String.fromCharCode(36) + "'" + " + String(allowedBranchesParam);";
+    expect(source).toContain(branchPlaceholderDeclaration);
+    expect(source).toContain("p.branch_id = ANY(${patientBranchPlaceholder}::text[])");
+    expect(source).not.toContain('AND p."branchId" = ANY(');
+    expect(source).toContain('const branchInput = {');
+    expect(source).toContain('requestedBranchId: requestedBranchId || undefined');
+    expect(source).toContain('allowUnselectedBranchList: true');
+    expect(source).toContain("permissionsSatisfy(new Set(permissionPolicy.permissions), 'lab.read')");
+    expect(source).toContain("requirePermission('patient.read', 'lab.write')");
+    expect(source).toContain("async function requireMedicalLabOrderReadContext(req: AuthRequest, res: Response, next: NextFunction)");
+    expect(source).toContain("!permissionPolicy.denied.includes('billing.read')");
+    expect(source).toContain('partnerPriceMinorSnapshot: canReadFinancialDetails');
+    expect(source).toContain("const canReadFinance = capabilities.includes('finance.read')");
+    expect(source).toContain("const canReadDirectCustomerIdentity = capabilities.includes('intake.read')");
+    expect(source).toContain("...(!canReadDirectCustomerIdentity ? {");
+    expect(source).not.toContain('const branchIds = (req.user?.branchIds ?? []).filter(Boolean)');
+  });
+
+  it('serializes bigint fields in barcode receipt scan responses', () => {
+    const start = source.indexOf("medicalLabLifecycleRouter.post('/orders/:id/specimens/scan'");
+    const end = source.indexOf('/** Create a child aliquot', start);
+    const scanRoute = source.slice(start, end);
+    expect(scanRoute).toContain('serializeBigInt({ specimen, order: await getOrder(order.id), orderAdvanced })');
   });
 
   it('keeps optional medical-lab order filters bound after the tenant scope parameter', () => {
@@ -27,13 +50,14 @@ describe('medical lab branch isolation contract', () => {
     expect(source).toContain('o."status" = $${args.length}');
   });
 
-  it('blocks creation from patients outside the current branch set', () => {
-    expect(source).toContain('__NO_BRANCH_ACCESS__');
+  it('blocks creation from patients outside the selected active clinic branch', () => {
+    expect(source).toContain('branchAccess.allowedBranchIds.includes(clinicBranchId)');
+    expect(source).toContain('MEDICAL_LAB_PATIENT_BRANCH_MISMATCH');
   });
 
 
   it('uses the canonical Clinic.id → Organization.id resolver for clinic-scoped access', () => {
-    expect(source).toContain("import { assertClinicOrgAccess } from '../../lib/orgContext.js';");
+    expect(source).toContain("import { assertClinicOrgAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';");
     // A direct-origin laboratory order has no clinic tenant and must never
     // become visible through a retained clinic membership.
     expect(source).toContain('if (!order.clinicId || !user?.id || user.clinicId !== order.clinicId) return false;');
@@ -107,9 +131,11 @@ describe('medical lab branch isolation contract', () => {
     expect(source).toContain("requireMedicalLabCapability(req.user, 'finance.read')");
     expect(source).toContain("requireMedicalLabCapability(req.user, 'finance.manage')");
     expect(source).toContain("getOrCreateWallet('PARTNER', labId)");
-    expect(source).toContain("getPartnerEconomicsTransparency({ vertical: 'MEDICAL_ANALYSIS', partnerId: labId })");
+    expect(source).toContain('getPartnerEconomicsTransparency({');
+    expect(source).toContain("vertical: 'MEDICAL_ANALYSIS'");
+    expect(source).toContain('partnerId: labId');
     expect(source).toContain("prisma.$transaction(async (tx) =>");
-    expect(source).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: labId, amountMinor }, tx)");
+    expect(source).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx)");
     expect(source).toContain("action: 'MEDICAL_LAB_PAYOUT_REQUESTED'");
     expect(source).toContain('}, tx);');
     const payoutRoute = source.slice(source.indexOf("medicalLabLifecycleRouter.post('/payouts'"), source.indexOf("medicalLabLifecycleRouter.get('/orders'"));

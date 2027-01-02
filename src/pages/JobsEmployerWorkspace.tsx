@@ -12,6 +12,8 @@ import { useIam } from '@/iam/useIam';
 import { isEmployerOwnerWorkspaceRole, resolveEmployerWorkspaceAccess } from '@/lib/employerWorkspaceAccess';
 import { useToast } from '@/components/ui/ds/Toast';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import WorkflowCoachCard from '@/components/onboarding/WorkflowCoachCard';
+import { buildRoleOnboardingContextIdentity, reportRoleOnboardingTaskVerified } from '@/lib/roleOnboardingVerification';
 import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 import EmployerTeamTab from './EmployerTeamTab';
 import {
@@ -94,7 +96,8 @@ export default function JobsEmployerWorkspace() {
   const candidateMarketRef = useRef<HTMLDivElement>(null);
   const employerTeamRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
-  const { isAuthenticated, loading: authLoading, activeWorkspace } = useAuth();
+  const { isAuthenticated, loading: authLoading, activeWorkspace, user, effectiveRole, role } = useAuth();
+  const onboardingContextIdentity = buildRoleOnboardingContextIdentity({ userId: user?.id, workspace: activeWorkspace, effectiveRole, role: String(role || '') });
   const iam = useIam();
   const workspaceContextKey = JSON.stringify([
     String(activeWorkspace?.scopeType || ''),
@@ -351,6 +354,7 @@ export default function JobsEmployerWorkspace() {
         setSelectedVacancyId(editingVacancyId);
       } else {
         const created = await createEmployerVacancy(payload);
+        if (created?.id) reportRoleOnboardingTaskVerified('employer.vacancy', onboardingContextIdentity);
         toast.success('Вакансия опубликована');
         if (created?.id) setSelectedVacancyId(created.id);
       }
@@ -492,7 +496,7 @@ export default function JobsEmployerWorkspace() {
   };
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+    <main data-onboarding="employer-workspace" className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
       <PageHeader
         title="Кабинет работодателя"
         subtitle={activeWorkspace?.name || 'Вакансии и подбор специалистов'}
@@ -560,7 +564,7 @@ export default function JobsEmployerWorkspace() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <Card padding="md" className="space-y-3">
+        <Card data-onboarding="employer-vacancies" padding="md" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-semibold text-txt-primary">Мои вакансии</h2>
@@ -601,7 +605,19 @@ export default function JobsEmployerWorkspace() {
           )}
         </Card>
 
-        <Card padding="md" className="space-y-3">
+        <Card data-onboarding="employer-candidate-pipeline" padding="md" className="space-y-3">
+          <WorkflowCoachCard
+            topic="employerPipeline"
+            title="Подбор: вакансия, отклик, интервью и оффер"
+            summary="У вакансии и отклика кандидата разные статусы. Каждое действие должно иметь ответственного и ответ кандидата."
+            steps={[
+              { title: "Проверьте верификацию работодателя", detail: "Публикация вакансий может быть недоступна до подтверждения организации. Исправьте данные и пройдите проверку, а не пытайтесь обойти ограничение." },
+              { title: "Опубликуйте проверенную вакансию", detail: "Проверьте требования, город, занятость и условия. Закрытие вакансии останавливает новые отклики, но сохраняет историю существующих кандидатов." },
+              { title: "Проводите кандидата по воронке", detail: "Просмотрите отклик, назначьте интервью и отслеживайте ответ: подтверждение, отказ или перенос. Не считайте отправленное приглашение подтверждённой встречей." },
+              { title: "Отправьте оффер и дождитесь решения", detail: "Зафиксируйте условия и срок действия предложения. После принятия оффера отдельно выполните юридические действия по заключению договора." },
+            ]}
+            warning="Принятый оффер не является подписанным трудовым договором. Закрытие вакансии не удаляет отклики и историю найма."
+          />
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-semibold text-txt-primary">Воронка кандидатов</h2>

@@ -6,6 +6,14 @@ const routes = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/lab/medicalLab.routes.ts'),
   'utf8',
 );
+const partnerVerification = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/partner-network/partnerReferralVerification.ts'),
+  'utf8',
+);
+const partnerReferralAccess = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/partner-network/partnerReferralAccess.ts'),
+  'utf8',
+);
 const migration = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/prisma/migrations/20261204100000_medical_lab_order_assignments/migration.sql'),
   'utf8',
@@ -60,7 +68,8 @@ describe('medical laboratory assigned-work authorization contract', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments'");
     const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'", start);
     const route = routes.slice(start, end);
-    expect(route).toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
+    expect(route).toContain("requireMedicalLabCapability(req.user, 'order.assign')");
+    expect(route).not.toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
     expect(route).toContain("role: { key: expectedRoleKey }");
     expect(route).toContain("assignmentRole === 'validator'");
     expect(route).toContain("qualityControl.decision !== 'passed'");
@@ -157,7 +166,9 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED'");
     expect(route).toContain('}, tx);');
     expect(route).toContain('const rows = await prisma.$transaction(async (tx) =>');
-
+    expect(route).toContain('canManageMedicalLabOrderAssignments(req.user)');
+    expect(route).toContain('canManageMedicalLabOrderAssignments(req.user)');
+    expect(route).toContain('canAccessOrder(req.user!, order, true)');
     expect(route).not.toContain('DELETE FROM "medical_lab_order_assignments"');
   });
 
@@ -186,6 +197,28 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(statusRoute).not.toContain('DELETE FROM "medical_lab_order_assignments"');
   });
 
+  it('requires verified organizations and an active scoped partner assignment before sharing clinic patient data with a medical lab', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.get('/orders/:id'", start);
+    const route = routes.slice(start, end);
+
+    expect(route).toContain('validatePartnerReferralAssignment({');
+    expect(route).toContain('partnerAssignment.ok === false');
+    expect(route).toContain('partnerAssignment.partnerConnectionId');
+    expect(route).toContain('partnerAssignment.partnerWorkLocationId');
+    expect(route).toContain('partnerAssignment.partnerServiceMappingId');
+    expect(route).toContain('MEDICAL_LAB_PARTNER_ASSIGNMENT_REQUIRED');
+    expect(partnerReferralAccess).toContain('canExchangeClinicalReferralData(clinicOrganization.settings)');
+    expect(partnerReferralAccess).toContain('canExchangeClinicalReferralData(partnerOrganization.settings)');
+    expect(partnerReferralAccess).toContain("connection.status !== 'ACTIVE'");
+    expect(partnerReferralAccess).toContain("publicationStatus: 'VERIFIED'");
+    expect(partnerReferralAccess).toContain("hostApprovalStatus: 'APPROVED'");
+
+    expect(partnerVerification).toContain('ACTIVE_VERIFIED');
+    expect(partnerVerification).toContain("verification === 'APPROVED'");
+    expect(partnerVerification).toContain('ecosystemVisible === true');
+  });
+
   it('creates a distinct laboratory branch scope and a durable, single-active-role assignment history', () => {
     expect(migration).toContain('ADD COLUMN IF NOT EXISTS "laboratoryBranchId" TEXT');
     expect(migration).toContain('CREATE TABLE IF NOT EXISTS "medical_lab_order_assignments"');
@@ -210,7 +243,8 @@ describe('medical laboratory assigned-work authorization contract', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments'");
     const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'", start);
     const route = routes.slice(start, end);
-    expect(route).toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
+    expect(route).toContain("requireMedicalLabCapability(req.user, 'order.assign')");
+    expect(route).not.toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
     expect(route).toContain("role: { key: expectedRoleKey }");
     expect(route).toContain("assignmentRole === 'validator'");
     expect(route).toContain("qualityControl.decision !== 'passed'");

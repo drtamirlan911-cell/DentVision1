@@ -39,4 +39,22 @@ describe('WorkspaceRoleStart', () => {
     expect(details).toHaveAttribute('open');
     expect(screen.getByText('Финансы')).toBeInTheDocument();
   });
+
+  it('shows every configured workflow step instead of truncating the route', () => {
+    render(
+      <WorkspaceRoleStart
+        roleLabel="Менеджер лаборатории"
+        heading="Обрабатывайте заказы"
+        description="Полный маршрут рабочего процесса."
+        steps={['Входящий заказ', 'Назначить специалиста', 'Выполнить работу', 'Проверить результат', 'Закрыть заказ']}
+        compact
+      />,
+    )
+
+    const summary = screen.getByText('Порядок работы · 5 шагов')
+    fireEvent.click(summary)
+
+    expect(screen.getByText('Закрыть заказ')).toBeInTheDocument()
+  })
+
 });

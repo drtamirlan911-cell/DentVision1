@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PrismaClient } from '../../dentvision-backend/node_modules/@prisma/client/index.js';
+import { dismissCookieNotice, dismissRoleOnboardingWelcome } from '../helpers/legal-consent';
 
 const BASE = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const OWNER_EMAIL = 'owner-a@test.com';
@@ -8,10 +9,12 @@ const prisma = new PrismaClient();
 
 async function login(page: Page) {
   await page.goto(`${BASE}/login?role=owner`);
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
+  await dismissRoleOnboardingWelcome(page);
 }
 
 test.describe('Notification detail workflow', () => {

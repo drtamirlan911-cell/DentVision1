@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
-import { onboardPartner } from './legal.service.js';
+import { createDraftDocumentsForPartner, normalizePartnerLegalDetails, onboardPartner, requiredLegalDocumentTypes } from './legal.service.js';
 
 /**
  * Resolve the legal partner for the active DentVision organization.
@@ -55,10 +55,37 @@ export async function ensureLegalTrustPackage(input: {
   phone?: string | null;
   email?: string | null;
   commission?: number | null;
+  legalDetails?: Record<string, string> | null;
 }) {
   const existing = await getLegalPartnerForContext(input.userId, input.organizationId);
   if (existing) {
-    return { created: false, partner: existing, documents: existing.documents };
+    const requestedDetails = normalizePartnerLegalDetails(input.legalDetails);
+    const currentDetails = normalizePartnerLegalDetails(existing.legalDetails);
+    const detailsChanged = JSON.stringify(requestedDetails) !== JSON.stringify(currentDetails)
+      && Object.keys(requestedDetails).length > 0;
+    const partnerForDocuments = detailsChanged
+      ? await prisma.legalPartner.update({
+          where: { id: existing.id },
+          data: { legalDetails: { ...currentDetails, ...requestedDetails } },
+        })
+      : existing;
+    const completion = await createDraftDocumentsForPartner(
+      partnerForDocuments,
+      input.userId,
+      detailsChanged ? {} : { onlyMissing: true },
+    );
+    const refreshed = await prisma.legalPartner.findUnique({
+      where: { id: existing.id },
+      include: { documents: { select: { id: true, status: true, templateId: true, version: true } } },
+    });
+    return {
+      created: false,
+      partner: refreshed || existing,
+      documents: refreshed?.documents || existing.documents,
+      createdDocuments: completion.documents,
+      missingTypes: completion.missingTypes,
+      unsupportedType: completion.unsupportedType,
+    };
   }
 
   const result = await onboardPartner({
@@ -72,7 +99,19 @@ export async function ensureLegalTrustPackage(input: {
     phone: input.phone || '',
     email: input.email || '',
     commission: input.commission,
+    legalDetails: normalizePartnerLegalDetails(input.legalDetails),
   }, input.userId);
+
+  if (result.unsupportedType || result.missingTypes.length || !result.partner) {
+    return {
+      created: false,
+      partner: null,
+      documents: [],
+      createdDocuments: [],
+      missingTypes: result.missingTypes,
+      unsupportedType: result.unsupportedType,
+    };
+  }
 
   try {
     await prisma.$executeRaw`
@@ -86,12 +125,110 @@ export async function ensureLegalTrustPackage(input: {
     if (code !== 'P2002' && !String(error?.message || '').includes('duplicate key')) throw error;
     const raced = await getLegalPartnerForContext(input.userId, input.organizationId);
     if (!raced) throw error;
-    return { created: false, partner: raced, documents: raced.documents };
+    return { created: false, partner: raced, documents: raced.documents, createdDocuments: [], missingTypes: [], unsupportedType: false as const };
   }
 
-  return { created: true, partner: result.partner, documents: result.documents };
+  return { created: true, partner: result.partner, documents: result.documents, createdDocuments: result.documents, missingTypes: [], unsupportedType: false as const };
 }
 
+/**
+ * True only when the backend has recorded evidence from an approved Kazakhstan
+ * qualified-signature provider. A DentVision click-wrap acknowledgement is
+ * intentionally insufficient for EDS-based organisation verification.
+ */
+export interface KazakhstanEdsSigningPayloadInput {
+  id: string;
+  documentNumber: string;
+  partnerId: string;
+  templateId: string;
+  version: number;
+  content: string;
+}
+
+/**
+ * Canonical, version-bound payload that an NCALayer/eGov adapter must ask the
+ * signer to sign. The tuple prevents a valid signature from being replayed
+ * against another partner, document or edited version.
+ */
+export function buildKazakhstanEdsSigningPayload(input: KazakhstanEdsSigningPayloadInput): string {
+  return JSON.stringify([
+    'DentVision-KZ-EDS-v1',
+    input.id,
+    input.documentNumber,
+    input.partnerId,
+    input.templateId,
+    input.version,
+    input.content,
+  ]);
+}
+
+export function hashKazakhstanEdsSigningPayload(input: KazakhstanEdsSigningPayloadInput): string {
+  return createHash('sha256').update(buildKazakhstanEdsSigningPayload(input), 'utf8').digest('hex');
+}
+
+export function hasVerifiedKazakhstanEds(document: {
+  id?: string | null;
+  documentNumber?: string | null;
+  partnerId?: string | null;
+  templateId?: string | null;
+  version?: number | null;
+  content?: string | null;
+  status?: string | null;
+  ecpStatus?: string | null;
+  ecpProvider?: string | null;
+  ecpCertSerial?: string | null;
+  ecpSignature?: string | null;
+  ecpSignedAt?: Date | string | null;
+  ecpVerificationStatus?: string | null;
+  ecpVerifiedAt?: Date | string | null;
+  ecpCertificateFingerprint?: string | null;
+  ecpSignedPayloadHash?: string | null;
+}): boolean {
+  const provider = String(document.ecpProvider || '').trim().toLowerCase();
+  const approvedProvider = provider === 'ncalayer' || provider === 'egov';
+  const parseableDate = (value: Date | string | null | undefined): boolean => {
+    if (!value) return false;
+    const date = value instanceof Date ? value : new Date(value);
+    return !Number.isNaN(date.getTime());
+  };
+  const sha256 = (value: string | null | undefined): boolean =>
+    typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
+
+  const payloadFieldsPresent = Boolean(
+    String(document.id || '').trim()
+    && String(document.documentNumber || '').trim()
+    && String(document.partnerId || '').trim()
+    && String(document.templateId || '').trim()
+    && Number.isInteger(document.version)
+    && typeof document.content === 'string',
+  );
+  const currentPayloadHash = payloadFieldsPresent
+    ? hashKazakhstanEdsSigningPayload({
+        id: document.id!,
+        documentNumber: document.documentNumber!,
+        partnerId: document.partnerId!,
+        templateId: document.templateId!,
+        version: document.version!,
+        content: document.content!,
+      })
+    : null;
+
+  // Metadata from a browser callback is not proof. Until the server-side
+  // adapter validates the NCALayer/eGov certificate chain, signature and
+  // exact signed payload, these verification-only fields stay unset. The
+  // stored hash must also match the current immutable document revision.
+  return String(document.status || '').trim().toUpperCase() === 'PUBLISHED'
+    && String(document.ecpStatus || '').trim().toLowerCase() === 'signed'
+    && approvedProvider
+    && Boolean(String(document.ecpCertSerial || '').trim())
+    && Boolean(String(document.ecpSignature || '').trim())
+    && parseableDate(document.ecpSignedAt)
+    && String(document.ecpVerificationStatus || '').trim().toUpperCase() === 'VERIFIED'
+    && parseableDate(document.ecpVerifiedAt)
+    && sha256(document.ecpCertificateFingerprint)
+    && sha256(document.ecpSignedPayloadHash)
+    && Boolean(currentPayloadHash && document.ecpSignedPayloadHash?.toLowerCase() === currentPayloadHash);
+}
 /**
  * Server-side capability gate. A generated document is not treated as a
  * signature. Protected partner capabilities can require every mandatory
@@ -112,17 +249,37 @@ export async function hasExecutedLegalPrerequisites(
 
   const fullPartner = await prisma.legalPartner.findUnique({
     where: { id: partner.id },
-    include: { documents: { include: { template: true } } },
+    include: { documents: { include: { template: true }, orderBy: { createdAt: 'desc' } } },
   });
   if (!fullPartner) return { ok: false, reason: 'LEGAL_PARTNER_MISSING' as const };
 
-  const docs = requiredTypes?.length
-    ? fullPartner.documents.filter((doc) => requiredTypes.includes(String(doc.template.type)))
-    : fullPartner.documents;
+  const expectedTypes = requiredTypes?.length
+    ? requiredTypes.map((type) => String(type).toUpperCase())
+    : requiredLegalDocumentTypes(fullPartner.type);
+  if (expectedTypes.length === 0) {
+    return { ok: false, reason: 'LEGAL_DOCUMENT_TYPES_UNSUPPORTED' as const };
+  }
 
-  if (docs.length === 0) return { ok: false, reason: 'LEGAL_DOCUMENTS_MISSING' as const };
+  const documentsByType = new Map<string, (typeof fullPartner.documents)[number]>();
+  // The newest legal document snapshot for each required template type is the
+  // one whose own publication and EDS evidence must be valid.
+  for (const document of fullPartner.documents) {
+    const type = String(document.template.type).toUpperCase();
+    if (!documentsByType.has(type)) documentsByType.set(type, document);
+  }
+  const missingTypes = expectedTypes.filter((type) => !documentsByType.has(type));
+  if (missingTypes.length) {
+    return {
+      ok: false,
+      reason: 'LEGAL_DOCUMENTS_MISSING' as const,
+      missingTypes,
+    };
+  }
 
-  const unsigned = docs.filter((doc) => !['SIGNED', 'ACCEPTED', 'EXECUTED', 'ACTIVE'].includes(String(doc.status)));
+  const docs = expectedTypes
+    .map((type) => documentsByType.get(type)!)
+    .filter(Boolean);
+  const unsigned = docs.filter((doc) => !hasVerifiedKazakhstanEds(doc));
   if (unsigned.length) {
     return {
       ok: false,

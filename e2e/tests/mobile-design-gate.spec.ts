@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
+import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const VISUAL_EVIDENCE_ROOT = process.env.VISUAL_EVIDENCE_DIR || 'e2e/visual-evidence';
@@ -54,10 +55,12 @@ async function activateSeededClinicWorkspace(page: Page) {
 }
 async function login(page: Page) {
   await gotoStable(page, `${BASE_URL}/login?role=owner`);
+  await dismissCookieNotice(page);
   await page.locator('input[type="email"]').fill(E2E_USER);
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 30000 });
+  await acceptRequiredLegalConsents(page);
   await activateSeededClinicWorkspace(page);
 }
 
@@ -102,6 +105,14 @@ async function waitForVisualReady(page: Page, route: string) {
     });
     return !hasBlockingSpinner;
   }, undefined, { timeout: 10000 });
+
+  if (route === '/ai') {
+    await expect(page.getByTestId('ai-workspace')).toHaveAttribute('data-briefing-ready', 'true', { timeout: 20000 });
+  }
+  if (new URL(route, BASE_URL).pathname === '/crm/cashier') {
+    await expect(page.getByTestId('finance-pnl-strip')).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
+    await expect(page.getByTestId('finance-pnl-strip')).toHaveAttribute('data-error', 'false', { timeout: 5000 });
+  }
 
   const selector = routeReadySelector(route);
   if (selector) {
@@ -150,7 +161,7 @@ async function waitForVisualStable(page: Page, route: string) {
 
 async function auditLayout(page: Page, route: string, device: string) {
   await waitForVisualStable(page, route);
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate((route) => {
     const doc = document.documentElement;
     const visible = (el: Element) => {
       const r = (el as HTMLElement).getBoundingClientRect();
@@ -177,6 +188,18 @@ async function auditLayout(page: Page, route: string, device: string) {
           height: Math.ceil(r.height),
         };
       });
+    // Shared DS buttons opt into the 44px touch contract. Assert the rendered
+    // hit box, not just the utility class, on touch emulation and mobile Safari.
+    const touchTargets = Array.from(document.querySelectorAll('.dv-touch-target'))
+      .filter(visible)
+      .map((el) => {
+        const r = (el as HTMLElement).getBoundingClientRect();
+        return {
+          name: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+          width: Math.ceil(r.width),
+          height: Math.ceil(r.height),
+        };
+      });
 
     const clipped = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,button,a,[role="button"]'))
       .filter(visible)
@@ -193,6 +216,21 @@ async function auditLayout(page: Page, route: string, device: string) {
       .filter((x) => x.name && x.scrollWidth > x.clientWidth + 2 && !x.intentionalHorizontalScroll)
       .slice(0, 20);
 
+    const aiComposerLayout = route === '/ai' && compactShell ? (() => {
+      const composer = document.querySelector('.dv-composer-pad') as HTMLElement | null;
+      const footer = composer?.parentElement?.parentElement as HTMLElement | null;
+      const bottomNavigation = document.querySelector('[data-testid="bottom-navigation"]') as HTMLElement | null;
+      const composerRect = footer?.getBoundingClientRect();
+      const navigationRect = bottomNavigation?.getBoundingClientRect();
+      return {
+        hasComposer: Boolean(composerRect),
+        hasBottomNavigation: Boolean(navigationRect),
+        composerBottom: composerRect ? Math.round(composerRect.bottom) : null,
+        navigationTop: navigationRect ? Math.round(navigationRect.top) : null,
+        overlaps: Boolean(composerRect && navigationRect && composerRect.bottom > navigationRect.top + 1),
+      };
+    })() : null;
+
     return {
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
@@ -200,11 +238,14 @@ async function auditLayout(page: Page, route: string, device: string) {
       clientWidth: doc.clientWidth,
       bodyWidth: document.body.scrollWidth,
       visibleContent: Array.from(document.querySelectorAll('body *')).some(visible),
+      hasCoarsePointer: window.matchMedia('(pointer: coarse)').matches,
       mobileDrawerHidden,
       interactive,
+      touchTargets,
       clipped,
+      aiComposerLayout,
     };
-  });
+  }, route);
 
   const safeRouteEvidence = route.replace(/[\\/?#:%*|"<>]/g, '_') || '_home';
   const evidenceBucket = route === '/' || route.startsWith('/login') ? 'welcome' :
@@ -218,7 +259,11 @@ async function auditLayout(page: Page, route: string, device: string) {
   const evidenceDir = VISUAL_EVIDENCE_ROOT + '/responsive/' + evidenceBucket;
   await fs.mkdir(evidenceDir, { recursive: true });
   const evidenceBase = evidenceDir + '/' + device + safeRouteEvidence;
-  await page.screenshot({ path: evidenceBase + '.png', fullPage: true, animations: 'disabled' });
+  await page.screenshot({
+    path: evidenceBase + '.png',
+    fullPage: (page.viewportSize()?.width ?? 1280) > 430,
+    animations: 'disabled',
+  });
   await fs.writeFile(evidenceBase + '.json', JSON.stringify(result, null, 2), 'utf8');
   expect(result.visibleContent, `${device} ${route}: no visible page content`).toBeTruthy();
   expect(result.mobileDrawerHidden, `${device} ${route}: closed mobile sidebar remains visible`).toBeTruthy();
@@ -227,7 +272,19 @@ async function auditLayout(page: Page, route: string, device: string) {
 
   const undersized = result.interactive.filter((x) => x.width < 36 || x.height < 36);
   expect(undersized, `${device} ${route}: interactive target(s) below 36px: ${JSON.stringify(undersized)}`).toEqual([]);
+  const undersizedTouchTargets = result.hasCoarsePointer
+    ? result.touchTargets.filter((x) => x.width < 44 || x.height < 44)
+    : [];
+  expect(undersizedTouchTargets, `${device} ${route}: shared touch target(s) below 44px: ${JSON.stringify(undersizedTouchTargets)}`).toEqual([]);
   expect(result.clipped, `${device} ${route}: visible text/control clipping: ${JSON.stringify(result.clipped)}`).toEqual([]);
+  if (route === '/ai' && result.aiComposerLayout) {
+    expect(result.aiComposerLayout.hasComposer, `${device}: AI composer is missing from compact workspace`).toBeTruthy();
+    expect(result.aiComposerLayout.hasBottomNavigation, `${device}: fixed bottom navigation is missing`).toBeTruthy();
+    expect(
+      result.aiComposerLayout.overlaps,
+      `${device}: AI composer overlaps bottom navigation: ${JSON.stringify(result.aiComposerLayout)}`,
+    ).toBeFalsy();
+  }
 
   // The canonical screenshot was already written above; avoid taking the same
   // full-page PNG twice, which adds needless browser and artifact work.
@@ -256,6 +313,16 @@ test.describe('DentVision responsive design release gate', () => {
     // transition and the test exercises the ordinary collapsed navigation.
     await gotoStable(page, `${BASE_URL}/crm/schedule`);
     await expect(page.getByTestId('schedule-page')).toBeVisible({ timeout: 15000 });
+
+    // A first-login welcome dialog intentionally blocks all underlying shell
+    // clicks. Dismiss it through its real accessible close control before
+    // validating the ordinary desktop sidebar interaction.
+    const welcomeClose = page.getByTestId('onboarding-welcome-close');
+    if (await welcomeClose.isVisible().catch(() => false)) {
+      await welcomeClose.click();
+      await expect(page.locator('[role="dialog"][aria-labelledby="dv-onboarding-welcome-title"]')).toBeHidden();
+    }
+
     const moreTrigger = page.getByTestId('sidebar-more-trigger');
     await expect(moreTrigger).toBeVisible({ timeout: 10000 });
 
@@ -266,7 +333,9 @@ test.describe('DentVision responsive design release gate', () => {
 
     await moreTrigger.click();
     await expect(moreTrigger).toHaveText('Ещё в DentVision');
-    await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+    const profileLink = page.getByRole('link', { name: 'Профиль' });
+    await expect(profileLink).toBeVisible();
+    await expect(profileLink).toHaveAttribute('href', '/profile');
   });
 
   test('critical authenticated screens are responsive', async ({ page }, testInfo) => {

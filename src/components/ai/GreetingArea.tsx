@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { Sparkles, Info, AlertTriangle, CheckCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { timeGreetingInTz } from '@/lib/clinic-timezone'
@@ -22,13 +22,14 @@ function AlertIcon({ type }: { type: string }) {
 }
 
 const ALERT_COLORS: Record<string, string> = {
-  info: 'text-blue-400 bg-blue-400/10 border-blue-400/20',
-  warning: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
-  success: 'text-green-400 bg-green-400/10 border-green-400/20',
-  error: 'text-red-400 bg-red-400/10 border-red-400/20',
+  info: 'text-info bg-info/10 border-info/20',
+  warning: 'text-warning bg-warning/10 border-warning/20',
+  success: 'text-success bg-success/10 border-success/20',
+  error: 'text-error bg-error/10 border-error/20',
 }
 
 export function GreetingArea() {
+  const prefersReducedMotion = useReducedMotion()
   const user = useAuthStore((s) => s.user)
   const [greeting, setGreeting] = useState<string | null>(null)
   const [alerts, setAlerts] = useState<GreetingData['alerts']>([])
@@ -70,9 +71,9 @@ export function GreetingArea() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: -8 }}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
+      transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
       className="px-4 md:px-6 pt-4 pb-2"
     >
       <div className="flex items-start justify-between gap-4">
@@ -86,9 +87,9 @@ export function GreetingArea() {
             <h2 className="text-lg font-semibold text-txt-primary truncate">
               <motion.span
                 key={displayGreeting}
-                initial={{ opacity: 0, x: -4 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, x: -4 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
               >
                 {displayGreeting}
               </motion.span>
@@ -102,9 +103,10 @@ export function GreetingArea() {
         <AnimatePresence>
           {alerts.length > 0 && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/10 border border-amber-400/20"
             >
               <Sparkles size={14} className="text-amber-400" />
@@ -119,18 +121,18 @@ export function GreetingArea() {
       <AnimatePresence>
         {alerts.length > 0 && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
             className="mt-2 space-y-1 overflow-hidden"
           >
             {alerts.map((alert, i) => (
               <motion.div
                 key={`${alert.message}-${i}`}
-                initial={{ opacity: 0, x: -8 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, x: -8 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.05, duration: 0.15 }}
+                transition={{ delay: prefersReducedMotion ? 0 : i * 0.04, duration: prefersReducedMotion ? 0 : 0.14 }}
                 className={cn(
                   'flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs',
                   ALERT_COLORS[alert.type] || ALERT_COLORS.info

@@ -12,7 +12,10 @@ import {
 import {
   getConsents,
   getRequiredConsents,
+  getConsentHistory,
   upsertConsent,
+  getConsentAuditEvidence,
+  getConsentCatalogItem,
   getMedicalFileAccess,
   logMedicalFileAccess,
   getAIActions,
@@ -21,12 +24,13 @@ import {
   runComplianceCheck,
 } from './compliance.service.js';
 import {
-  REQUIRED_CONSENTS,
   audienceForRole,
-  type ConsentAudience,
+  audienceMatches,
 } from './consent.catalog.js';
 import { auditFromReq } from './audit.service.js';
 import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
+import { resolvePatientForUser } from '../patient-portal/patientLink.js';
+import { isAdultPatient } from '../patient-portal/patientAge.js';
 
 export const complianceRouter = Router();
 complianceRouter.use(authenticate);
@@ -82,19 +86,40 @@ complianceRouter.get('/consents', async (req: AuthRequest, res) => {
   }
 });
 
+complianceRouter.get('/consents/history', async (req: AuthRequest, res) => {
+  try {
+    const events = await getConsentHistory(req.user!.id);
+    return res.json({ ok: true, data: events } satisfies ApiResponse);
+  } catch {
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить историю согласий' } satisfies ApiResponse);
+  }
+});
+
 complianceRouter.get('/consents/required', async (req: AuthRequest, res) => {
   try {
-    const explicit = req.query.audience as ConsentAudience | undefined;
-    const allowedAudiences: ConsentAudience[] = ['all', 'patient', 'clinic', 'supplier', 'center', 'lab', 'lecturer'];
-    const audience: ConsentAudience = explicit && allowedAudiences.includes(explicit)
-      ? explicit
-      : audienceForRole({
-          role: req.user!.role,
-          organizationType: (req.user as any)?.organizationType,
-          personType: (req.user as any)?.personType,
-        });
+    // The audience is derived from the authenticated role/context only.
+    // A query parameter must never let a caller select another party's consent set.
+    let audience = audienceForRole({
+      role: req.user!.role,
+      organizationType: (req.user as any)?.organizationType,
+      personType: (req.user as any)?.personType,
+    });
+    // Legacy patient portal accounts may retain the safe public STUDENT role.
+    // Derive patient audience from an actual linked patient card, never a query flag.
+    if (audience !== 'patient' && String(req.user!.role).toUpperCase() === 'STUDENT') {
+      const linkedPatient = await prisma.patient.findFirst({
+        where: { userId: req.user!.id, deletedAt: null },
+        select: { id: true },
+      });
+      if (linkedPatient) audience = 'patient';
+    }
     const status = await getRequiredConsents(req.user!.id, audience);
-    return res.json({ ok: true, data: { audience, ...status } } satisfies ApiResponse);
+    return res.json({ ok: true, data: {
+      audience,
+      organizationId: req.user!.organizationId || null,
+      organizationType: (req.user as any)?.organizationType || null,
+      ...status,
+    } } satisfies ApiResponse);
   } catch (error) {
     return res.status(500).json({ ok: false, error: 'Ошибка загрузки требуемых согласий' } satisfies ApiResponse);
   }
@@ -107,24 +132,91 @@ complianceRouter.post('/consents', async (req: AuthRequest, res) => {
       return res.status(400).json({ ok: false, error: 'type и accepted обязательны' } satisfies ApiResponse);
     }
 
-    const catalogItem = REQUIRED_CONSENTS.find((item) => item.type === type);
+    const catalogItem = await getConsentCatalogItem(type);
     if (!catalogItem) {
       return res.status(400).json({ ok: false, error: 'Неизвестный тип согласия', code: 'UNKNOWN_CONSENT' } satisfies ApiResponse);
     }
 
+    let callerAudience = audienceForRole({
+      role: req.user!.role,
+      organizationType: (req.user as any)?.organizationType,
+      personType: (req.user as any)?.personType,
+    });
+    let linkedPatientContext: Awaited<ReturnType<typeof resolvePatientForUser>> | null = null;
+    if (['data_processing', 'ai_image_analysis'].includes(type) && callerAudience !== 'patient') {
+      linkedPatientContext = await resolvePatientForUser(req.user!);
+      if (linkedPatientContext) callerAudience = 'patient';
+    }
+    if (!accepted && !audienceMatches(catalogItem, callerAudience) && ['data_processing', 'ai_image_analysis', 'ai_assistant'].includes(type)) {
+      const prior = await prisma.consent.findUnique({
+        where: { userId_type: { userId: req.user!.id, type } },
+        select: { id: true },
+      });
+      if (prior) callerAudience = 'patient';
+    }
+    // Purpose-specific patient permissions must not be accepted through the
+    // generic click-wrap endpoint. AI assistant consent has its own route so the
+    // patient link and age checks cannot be bypassed.
+    if (accepted && type === 'ai_assistant') {
+      return res.status(409).json({
+        ok: false,
+        error: 'Для согласия на ИИ-ассистента используйте отдельный экран пациента.',
+        code: 'PURPOSE_SPECIFIC_CONSENT_ENDPOINT_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
+    // Medical-data processing and image analysis require a verified patient-card
+    // link and confirmed adulthood. No guardian workflow exists yet, so minors
+    // and unknown ages are denied rather than silently treated as adults.
+    if (accepted && ['data_processing', 'ai_image_analysis'].includes(type)) {
+      const patient = linkedPatientContext || await resolvePatientForUser(req.user!);
+      if (!patient) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Сначала свяжите аккаунт пациента с медицинской картой клиники.',
+          code: 'PATIENT_RECORD_LINK_REQUIRED',
+        } satisfies ApiResponse);
+      }
+      if (!isAdultPatient(patient.birthDate)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Для этого согласия требуется подтверждённое совершеннолетие. Процедура согласия законного представителя пока недоступна.',
+          code: 'LEGAL_GUARDIAN_VERIFICATION_REQUIRED',
+        } satisfies ApiResponse);
+      }
+    }
+
+    if (!audienceMatches(catalogItem, callerAudience)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Этот тип согласия не относится к вашему рабочему пространству',
+        code: 'CONSENT_NOT_APPLICABLE',
+      } satisfies ApiResponse);
+    }
+
     // Consent is accepted only against the current catalog version. Clients
     // cannot back-date an acceptance to an older document revision.
-    const consent = await upsertConsent(req.user!.id, type, accepted, req.ip, version);
+    const consent = await upsertConsent(req.user!.id, type, accepted, req.ip, version, {
+      audience: callerAudience,
+      role: String(req.user!.role || ''),
+      organizationId: req.user!.organizationId,
+      sessionId: req.user!.sessionId,
+    });
+    const auditEvidence = await getConsentAuditEvidence(req.user!.id, type, consent.version, accepted);
     await auditFromReq(req, {
       action: `CONSENT_${accepted ? 'ACCEPTED' : 'REVOKED'}`,
       entity: 'consent',
-      entityId: `${type}@${catalogItem.version}`,
+      entityId: `${type}@${consent.version}`,
+      details: auditEvidence,
     });
     return res.json({ ok: true, data: consent } satisfies ApiResponse);
   } catch (error) {
     const code = (error as { code?: string } | undefined)?.code;
     if (code === 'STALE_CONSENT_VERSION') {
       return res.status(409).json({ ok: false, error: 'Версия согласия устарела. Откройте актуальный текст и подтвердите его заново.', code } satisfies ApiResponse);
+    }
+    if (code === 'CONSENT_DOCUMENT_NOT_PUBLISHED') {
+      return res.status(409).json({ ok: false, error: 'Этот документ ещё не прошёл юридическое утверждение и не может быть принят.', code } satisfies ApiResponse);
     }
     return res.status(500).json({ ok: false, error: 'Ошибка сохранения согласия' } satisfies ApiResponse);
   }

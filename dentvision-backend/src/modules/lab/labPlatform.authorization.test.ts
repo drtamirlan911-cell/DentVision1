@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
+import { hasLabEffectivePermission, canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
 
 describe('Dental Lab vertical boundary', () => {
   it('allows an explicitly typed dental laboratory before public verification completes', () => {
@@ -199,6 +199,34 @@ describe('Dental Lab QC validation', () => {
   });
 });
 
+
+describe('Dental Lab effective IAM permission overrides', () => {
+  it('honors exact organization grants and permission hierarchy', () => {
+    expect(hasLabEffectivePermission({ permissions: ['lab.manage'], denied: [] }, 'lab.read')).toBe(true);
+    expect(hasLabEffectivePermission({ permissions: ['billing.manage'], denied: [] }, 'billing.read')).toBe(true);
+    expect(hasLabEffectivePermission({ permissions: ['staff.read'], denied: [] }, 'staff.write')).toBe(false);
+  });
+
+  it('applies personal DENY after role grants and ALLOW, including expanded higher actions', () => {
+    expect(hasLabEffectivePermission({
+      permissions: ['billing.read', 'billing.manage'],
+      denied: ['billing.read', 'billing.manage'],
+    }, 'billing.manage')).toBe(false);
+    expect(hasLabEffectivePermission({
+      permissions: ['lab.read', 'lab.write'],
+      denied: ['lab.write'],
+    }, 'lab.write')).toBe(false);
+    expect(hasLabEffectivePermission({
+      permissions: ['lab.write'],
+      denied: [],
+    }, 'lab.write')).toBe(true);
+  });
+
+  it('fails closed for a missing organization permission policy', () => {
+    expect(hasLabEffectivePermission(null, 'lab.read')).toBe(false);
+    expect(hasLabEffectivePermission(undefined, 'billing.read')).toBe(false);
+  });
+});
 
 describe('Dental Lab finance permissions', () => {
   it('allows organization-wide roles and assigned finance staff to read the company finance dashboard', () => {

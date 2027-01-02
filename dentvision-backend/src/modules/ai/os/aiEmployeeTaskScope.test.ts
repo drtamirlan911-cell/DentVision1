@@ -103,14 +103,15 @@ describe('AI Employee active task scope resolver', () => {
     expect(organizationFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'org-1', archivedAt: null },
     }));
-    expect(branchFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
+    const branchFilter = branchFindMany.mock.calls[0][0].where
+    expect(branchFilter.active).toBe(true)
+    expect(branchFilter.OR).toEqual(expect.arrayContaining([
+      expect.objectContaining({
         organizationId: 'org-1',
-        active: true,
         members: { some: { personId: 'person-1', active: true } },
       }),
-      select: { id: true },
-    }));
+    ]))
+    expect(branchFindMany.mock.calls[0][0].select).toEqual({ id: true })
     expect(resolvePermissions).toHaveBeenCalledWith('user-1', 'org-1', 'DIAGNOSTIC_MANAGER');
   });
 
@@ -139,7 +140,9 @@ describe('AI Employee active task scope resolver', () => {
     expect(scope).toBeNull();
     const membershipFilter = branchFindMany.mock.calls[0][0].where;
     expect(membershipFilter.active).toBe(true);
-    expect(membershipFilter.members.some.active).toBe(true);
+    expect(membershipFilter.OR).toEqual(expect.arrayContaining([
+      expect.objectContaining({ members: { some: { personId: 'person-1', active: true } } }),
+    ]));
   });
 
   it('never accepts a branch belonging to a different organization', async () => {
@@ -152,7 +155,9 @@ describe('AI Employee active task scope resolver', () => {
     }));
 
     expect(scope).toBeNull();
-    expect(branchFindMany.mock.calls[0][0].where.organizationId).toBe('org-1');
+    const branchFilter = branchFindMany.mock.calls[0][0].where;
+    expect(branchFilter.OR).toEqual(expect.arrayContaining([expect.objectContaining({ organizationId: 'org-1' })]));
+    expect(branchFilter.OR).not.toEqual(expect.arrayContaining([expect.objectContaining({ organizationId: 'org-2' })]));
   });
 
   it('keeps organization-wide authority inside active branches of the same organization', async () => {
@@ -176,8 +181,8 @@ describe('AI Employee active task scope resolver', () => {
       allowedBranchIds: ['branch-a', 'branch-b'],
     });
     expect(branchFindMany.mock.calls[0][0].where).toEqual({
-      organizationId: 'org-1',
       active: true,
+      OR: [{ organizationId: 'org-1' }],
     });
   });
 

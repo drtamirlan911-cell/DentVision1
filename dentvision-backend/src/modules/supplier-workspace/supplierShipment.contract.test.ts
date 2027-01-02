@@ -18,6 +18,28 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(migration).toContain('UNIQUE INDEX IF NOT EXISTS "supplier_shipments_supplierId_orderId_key"');
   });
 
+  it('separates buyer-order read access from shipping and delivery mutation', () => {
+    expect(routes).toContain("supplierWorkspaceRouter.get('/orders', requireSupplierOrdersRead");
+    expect(routes).toContain("supplierWorkspaceRouter.get('/orders/:id/fulfillment', requireSupplierOrdersRead");
+    expect(routes).toContain("supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierOrdersManage");
+    expect(routes).toContain("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplierOrdersManage");
+    expect(routes).toContain("supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierOrdersManage");
+    expect(dashboard).toContain("canSupplierWorkspacePermission(role, 'orders.read', overrides)");
+  });
+
+  it('binds the organization claim to the exact live supplier before resolving overrides', () => {
+    const contextStart = routes.indexOf('async function requireSupplierContext');
+    const contextEnd = routes.indexOf('async function getSupplierScopedPermissionOverrides', contextStart);
+    const context = routes.slice(contextStart, contextEnd);
+    expect(context).toContain('prisma.organization.findUnique');
+    expect(context).toContain("organization.type || '').toUpperCase() !== 'SUPPLIER_COMPANY'");
+    expect(context).toContain("organization.originalType || '').toLowerCase() !== 'supplier'");
+    expect(context).toContain('String(organization.originalId || \'\') !== supplierId');
+    expect(context).toContain("code: 'SUPPLIER_CONTEXT_MISMATCH'");
+    expect(context.indexOf('SUPPLIER_CONTEXT_MISMATCH')).toBeLessThan(context.indexOf("req.user!.supplierRole = String(membership.role || '')"));
+    expect(contextEnd).toBeGreaterThan(contextStart);
+  });
+
   it('does not permit status-only shipping or delivery', () => {
     expect(routes).toContain('SUPPLIER_SHIPMENT_REQUIRED');
     expect(routes).toContain('SUPPLIER_DELIVERY_PROOF_REQUIRED');

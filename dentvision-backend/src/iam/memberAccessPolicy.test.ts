@@ -5,7 +5,10 @@ import {
   validateMemberPermissionOverrides,
 } from './memberAccessPolicy.js';
 
-const known = new Set(['patients.read', 'patients.write', 'billing.manage', 'medical.manage', 'staff.manage', 'admin.read']);
+const known = new Set([
+  'patients.read', 'patients.write', 'billing.manage', 'medical.manage', 'staff.manage', 'admin.read',
+  'shop.write', 'orders.read', 'orders.manage',
+]);
 
 describe('member access policy', () => {
   it('allows an additional permission only when the manager already holds it', () => {
@@ -20,6 +23,24 @@ describe('member access policy', () => {
     expect(canGrantMemberPermission('medical.manage', ['medical.manage', 'staff.write'])).toBe(false);
     expect(canGrantMemberPermission('staff.write', ['staff.write'])).toBe(false);
     expect(canGrantMemberPermission('staff.write', ['staff.manage'])).toBe(true);
+  });
+
+  it('supports supplier-specific catalog and order grants without delegating order administration to managers', () => {
+    expect(canGrantMemberPermission('shop.write', ['shop.manage', 'staff.manage'])).toBe(true);
+    expect(canGrantMemberPermission('orders.read', ['orders.manage'])).toBe(true);
+    expect(canGrantMemberPermission('orders.read', ['orders.manage', 'staff.manage'])).toBe(true);
+    expect(canGrantMemberPermission('orders.manage', ['orders.manage'])).toBe(false);
+    expect(canGrantMemberPermission('orders.manage', ['orders.manage', 'staff.manage'])).toBe(true);
+
+    const result = validateMemberPermissionOverrides(
+      [
+        { permissionKey: 'orders.read', effect: 'ALLOW', reason: 'Просмотр заказов без изменения статусов' },
+        { permissionKey: 'orders.manage', effect: 'DENY', reason: 'Запрет управления отгрузкой' },
+      ],
+      known,
+      ['orders.manage', 'staff.manage'],
+    );
+    expect(result.ok).toBe(true);
   });
 
   it('never lets an organization manager grant platform permissions', () => {

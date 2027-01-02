@@ -4,6 +4,10 @@ import {
   chooseDefaultActiveCenterBranch,
   choosePublicCenterBranch,
   hasCenterBookingWriteAccess,
+  hasCenterBookingClinicalReadAccess,
+  hasCenterBookingStaffWriteAccess,
+  hasCenterBookingFinanceReadAccess,
+  hasCenterBookingFinanceManageAccess,
   resolveCenterBookingRoleScope,
   type CenterBookingAccess,
 } from './diagnosticCenterBookingAccess.js';
@@ -89,6 +93,69 @@ describe('diagnostic center booking access scope', () => {
   });
 });
 
+
+describe('diagnostic center finance capability', () => {
+  it('requires effective staff.write or staff.manage in addition to diagnostics.write for assignments', () => {
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['staff.write'] })).toBe(true);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['staff.manage'] })).toBe(true);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['staff.read'] })).toBe(false);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['diagnostics.write'] })).toBe(false);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: [] })).toBe(false);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['*'] })).toBe(true);
+  });
+
+  it('exposes payment details only with effective billing.read', () => {
+    expect(hasCenterBookingFinanceReadAccess({
+      permissions: ['billing.read'],
+    })).toBe(true);
+    expect(hasCenterBookingFinanceReadAccess({
+      permissions: ['billing.manage'],
+    })).toBe(true);
+    expect(hasCenterBookingFinanceReadAccess({
+      permissions: ['diagnostics.read'],
+    })).toBe(false);
+    expect(hasCenterBookingFinanceReadAccess({
+      permissions: [],
+    })).toBe(false);
+    expect(hasCenterBookingFinanceReadAccess({
+      permissions: ['*'],
+    })).toBe(true);
+  });
+
+  it('requires effective billing.manage for refund balances and financial actions', () => {
+    expect(hasCenterBookingFinanceManageAccess({
+      permissions: ['billing.manage'],
+    })).toBe(true);
+    expect(hasCenterBookingFinanceManageAccess({
+      permissions: ['billing.read'],
+    })).toBe(false);
+    expect(hasCenterBookingFinanceManageAccess({
+      permissions: ['billing.read'],
+      superAdmin: false,
+    })).toBe(false);
+    expect(hasCenterBookingFinanceManageAccess({
+      permissions: ['*'],
+    })).toBe(true);
+  });
+
+  it('keeps finance permissions independent from booking write authority', () => {
+    expect(hasCenterBookingFinanceReadAccess({
+      permissions: ['billing.read', 'billing.manage'],
+    })).toBe(true);
+    expect(hasCenterBookingWriteAccess({
+      permissions: ['billing.read', 'billing.manage'],
+    })).toBe(false);
+  });
+});
+
+describe('diagnostic center clinical read capability', () => {
+  it('honors diagnostics.manage hierarchy while preserving explicit DENY through resolved permissions', () => {
+    expect(hasCenterBookingClinicalReadAccess({ permissions: ['diagnostics.read'] })).toBe(true);
+    expect(hasCenterBookingClinicalReadAccess({ permissions: ['diagnostics.manage'] })).toBe(true);
+    expect(hasCenterBookingClinicalReadAccess({ permissions: ['billing.manage'] })).toBe(false);
+    expect(hasCenterBookingClinicalReadAccess({ permissions: [] })).toBe(false);
+  });
+});
 
 describe('diagnostic center booking write capability', () => {
   it('keeps finance read-only unless an effective diagnostics.write permission is explicitly granted', () => {

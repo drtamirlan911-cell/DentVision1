@@ -101,13 +101,14 @@ export default function PatientPortal() {
   }
 
   return (
-    // Every portal route is behind `requireConsent()`, so the agreements come
-    // first or nothing below can load at all.
-    <ConsentGate>
+    // Card linking and consent-status endpoints are deliberately available before
+    // consent and return no clinical data. The clinical routes remain gated.
     <PatientRecordGate>
-    <main className="min-h-screen bg-surface-0">
+    <ConsentGate>
+    <main data-onboarding="workspace-main" className="min-h-screen bg-surface-0">
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
       <div className="flex"><span title="Пациент" aria-label="Текущая роль: Пациент" className="inline-flex items-center rounded-full border border-bdr-subtle bg-surface-1 px-3 py-1 text-xs font-medium text-txt-muted">Пациент</span></div>
+      <div data-onboarding="patient-overview">
       <PageHeader
         title={t('patientPortal.title')}
         subtitle={t('patientPortal.welcome', { name: user.name || user.login })}
@@ -118,10 +119,13 @@ export default function PatientPortal() {
           </Button>
         }
       />
+      </div>
 
-      <Tabs variant="underline" tabs={tabs} active={activeTab} onChange={(id) => setActiveTab(id as PortalTab)} />
+      <div data-onboarding="patient-navigation">
+        <Tabs variant="underline" tabs={tabs} active={activeTab} onChange={(id) => setActiveTab(id as PortalTab)} />
+      </div>
 
-      <div className="min-h-[200px]">
+      <div data-onboarding="patient-content" className="min-h-[200px]">
         {activeTab === 'assistant' && <Assistant />}
         {activeTab === 'profile' && <ProfileTab />}
         {activeTab === 'appointments' && <AppointmentsTab />}
@@ -136,7 +140,7 @@ export default function PatientPortal() {
       </div>
     </motion.div>
     </main>
-    </PatientRecordGate>
     </ConsentGate>
+    </PatientRecordGate>
   );
 }

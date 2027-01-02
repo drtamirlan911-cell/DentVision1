@@ -2,6 +2,7 @@
 import { PrismaClient, type UserRole } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
+import { ensureE2ELegalConsentFixtures } from './e2e-legal-consent.js';
 
 const prisma = new PrismaClient();
 export const E2E_PASSWORD = ['Test', '1234!'].join('');
@@ -14,10 +15,13 @@ interface E2EUser {
   lastName: string;
   role: UserRole;
   clinic: 'A' | 'B' | null;
+  consentPending?: boolean;
 }
 
 export const E2E_USERS: E2EUser[] = [
   { email: 'owner-a@test.com', firstName: 'Owner', lastName: 'ClinicA', role: 'OWNER', clinic: 'A' },
+  // Isolated identity for first-run onboarding browser acceptance.
+  { email: 'onboarding-owner@test.com', firstName: 'Onboarding', lastName: 'Owner', role: 'OWNER', clinic: 'A' },
   { email: 'admin-a@test.com', firstName: 'Admin', lastName: 'ClinicA', role: 'ADMIN', clinic: 'A' },
   { email: 'doctor-a@test.com', firstName: 'Doctor', lastName: 'ClinicA', role: 'DOCTOR', clinic: 'A' },
   { email: 'assistant-a@test.com', firstName: 'Assistant', lastName: 'ClinicA', role: 'ASSISTANT', clinic: 'A' },
@@ -28,6 +32,7 @@ export const E2E_USERS: E2EUser[] = [
   { email: 'owner-b@test.com', firstName: 'Owner', lastName: 'ClinicB', role: 'OWNER', clinic: 'B' },
   { email: 'doctor-b@test.com', firstName: 'Doctor', lastName: 'ClinicB', role: 'DOCTOR', clinic: 'B' },
   { email: 'regular@test.com', firstName: 'Regular', lastName: 'User', role: 'STUDENT', clinic: null },
+  { email: 'legal-pending@test.com', firstName: 'Legal', lastName: 'Pending', role: 'STUDENT', clinic: null, consentPending: true },
   { email: 'patient@dentvision.kz', firstName: 'Иван', lastName: 'Петров', role: 'PATIENT', clinic: null },
   { email: 'diagnostic-owner@test.com', firstName: 'Диагностический', lastName: 'Владелец', role: 'STUDENT', clinic: null },
   { email: 'diagnostic-operator@test.com', firstName: 'Диагностический', lastName: 'Оператор', role: 'STUDENT', clinic: null },
@@ -100,6 +105,86 @@ async function upsertProducts() {
         supplierId: supplier.id,
         isActive: true,
         tags,
+      },
+    });
+  }
+}
+
+/**
+ * Publish synthetic legal templates only in the disposable E2E database.
+ * They are explicitly non-binding fixtures, not Kazakhstan legal content.
+ * Production seed-legal.ts remains create-only and keeps source templates in DRAFT.
+ */
+/**
+ * Publish synthetic legal templates only in the disposable E2E database.
+ * They are explicitly non-binding fixtures, not Kazakhstan legal content.
+ * Production seed-legal.ts remains create-only and keeps source templates in DRAFT.
+ */
+async function ensureE2ELegalPartnerTemplateFixtures(createdBy: string) {
+  const fixtures = [
+    { type: 'CLINIC_AGREEMENT' as const, name: '[E2E ONLY] Clinic agreement fixture' },
+    { type: 'DPA' as const, name: '[E2E ONLY] Data processing agreement fixture' },
+    { type: 'DIAGNOSTICS_AGREEMENT' as const, name: '[E2E ONLY] Diagnostics agreement fixture' },
+    { type: 'LABORATORY_AGREEMENT' as const, name: '[E2E ONLY] Laboratory agreement fixture' },
+    { type: 'SUPPLIER_AGREEMENT' as const, name: '[E2E ONLY] Supplier agreement fixture' },
+    { type: 'LECTURER_AGREEMENT' as const, name: '[E2E ONLY] Lecturer agreement fixture' },
+    { type: 'ACADEMY_AGREEMENT' as const, name: '[E2E ONLY] Academy agreement fixture' },
+    { type: 'NDA' as const, name: '[E2E ONLY] NDA fixture' },
+  ];
+
+  const syntheticContent = `---
+status: PUBLISHED
+requires_legal_review: false
+language: ru
+---
+ТЕСТОВЫЙ ДОКУМЕНТ ДЛЯ ИЗОЛИРОВАННОЙ СРЕДЫ AUTOMATED E2E. НЕ ЯВЛЯЕТСЯ ДОГОВОРОМ, ОФЕРТОЙ, СОГЛАСИЕМ ИЛИ ЮРИДИЧЕСКИМ ЗАКЛЮЧЕНИЕМ. Не использовать в production, не подписывать, не предъявлять партнёрам и не считать основанием для обработки персональных или медицинских данных.
+
+Документ существует исключительно для проверки технического жизненного цикла создания организации, формирования черновиков документов, привязки юридического пакета к организации и разграничения доступа в автоматизированных тестах. Все названия, стороны, условия и сведения являются синтетическими. Никаких реальных обязательств, денежных расчётов, лицензий, поручений на обработку данных или прав на интеллектуальную собственность этот текст не создаёт.
+
+Любые заявления о публикации, согласовании или действии документа относятся только к изолированной тестовой базе. Для коммерческого запуска DentVision должны использоваться отдельно проверенные юристом документы, утверждённые уполномоченным лицом и опубликованные штатным процессом юридического кабинета. Этот тестовый текст не заменяет такую процедуру и не предоставляет её результат.
+`;
+
+  for (const fixture of fixtures) {
+    const existing = await prisma.legalTemplate.findMany({
+      where: { type: fixture.type },
+      include: { versions: { where: { status: 'PUBLISHED' }, select: { content: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const alreadyReady = existing.some((template) =>
+      template.versions.some((version) => {
+        const closingMarker = version.content.indexOf('\n---', 4);
+        if (closingMarker < 0 || version.content.length < 300) return false;
+        const metadata = version.content.slice(4, closingMarker).split('\n').map((line) => line.trim());
+        return metadata.includes('status: PUBLISHED')
+          && metadata.includes('requires_legal_review: false')
+          && metadata.includes('language: ru');
+      }),
+    );
+    if (alreadyReady) continue;
+
+    const template = await prisma.legalTemplate.create({
+      data: {
+        id: randomUUID(),
+        type: fixture.type,
+        name: fixture.name,
+        description: 'Synthetic, non-binding fixture for disposable automated E2E only.',
+        blocks: [],
+        variables: {},
+        currentVersion: 1,
+        createdBy,
+      },
+    });
+    await prisma.legalTemplateVersion.create({
+      data: {
+        id: randomUUID(),
+        templateId: template.id,
+        version: 1,
+        content: syntheticContent,
+        changelog: 'E2E-only synthetic non-binding fixture; never use outside disposable test databases.',
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
+        createdBy,
+        approvedBy: createdBy,
       },
     });
   }
@@ -342,6 +427,9 @@ async function ensureE2EBranchContext(clinicId: string, code: string, name: stri
 }
 
 export async function seedE2E() {
+  if (!(process.env.DENTVISION_E2E_FIXTURES === '1' || process.env.SEED_E2E_FIXTURES === 'true') || process.env.NODE_ENV === 'production') {
+    throw new Error('[SEED:E2E] Set SEED_E2E_FIXTURES=true in a disposable non-production database');
+  }
   await ensureAiEmployeeSchema();
   const password = await bcrypt.hash(E2E_PASSWORD, 10);
   const clinicA = await upsertClinic(E2E_CLINIC_A);
@@ -351,18 +439,24 @@ export async function seedE2E() {
   await upsertProducts();
   await upsertAcademyFixtures();
 
+  const seededUsers: Array<{ id: string; email: string; role: UserRole; clinicId: string | null; consentPending?: boolean }> = [];
   for (const spec of E2E_USERS) {
     const user = await prisma.user.upsert({
       where: { email: spec.email },
       create: { id: randomUUID(), email: spec.email, password, firstName: spec.firstName, lastName: spec.lastName, role: spec.role, isActive: true },
       update: { password, role: spec.role, isActive: true },
     });
-    if (!spec.clinic) continue;
-    const clinicId = spec.clinic === 'A' ? clinicA.id : clinicB.id;
+    const clinicId = spec.clinic ? (spec.clinic === 'A' ? clinicA.id : clinicB.id) : null;
+    seededUsers.push({ id: user.id, email: spec.email, role: spec.role, clinicId, consentPending: spec.consentPending });
+    if (!clinicId) continue;
     const member = await prisma.clinicMember.findFirst({ where: { clinicId, userId: user.id } });
     if (!member) await prisma.clinicMember.create({ data: { id: randomUUID(), clinicId, userId: user.id, role: spec.role } });
   }
 
+  await ensureE2ELegalConsentFixtures(prisma, seededUsers);
+  const e2eApprover = seededUsers.find((user) => user.email === 'superadmin@test.com');
+  if (!e2eApprover) throw new Error('[SEED:E2E] Dedicated Super Admin identity is required for test-only legal fixtures');
+  await ensureE2ELegalPartnerTemplateFixtures(e2eApprover.id);
   await ensureE2EBranchContext(clinicA.id, 'E2E-A-MAIN', `${E2E_CLINIC_A} — Main`);
   const patientUser = await prisma.user.findUniqueOrThrow({ where: { email: 'patient@dentvision.kz' }, select: { id: true, email: true } });
   await ensureE2EPatientFixture(clinicA.id, patientUser);

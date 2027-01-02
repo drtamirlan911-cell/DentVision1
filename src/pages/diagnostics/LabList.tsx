@@ -94,18 +94,18 @@ export default function LabList() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {labs.map((c: any) => (
             <GlassCard key={c.id} padding="md" hover>
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-dv-gold/10 flex items-center justify-center">
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-dv-gold/10">
                     <FlaskConical size={20} className="text-dv-gold" />
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-txt-primary">{c.name}</p>
-                    <p className="text-xs text-txt-muted flex items-center gap-1"><MapPin size={12} />{c.city || '—'}</p>
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-semibold leading-snug text-txt-primary">{c.name}</p>
+                    <p className="flex items-center gap-1 text-xs text-txt-muted"><MapPin size={12} />{c.city || '—'}</p>
                   </div>
                 </div>
                 {isSuperAdmin && (
-                  <button aria-label={`Редактировать лабораторию ${c.name}`} title={`Редактировать лабораторию ${c.name}`} onClick={() => openEdit(c)} className="inline-flex min-h-11 min-w-11 items-center justify-center p-1.5 rounded-lg hover:bg-surface-1 text-txt-muted hover:text-dv-gold transition-colors">
+                  <button aria-label={`Редактировать лабораторию ${c.name}`} title={`Редактировать лабораторию ${c.name}`} onClick={() => openEdit(c)} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-1.5 hover:bg-surface-1 text-txt-muted hover:text-dv-gold transition-colors">
                     <Edit2 size={14} />
                   </button>
                 )}

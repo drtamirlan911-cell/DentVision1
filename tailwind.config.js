@@ -171,6 +171,15 @@ export default {
         'card-hover': 'var(--dv-elev-2)',
         'modal': 'var(--dv-elev-3)',
       },
+      zIndex: {
+        chrome: 'var(--dv-z-chrome)',
+        navigation: 'var(--dv-z-navigation)',
+        floating: 'var(--dv-z-floating)',
+        dialog: 'var(--dv-z-dialog)',
+        popover: 'var(--dv-z-popover)',
+        tooltip: 'var(--dv-z-tooltip)',
+        toast: 'var(--dv-z-toast)',
+      },
       transitionTimingFunction: {
         'dv': 'var(--dv-ease)',
       },

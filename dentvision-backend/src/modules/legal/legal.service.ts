@@ -1,4 +1,5 @@
 import prisma from '../../lib/prisma.js';
+import { inspectLegalTemplateApproval } from '../compliance/consentDocuments.service.js';
 import { generateDocumentNumber, nextSequenceFromDb } from './legal.number.js';
 import { writeAuditLog } from './legal.audit.js';
 import { buildPlatformVars } from './legal.constants.js';
@@ -22,7 +23,11 @@ const RE_ANY = /\{\{(\w+)\}\}/g;
 export function substituteVariables(content: string, variables: Record<string, any>): string {
   return content.replace(RE_ANY, (_, name) => {
     const val = variables[name];
-    return val !== null && val !== undefined ? String(val) : '—';
+    // Keep unresolved placeholders explicit in a DRAFT instead of disguising
+    // missing legal identifiers with an em dash or invented fallback value.
+    return val !== null && val !== undefined && String(val).trim() !== ''
+      ? String(val)
+      : `{{${name}}}`;
   });
 }
 
@@ -43,7 +48,7 @@ export async function createDocumentFromTemplate(templateId: string, partnerId: 
   const template = await prisma.legalTemplate.findUnique({ where: { id: templateId } });
   if (!template) throw new Error('Template not found');
   const docNumber = generateDocumentNumber(template.type, await nextSequenceFromDb());
-  const content = await buildDocumentContent(templateId, { ...variables, ContractNumber: docNumber, DocumentNumber: docNumber });
+  const content = await buildDocumentContent(templateId, { ...variables, ContractNumber: docNumber, DocumentNumber: docNumber, auto: docNumber });
   const doc = await prisma.legalDocument.create({
     data: {
       documentNumber: docNumber,
@@ -75,24 +80,52 @@ const FORWARD_TRANSITIONS: Record<string, string[]> = {
 };
 
 export async function changeDocumentStatus(documentId: string, newStatus: string, performedBy: string, changelog?: string) {
-  const doc = await prisma.legalDocument.findUnique({ where: { id: documentId } });
-  if (!doc) throw new Error('Document not found');
-  const allowed = FORWARD_TRANSITIONS[doc.status] ?? [];
-  if (!allowed.includes(newStatus)) {
-    throw new Error(`Cannot transition from ${doc.status} to ${newStatus}. Allowed: ${allowed.join(', ')}`);
-  }
-  const updated = await prisma.legalDocument.update({
-    where: { id: documentId },
-    data: { status: newStatus as any, approvedBy: ['APPROVED', 'PUBLISHED'].includes(newStatus) ? performedBy : undefined },
-  });
-  await prisma.legalDocumentVersion.create({
-    data: { documentId, version: doc.version + 1, content: doc.content, status: newStatus as any, changelog, createdBy: performedBy },
-  });
-  await writeAuditLog({ documentId, action: 'STATUS_CHANGED', fromStatus: doc.status, toStatus: newStatus, fromVersion: doc.version, toVersion: doc.version + 1, diff: { status: { from: doc.status, to: newStatus } }, performedBy });
-  return updated;
-}
+  const transition = await prisma.$transaction(async (tx) => {
+    // Serialize state changes against edits and other simultaneous transitions.
+    await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "legal_documents" WHERE "id" = ${documentId} FOR UPDATE`;
+    const doc = await tx.legalDocument.findUnique({ where: { id: documentId } });
+    if (!doc) throw new Error('Document not found');
 
-const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
+    const allowed = FORWARD_TRANSITIONS[doc.status] ?? [];
+    if (!allowed.includes(newStatus)) {
+      throw new Error(`Cannot transition from ${doc.status} to ${newStatus}. Allowed: ${allowed.join(', ')}`);
+    }
+
+    const updated = await tx.legalDocument.update({
+      where: { id: documentId },
+      data: {
+        status: newStatus as any,
+        approvedBy: ['APPROVED', 'PUBLISHED'].includes(newStatus) ? performedBy : undefined,
+      },
+    });
+
+    // Status transitions are lifecycle events, not new legal text editions.
+    // Keep the content revision stable for EDS payload binding; audit history
+    // records every transition without polluting the immutable content versions.
+    return {
+      updated,
+      fromStatus: doc.status,
+      toStatus: newStatus,
+      contentRevision: doc.version,
+    };
+  });
+
+  await writeAuditLog({
+    documentId,
+    action: 'STATUS_CHANGED',
+    fromStatus: transition.fromStatus,
+    toStatus: transition.toStatus,
+    fromVersion: transition.contentRevision,
+    toVersion: transition.contentRevision,
+    diff: {
+      status: { from: transition.fromStatus, to: transition.toStatus },
+      contentRevision: transition.contentRevision,
+      changelog: changelog || null,
+    },
+    performedBy,
+  });
+  return transition.updated;
+}export const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
   CLINIC: ['CLINIC_AGREEMENT', 'NDA', 'DPA'],
   DIAGNOSTIC_CENTER: ['DIAGNOSTICS_AGREEMENT', 'NDA'],
   LABORATORY: ['LABORATORY_AGREEMENT', 'NDA'],
@@ -100,76 +133,248 @@ const DOCUMENTS_PER_TYPE: Record<string, string[]> = {
   SUPPLIER: ['SUPPLIER_AGREEMENT', 'NDA'],
   LECTURER: ['LECTURER_AGREEMENT', 'NDA'],
   EDUCATION_CENTER: ['ACADEMY_AGREEMENT', 'NDA'],
+  // Academy self-service persists the legal partner type as ACADEMY.
+  // Keep it distinct from the broader EDUCATION_CENTER organization category.
+  ACADEMY: ['ACADEMY_AGREEMENT', 'NDA'],
   RESELLER: ['SUPPLIER_AGREEMENT', 'NDA'],
   CORPORATE: ['CLINIC_AGREEMENT', 'NDA'],
 };
 
-export async function onboardPartner(data: any, createdBy: string) {
-  const partner = await prisma.legalPartner.create({
-    data: { ...data, createdBy },
-  });
-  const prefix = data.type === 'CLINIC' || data.type === 'CORPORATE' ? 'Clinic'
-    : data.type === 'SUPPLIER' || data.type === 'RESELLER' ? 'Supplier'
-    : data.type === 'DIAGNOSTIC_CENTER' ? 'Diagnostics'
-    : data.type === 'LABORATORY' || data.type === 'DENTAL_LAB' ? 'Laboratory'
-    : data.type === 'LECTURER' ? 'Lecturer'
+/** Required published template types for a given legal partner package. */
+export function requiredLegalDocumentTypes(partnerType: string): string[] {
+  return [...(DOCUMENTS_PER_TYPE[String(partnerType || '').trim().toUpperCase()] || [])];
+}
+
+const PARTNER_LEGAL_DETAIL_KEYS = new Set([
+  'ClinicDirectorTitle', 'ClinicLicense', 'ClinicBank', 'ClinicBIC', 'ClinicKBE',
+  'DiagnosticCenterDirectorTitle', 'DiagnosticCenterDoc', 'DiagnosticCenterLicense', 'DiagnosticCenterBank', 'DiagnosticCenterBIC',
+  'LabDirectorTitle', 'LabDirectorDoc', 'LabPermits', 'LabBank', 'LabBIC',
+  'SupplierDirectorDoc', 'SupplierDirectorTitle', 'SupplierBank', 'SupplierBIC', 'SupplierKBE',
+  'LecturerDoc', 'LecturerStatus', 'LecturerID', 'LecturerIIN', 'LecturerBank', 'LecturerBIC', 'LecturerInvoice',
+  'AcademyAuthority', 'AcademyBankDetails',
+  'ReceivingPartyBank', 'NDATerm', 'NDApenalty',
+]);
+
+export function normalizePartnerLegalDetails(input: unknown): Record<string, string> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!PARTNER_LEGAL_DETAIL_KEYS.has(key) || typeof value !== 'string') continue;
+    const normalized = value.trim();
+    if (normalized.length > 1_000) continue;
+    result[key] = normalized;
+  }
+  return result;
+}
+/**
+ * Build a type-correct variable map for partner-specific legal snapshots.
+ * Extra legal details may only fill partner-owned placeholders; they cannot
+ * override DentVision's platform identity or banking variables.
+ */
+function buildPartnerTemplateVariables(partner: any): Record<string, any> {
+  const type = String(partner.type || '').trim().toUpperCase();
+  const prefix = ['CLINIC', 'CORPORATE'].includes(type) ? 'Clinic'
+    : type === 'DIAGNOSTIC_CENTER' ? 'DiagnosticCenter'
+    : ['LABORATORY', 'DENTAL_LAB'].includes(type) ? 'Lab'
+    : ['SUPPLIER', 'RESELLER'].includes(type) ? 'Supplier'
+    : type === 'LECTURER' ? 'Lecturer'
+    : type === 'EDUCATION_CENTER' ? 'Academy'
     : 'Partner';
-  const vars: Record<string, any> = {
-    [`${prefix}Name`]: data.legalName || '',
-    [`${prefix}BIN`]: data.bin || '',
-    [`${prefix}Director`]: data.director || '',
-    [`${prefix}Address`]: data.address || '',
-    [`${prefix}IBAN`]: data.iban || '',
-    [`${prefix}Phone`]: data.phone || '',
-    [`${prefix}Email`]: data.email || '',
-    PartnerName: data.legalName || '',
-    PartnerBIN: data.bin || '',
-    PartnerDirector: data.director || '',
-    PartnerAddress: data.address || '',
-    PartnerIBAN: data.iban || '',
-    PartnerPhone: data.phone || '',
-    PartnerEmail: data.email || '',
+  const commission = partner.commission == null ? null : Number(partner.commission);
+  const legalDetails = normalizePartnerLegalDetails(partner.legalDetails);
+
+  const legalName = partner.legalName || '';
+  const bin = partner.bin || '';
+  const director = partner.director || '';
+  const address = partner.address || '';
+  const iban = partner.iban || '';
+  const phone = partner.phone || '';
+  const email = partner.email || '';
+
+  const variables: Record<string, any> = {
+    PartnerName: legalName,
+    PartnerBIN: bin,
+    PartnerDirector: director,
+    PartnerAddress: address,
+    PartnerIBAN: iban,
+    PartnerPhone: phone,
+    PartnerEmail: email,
+    [`${prefix}Name`]: legalName,
+    [`${prefix}BIN`]: bin,
+    [`${prefix}Director`]: director,
+    [`${prefix}Address`]: address,
+    [`${prefix}IBAN`]: iban,
+    [`${prefix}Phone`]: phone,
+    [`${prefix}Email`]: email,
+    ClinicIBAN: iban,
+    AcademyLegalName: type === 'EDUCATION_CENTER' ? legalName : '',
+    AcademyBIN: type === 'EDUCATION_CENTER' ? bin : '',
+    AcademyDirector: type === 'EDUCATION_CENTER' ? director : '',
+    AcademyAddress: type === 'EDUCATION_CENTER' ? address : '',
+    ReceivingParty: legalName,
+    ReceivingPartyAddress: address,
+    ReceivingPartyBIN: bin,
+    ReceivingPartyIBAN: iban,
+    Commission: commission,
+    CommissionPercent: commission,
+    CommissionRate: commission,
+    LabCommission: commission,
+    MarketplaceCommission: commission,
+    Subscription: partner.subscriptionId || partner.plan || '',
+    Plan: partner.plan || '',
+    ContractNumber: '',
+    DocumentNumber: '',
   };
-  if (data.type === 'SUPPLIER' || data.type === 'RESELLER') {
-    vars.SupplierDirectorDoc = data.directorDoc || 'Устава';
-    vars.SupplierDirectorTitle = data.directorTitle || 'Директор';
-    vars.SupplierBank = data.bank || '';
-    vars.SupplierBIC = data.bic || '';
-    vars.SupplierKBE = data.kbe || '';
+
+  for (const [key, value] of Object.entries(legalDetails)) variables[key] = value;
+  const partnerBankKey = String(prefix) + 'Bank';
+  variables.ReceivingPartyBank = legalDetails[partnerBankKey] || legalDetails.AcademyBankDetails || '';
+  return variables;
+}
+
+/**
+ * Create a new immutable draft snapshot for every required legal template.
+ * Existing LegalDocument/LegalDocumentVersion rows are never overwritten.
+ * This is used after a partner's legal details change or an owner explicitly
+ * requests a fresh draft set.
+ */
+export async function createDraftDocumentsForPartner(
+  partner: {
+    id: string;
+    type: string;
+    legalName?: string | null;
+    bin?: string | null;
+    director?: string | null;
+    address?: string | null;
+    iban?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    commission?: unknown;
+  },
+  createdBy: string,
+  options: { onlyMissing?: boolean } = {},
+) {
+  const requiredTypes = requiredLegalDocumentTypes(partner.type);
+  if (requiredTypes.length === 0) {
+    return { documents: [], missingTypes: [], unsupportedType: true as const };
   }
-  if (data.type === 'CLINIC' || data.type === 'CORPORATE' || data.type === 'DIAGNOSTIC_CENTER') {
-    vars.ClinicBank = data.bank || '';
-    vars.ClinicBIC = data.bic || '';
-    vars.ClinicIBAN = data.iban || '';
-    vars.ClinicDirectorTitle = data.directorTitle || 'Директор';
-    vars.ClinicLicense = data.license || '';
+
+  const templates = await prisma.legalTemplate.findMany({
+    where: {
+      type: { in: requiredTypes as any[] },
+      versions: { some: { status: 'PUBLISHED' } },
+    },
+    include: {
+      versions: {
+        where: { status: 'PUBLISHED' },
+        orderBy: { version: 'desc' },
+        take: 1,
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const latestTemplateByType = new Map<string, (typeof templates)[number]>();
+  for (const template of templates) {
+    const published = template.versions[0];
+    if (!published || !inspectLegalTemplateApproval(published.content).ready) continue;
+    const type = String(template.type).toUpperCase();
+    if (!latestTemplateByType.has(type)) latestTemplateByType.set(type, template);
   }
-  vars.Subscription = data.subscription || '';
-  const canonicalCommissionByType: Record<string, number | null> = {
-    CLINIC: 0,
-    CORPORATE: 0,
-    DIAGNOSTIC_CENTER: 7,
-    LABORATORY: 6,
-    DENTAL_LAB: 8,
-    SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
-    RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
-    EDUCATION_CENTER: null,
-    LECTURER: null,
-  };
-  const canonicalCommission = canonicalCommissionByType[data.type] ?? null;
-  vars.CommissionRate = data.commission != null ? Number(data.commission) : canonicalCommission;
-  const types = DOCUMENTS_PER_TYPE[data.type] || [];
-  const documents: any[] = [];
-  for (const tplType of types) {
-    const template = await prisma.legalTemplate.findFirst({
-      where: { type: tplType as any, versions: { some: { status: 'PUBLISHED' } } },
-      include: { versions: { where: { status: 'PUBLISHED' }, orderBy: { version: 'desc' }, take: 1 } },
-      orderBy: { createdAt: 'desc' },
+  const missingTypes = requiredTypes.filter((type) => !latestTemplateByType.has(type));
+  if (missingTypes.length) {
+    return { documents: [], missingTypes, unsupportedType: false as const };
+  }
+
+  let typesToCreate = requiredTypes;
+  if (options.onlyMissing) {
+    const existingDocuments = await prisma.legalDocument.findMany({
+      where: { partnerId: partner.id },
+      select: { template: { select: { type: true } } },
     });
-    if (template) {
-      const doc = await createDocumentFromTemplate(template.id, partner.id, vars, createdBy);
-      documents.push(doc);
-    }
+    const existingTypes = new Set(existingDocuments.map((document) => String(document.template.type).toUpperCase()));
+    typesToCreate = requiredTypes.filter((requiredType) => !existingTypes.has(requiredType));
   }
-  return { partner, documents };
+
+  const variables = buildPartnerTemplateVariables(partner);
+
+  const documents = [];
+  for (const templateType of typesToCreate) {
+    const template = latestTemplateByType.get(templateType)!;
+    documents.push(
+      await createDocumentFromTemplate(template.id, partner.id, variables, createdBy),
+    );
+  }
+
+  return { documents, missingTypes: [], unsupportedType: false as const };
+}
+
+export async function onboardPartner(data: any, createdBy: string) {
+  const partnerType = String(data.type || '').trim().toUpperCase();
+  const requiredTypes = requiredLegalDocumentTypes(partnerType);
+  if (requiredTypes.length === 0) {
+    return {
+      partner: null,
+      documents: [],
+      missingTypes: [],
+      unsupportedType: true as const,
+    };
+  }
+
+  // Preflight the complete legal package before creating the partner row.
+  // Never return an apparently onboarded organisation with only a subset of
+  // its mandatory agreements because a published template is missing.
+  const templates = await prisma.legalTemplate.findMany({
+    where: {
+      type: { in: requiredTypes as any[] },
+      versions: { some: { status: 'PUBLISHED' } },
+    },
+    include: {
+      versions: {
+        where: { status: 'PUBLISHED' },
+        orderBy: { version: 'desc' },
+        take: 1,
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  const latestTemplateByType = new Map<string, (typeof templates)[number]>();
+  for (const template of templates) {
+    const published = template.versions[0];
+    if (!published || !inspectLegalTemplateApproval(published.content).ready) continue;
+    const type = String(template.type).toUpperCase();
+    if (!latestTemplateByType.has(type)) latestTemplateByType.set(type, template);
+  }
+  const missingTypes = requiredTypes.filter((type) => !latestTemplateByType.has(type));
+  if (missingTypes.length) {
+    return {
+      partner: null,
+      documents: [],
+      missingTypes,
+      unsupportedType: false as const,
+    };
+  }
+
+  const partner = await prisma.legalPartner.create({
+    data: {
+      ...data,
+      type: partnerType,
+      commission: data.commission ?? (['SUPPLIER', 'RESELLER'].includes(partnerType) ? STANDARD_SUPPLIER_TAKE_RATE_PERCENT : null),
+      legalDetails: normalizePartnerLegalDetails(data.legalDetails),
+      createdBy,
+    },
+  });
+  const vars = buildPartnerTemplateVariables({ ...data, type: partnerType });
+
+  const documents = [];
+  for (const templateType of requiredTypes) {
+    const template = latestTemplateByType.get(templateType)!;
+    documents.push(await createDocumentFromTemplate(template.id, partner.id, vars, createdBy));
+  }
+  return {
+    partner,
+    documents,
+    missingTypes: [],
+    unsupportedType: false as const,
+  };
 }

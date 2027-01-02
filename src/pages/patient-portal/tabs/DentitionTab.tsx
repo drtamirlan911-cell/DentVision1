@@ -87,26 +87,21 @@ export function DentitionTab() {
     const isSelected = selectedTooth === number;
     const label = `${t('patientPortal.dentition.tooth')} ${number}: ${translatedStatus(tooth.status, t)}`;
     return (
-      <button
-        key={number}
-        type="button"
-        aria-label={label}
-        aria-pressed={isSelected}
-        onClick={() => setSelectedTooth(number)}
-        className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-0.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 ${isSelected ? 'border-dv-gold/50 bg-dv-gold/10 text-txt-primary' : 'border-transparent text-txt-muted hover:bg-surface-2'}`}
-        data-selected={isSelected ? 'true' : 'false'}
-      >
+      <div key={number} className="flex min-w-0 flex-col items-center justify-center gap-1">
         <AnatomicalToothSvg
           toothNumber={number}
+          ariaLabel={label}
           status={tooth.status}
           surfaces={tooth.surfaces}
           selected={isSelected}
+          onClick={() => setSelectedTooth(number)}
+          className={`min-h-16 min-w-0 border px-0.5 py-1 transition-colors focus-visible:ring-offset-1 ${isSelected ? 'border-dv-gold/50 bg-dv-gold/10 text-txt-primary' : 'border-transparent text-txt-muted hover:border-bdr-subtle hover:bg-surface-2'}`}
           size={32}
           showLabels={false}
           view="occlusal"
         />
         <span className="text-[10px] tabular-nums">{number}</span>
-      </button>
+      </div>
     );
   };
 

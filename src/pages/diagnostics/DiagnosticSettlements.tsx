@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, ExternalLink, RefreshCw, Wallet } from 'lucide-react';
 
-import { PageHeader } from '@/components/ui/ds/StatCard';
+import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
@@ -104,7 +104,7 @@ export default function DiagnosticSettlements() {
   };
 
   return (
-    <div className="max-w-full space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 p-3 sm:p-5 xl:p-6">
       <PageHeader
         title="Расчёты с DentVision"
         subtitle="Комиссия по подтверждённым оплатам направлений. Здесь можно получить платёжную ссылку Kaspi QR; подписка за филиалы рассчитывается отдельно."
@@ -116,22 +116,27 @@ export default function DiagnosticSettlements() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card padding="md">
-          <p className="text-xs text-txt-muted">Сумма к оплате</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-txt-primary">{formatMinor(totals.due)}</p>
-          <p className="mt-1 text-xs text-txt-muted">{totals.countDue} расчётов</p>
-        </Card>
-        <Card padding="md">
-          <p className="text-xs text-txt-muted">Уже оплачено</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-txt-primary">{formatMinor(totals.paid)}</p>
-          <p className="mt-1 text-xs text-txt-muted">Подтверждённые платежи</p>
-        </Card>
-        <Card padding="md">
-          <p className="text-xs text-txt-muted">Всего расчётов</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-txt-primary">{settlements.length.toLocaleString('ru-RU')}</p>
-          <p className="mt-1 text-xs text-txt-muted">По активному партнёрскому кабинету</p>
-        </Card>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+        <StatCard
+          label="Сумма к оплате"
+          value={formatMinor(totals.due)}
+          hint={`${totals.countDue} расчётов`}
+          icon={<CalendarClock size={16} />}
+          tone="warning"
+        />
+        <StatCard
+          label="Уже оплачено"
+          value={formatMinor(totals.paid)}
+          hint="Подтверждённые платежи"
+          icon={<Wallet size={16} />}
+          tone="success"
+        />
+        <StatCard
+          label="Всего расчётов"
+          value={settlements.length.toLocaleString('ru-RU')}
+          hint="По активному партнёрскому кабинету"
+          icon={<CalendarClock size={16} />}
+        />
       </div>
 
       {query.isError && <QueryError what="расчёты партнёра" onRetry={() => query.refetch()} />}

@@ -33,11 +33,15 @@ describe('partner workspace navigation clarity', () => {
     }
   })
 
-  it('keeps the supplier overview shortcut because it is not the same as the sales tab', () => {
+  it('keeps supplier Overview as a pinned cabinet action instead of duplicating it in operational navigation', () => {
     const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey: 'supplier.owner' })
     const groups = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner')
+    const items = groups.flatMap((group) => group.items)
     expect(home?.path).toBe('/supplier')
+    expect(items.map((item) => item.id)).not.toContain('overview')
     expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(false)
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, false)).toBe(true)
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(true)
   })
 
   it('sends a finance-only diagnostic cashier to settlements, not the patient cashier queue', () => {
@@ -262,10 +266,16 @@ describe('pinned partner home shortcut', () => {
     expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(false)
   })
 
-  it('keeps a distinct supplier overview action because it is not the sales tab', () => {
+  it('pins Supplier Overview independently from the role-specific operational links', () => {
     const groups = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner')
     const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey: 'supplier.owner' })
+    const items = groups.flatMap((group) => group.items)
+    expect(home?.path).toBe('/supplier')
+    expect(home?.label).toBe('Обзор компании')
+    expect(items.some((item) => item.id === 'overview')).toBe(false)
+    expect(items.map((item) => item.id)).toEqual(expect.arrayContaining(['sales', 'catalog', 'stock', 'returns']))
     expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(false)
     expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(true)
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, false)).toBe(true)
   })
 })

@@ -116,15 +116,18 @@ export default function Visits() {
   };
 
   return (
-    <div className="dv-page fade-in max-w-full space-y-6 overflow-x-hidden py-4 md:py-6">
+    <div className="dv-page fade-in mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden px-3 py-3 sm:px-5 sm:py-5 xl:px-6">
       <PageHeader
         title="Журнал посещений"
         subtitle="Все визиты пациентов с диагнозами и МКБ-10"
         icon={<ClipboardList size={24} className="text-dv-gold" />}
         actions={
-          <Button variant="primary" className="min-h-11" icon={<Plus size={16} />} onClick={() => { resetForm(); setShowForm(true); }}>
-            Новое посещение
-          </Button>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge variant="outline" className="max-w-[200px] truncate">{clinic.name || 'Клиника'}</Badge>
+            <Button variant="primary" className="min-h-11" icon={<Plus size={16} />} onClick={() => { resetForm(); setShowForm(true); }}>
+              Новое посещение
+            </Button>
+          </div>
         }
       />
 

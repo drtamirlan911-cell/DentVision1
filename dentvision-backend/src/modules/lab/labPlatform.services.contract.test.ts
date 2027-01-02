@@ -26,10 +26,18 @@ describe('dental laboratory service catalogue contract', () => {
 
   it('snapshots the selected partner price but does not recognize any fee at assignment', () => {
     const assign = routes.slice(routes.indexOf("labPlatformRouter.post('/assign'"));
-    expect(assign).toContain('tx.dentalLabService.findFirst');
-    expect(assign).toContain('serviceNameSnapshot: selectedService.name');
-    expect(assign).toContain('servicePriceSnapshot: selectedService.defaultPrice');
-    expect(assign).toContain('price: selectedService.defaultPrice');
+    expect(assign).toContain('tx.partnerWorkLocationService.findFirst');
+    expect(assign).toContain("vertical: 'DENTAL_LAB_SERVICE'");
+    expect(assign).toContain('dentalLabServiceId: serviceId');
+    expect(assign).toContain('isActive: true');
+    expect(assign).toContain('service.labId !== lab.id');
+    expect(assign).toContain('scope.clinicBranchId === clinicBranchId');
+    expect(assign).toContain('priceMinor = BigInt(agreementPrice)');
+    expect(assign).toContain('priceMinor = BigInt(mapping.priceMinorOverride)');
+    expect(assign).toContain('parseTengeToMinor(String(service.defaultPrice))');
+    expect(assign).toContain('serviceNameSnapshot: service.name');
+    expect(assign).toContain('servicePriceSnapshot: Number(priceMinor / 100n)');
+    expect(assign).toContain('partnerPriceMinorSnapshot: priceMinor');
     expect(assign).not.toContain('recordPartnerEconomics(');
     expect(assign).not.toContain('wallet.update(');
   });

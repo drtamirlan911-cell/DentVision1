@@ -8,6 +8,7 @@ import prisma from './prisma.js';
 export function organizationLegalOwnerRoleKeys(orgType: string): string[] {
   switch (String(orgType || '').toUpperCase()) {
     case 'CLINIC': return ['owner', 'org_owner'];
+    case 'CORPORATE': return ['owner', 'org_owner'];
     case 'DIAGNOSTIC_CENTER': return ['diagnostic_owner'];
     case 'LABORATORY': return ['medical_lab_owner', 'dental_lab_owner'];
     // Supplier legal authority is derived from SupplierMember.role === owner;
@@ -69,16 +70,18 @@ export async function hasOrganizationLegalOwnerAuthority(
       select: { id: true },
     });
     if (!person) return false;
-    const scopedLecturer = await prisma.personRole.findFirst({
+    const scopedOwnerRole = await prisma.personRole.findFirst({
       where: {
         personId: person.id,
         scopeType: 'organization',
         scopeId: organizationId,
-        role: { key: 'lecturer' },
+        role: { key: { in: ['academy_owner', 'lecturer'] } },
       },
       select: { id: true },
     });
-    return Boolean(scopedLecturer);
+    // The canonical Academy.ownerId check above is mandatory. academy_owner
+    // is the newer IAM role; lecturer remains accepted for legacy owners.
+    return Boolean(scopedOwnerRole);
   }
 
   const roleKeys = organizationLegalOwnerRoleKeys(organizationType);

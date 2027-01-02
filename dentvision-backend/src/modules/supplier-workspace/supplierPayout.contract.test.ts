@@ -17,7 +17,8 @@ describe('Supplier payout request transaction contract', () => {
     const end = routes.indexOf("supplierWorkspaceRouter.", start + 1);
     const route = routes.slice(start, end);
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(route).toContain('requireSupplierWrite');
+    expect(route).toContain('requireSupplierPayout');
+    expect(routes).toContain("const requireSupplierPayout = requireSupplierPermission('billing.manage'");
     expect(route).toContain("ownerType: 'SUPPLIER', ownerId: req.user!.supplierId!");
     expect(route).toContain('prisma.$transaction(async (tx) =>');
     expect(route).toContain('requestPayout({ ownerType:');

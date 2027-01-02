@@ -133,6 +133,7 @@ describe('shop supplier catalogue integrity', () => {
     const recommendations = routeBlock("shopRouter.get('/recommendations',", "shopRouter.get('/categories/:slug'");
     const category = routeBlock("shopRouter.get('/categories/:slug',", "shopRouter.get('/spec-templates'");
     const productCategories = routeBlock("shopRouter.get('/categories',", "shopRouter.get('/suppliers'");
+    const supplierDirectory = routeBlock("shopRouter.get('/suppliers',", "// ─── PRODUCT PRESETS");
     const promotions = routeBlock("shopRouter.get('/promotions',", "shopRouter.get('/recommendations'");
     const deliveryZones = routeBlock("shopRouter.get('/delivery-zones',", "shopRouter.get('/delivery-calc'");
     const deliveryCalc = routeBlock("shopRouter.get('/delivery-calc',", "shopRouter.get('/delivery-preview'");
@@ -155,6 +156,15 @@ describe('shop supplier catalogue integrity', () => {
     expect(category).toContain('marketplaceSupplierVisibilityWhere()');
     expect(category).toContain('canExposeCatalogItem');
     expect(productCategories).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(listing).toContain('supplierIdFilter');
+    expect(listing).toContain('where.supplierId = supplierIdFilter');
+    expect(supplierDirectory).toContain("status: { in: ['verified', 'official_partner'] }");
+    expect(supplierDirectory).toContain('searchFilter');
+    expect(supplierDirectory).toContain('phone: s.phone || null');
+    expect(supplierDirectory).toContain('email: s.email || null');
+    expect(supplierDirectory).toContain('product_count: s._count.products');
+    expect(supplierDirectory).not.toContain('bin:');
+    expect(supplierDirectory).not.toContain('bankDetails');
     expect(promotions).toContain('marketplacePromotionVisibilityWhere()');
     expect(deliveryZones).toContain('verifiedSupplierRelationWhere()');
     expect(deliveryCalc).toContain('verifiedSupplierRelationWhere()');
