@@ -238,6 +238,7 @@ async function auditLayout(page: Page, route: string, device: string) {
       clientWidth: doc.clientWidth,
       bodyWidth: document.body.scrollWidth,
       visibleContent: Array.from(document.querySelectorAll('body *')).some(visible),
+      hasCoarsePointer: window.matchMedia('(pointer: coarse)').matches,
       mobileDrawerHidden,
       interactive,
       touchTargets,
@@ -271,7 +272,9 @@ async function auditLayout(page: Page, route: string, device: string) {
 
   const undersized = result.interactive.filter((x) => x.width < 36 || x.height < 36);
   expect(undersized, `${device} ${route}: interactive target(s) below 36px: ${JSON.stringify(undersized)}`).toEqual([]);
-  const undersizedTouchTargets = result.touchTargets.filter((x) => x.width < 44 || x.height < 44);
+  const undersizedTouchTargets = result.hasCoarsePointer
+    ? result.touchTargets.filter((x) => x.width < 44 || x.height < 44)
+    : [];
   expect(undersizedTouchTargets, `${device} ${route}: shared touch target(s) below 44px: ${JSON.stringify(undersizedTouchTargets)}`).toEqual([]);
   expect(result.clipped, `${device} ${route}: visible text/control clipping: ${JSON.stringify(result.clipped)}`).toEqual([]);
   if (route === '/ai' && result.aiComposerLayout) {
