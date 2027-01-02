@@ -16,27 +16,46 @@ test.describe('Finance Hub — partner economics', () => {
     const headers = { Authorization: `Bearer ${t}` };
 
     const dashboard = await request.get(`${BASE}/api/finance/partner-economics/dashboard`, { headers });
-    expect([200, 403]).toContain(dashboard.status());
-    if (dashboard.status() === 403) return;
+    expect(dashboard.status(), await dashboard.text()).toBe(200);
 
     const body = await dashboard.json();
     expect(body.ok).toBeTruthy();
     expect(body.data).toHaveProperty('byVertical');
-    expect(body.data).toHaveProperty('alerts');
+    expect(body.data.byVertical).toHaveLength(3);
+    expect(body.data.byVertical.map((row: any) => row.vertical).sort()).toEqual([
+      'DENTAL_LAB',
+      'DIAGNOSTIC_3D',
+      'MEDICAL_ANALYSIS',
+    ]);
+    expect(body.data.byVertical.every((row: any) =>
+      Number.isInteger(row.operations)
+      && typeof row.grossMinor === 'string'
+      && typeof row.commissionMinor === 'string'
+      && typeof row.partnerPayoutMinor === 'string'
+      && typeof row.contributionMarginMinor === 'string',
+    )).toBeTruthy();
+    expect(Array.isArray(body.data.alerts)).toBeTruthy();
 
     const reconciliation = await request.get(`${BASE}/api/finance/partner-economics/reconciliation`, { headers });
     expect(reconciliation.status()).toBe(200);
     const reconciliationBody = await reconciliation.json();
     expect(reconciliationBody.ok).toBeTruthy();
     expect(reconciliationBody.data).toHaveProperty('rows');
-    expect(reconciliationBody.data).toHaveProperty('discrepancies');
+    expect(Array.isArray(reconciliationBody.data.rows)).toBeTruthy();
+    expect(Number.isInteger(reconciliationBody.data.discrepancies)).toBeTruthy();
 
     const transparency = await request.get(`${BASE}/api/finance/partner-economics/transparency`, { headers });
     expect(transparency.status()).toBe(200);
     const transparencyBody = await transparency.json();
     expect(transparencyBody.ok).toBeTruthy();
     expect(transparencyBody.data).toHaveProperty('rows');
+    expect(Array.isArray(transparencyBody.data.rows)).toBeTruthy();
     expect(transparencyBody.data).toHaveProperty('period');
+    expect(transparencyBody.data).toHaveProperty('totals');
+    expect(transparencyBody.data.totals).toHaveProperty('operations');
+    expect(transparencyBody.data.totals).toHaveProperty('grossMinor');
+    expect(transparencyBody.data.totals).toHaveProperty('commissionMinor');
+    expect(transparencyBody.data.totals).toHaveProperty('partnerPayoutMinor');
   });
 
   test('FIN-002: non-finance user cannot read partner economics', async ({ request }) => {
