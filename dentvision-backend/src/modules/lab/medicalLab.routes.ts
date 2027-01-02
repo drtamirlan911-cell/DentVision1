@@ -1755,7 +1755,7 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
               AND EXISTS (
                 SELECT 1 FROM "patients" p
                  WHERE p."id" = o."patientId"
-                   AND p."branchId" = ANY($${allowedBranchesParam}::text[])
+                   AND p.branch_id = ANY(${allowedBranchesParam}::text[])
               )
             )
           )`);
@@ -1797,7 +1797,7 @@ medicalLabLifecycleRouter.get('/orders', requireMedicalLabOrderReadContext, asyn
               AND EXISTS (
                 SELECT 1 FROM "patients" p
                  WHERE p."id" = o."patientId"
-                   AND p."branchId" = ANY($${allowedBranchesParam}::text[])
+                   AND p.branch_id = ANY(${allowedBranchesParam}::text[])
               )
             )
           )`);
