@@ -60,7 +60,9 @@ async function ensureCanonicalDoctorBranchAccess(clinic: { id: string; name: str
     },
     select: { id: true },
   });
-  const doctorRole = await prisma.role.findUniqueOrThrow({ where: { key: 'DOCTOR' }, select: { id: true } });
+  // seed-permissions derives database role keys from CLINIC_ROLE_DEFINITIONS using lowercase keys.
+  // Use the exact canonical seeded key instead of a display/registry identifier.
+  const doctorRole = await prisma.role.findUniqueOrThrow({ where: { key: 'doctor' }, select: { id: true } });
   const scopeKey = 'organization:' + organization.id;
   await prisma.personRole.upsert({
     where: { personId_roleId_scopeKey: { personId: person.id, roleId: doctorRole.id, scopeKey } },
