@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { dismissCookieNotice, acceptRequiredLegalConsents } from '../helpers/legal-consent';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
+const UI_BASE = process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const PASSWORD = 'Test1234!';
 
 async function token(request: any, email: string) {
@@ -95,7 +96,7 @@ test.describe('Finance Hub — partner economics', () => {
         sessionStorage.clear();
       }
     });
-    await page.goto(`${BASE}/login?role=superadmin`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${UI_BASE}/login?role=superadmin`, { waitUntil: 'domcontentloaded' });
     await dismissCookieNotice(page);
     await page.locator('input[type="email"]').fill('superadmin@test.com');
     await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
@@ -103,7 +104,7 @@ test.describe('Finance Hub — partner economics', () => {
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 30000 }).toMatch(/^\\/(?:admin|ai|analytics)(?:$|\\/)/i);
     await acceptRequiredLegalConsents(page);
 
-    await page.goto(`${BASE}/platform-finance`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${UI_BASE}/platform-finance`, { waitUntil: 'domcontentloaded' });
     const economicsTab = page.getByRole('button', { name: 'Экономика партнёров' });
     await expect(economicsTab).toBeVisible({ timeout: 20000 });
     await economicsTab.click();
