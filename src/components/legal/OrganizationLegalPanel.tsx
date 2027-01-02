@@ -137,8 +137,8 @@ export default function OrganizationLegalPanel() {
   const legalOwnerRole = organization.data?.canManageLegal === true
 
   const legalPartner = useQuery({
-    queryKey: ['my-partner-legal-profile', activeOrganizationContextKey],
-    queryFn: api.getMyPartnerLegalProfile,
+    queryKey: ['my-organization-legal-profile', activeOrganizationContextKey],
+    queryFn: api.getMyOrganizationLegalProfile,
     enabled: Boolean(organization.data?.organization?.id && organization.data?.canManageLegal),
     retry: false,
     staleTime: 15_000,
@@ -198,7 +198,7 @@ export default function OrganizationLegalPanel() {
   const refreshLegalQueries = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['my-organization'] }),
-      queryClient.invalidateQueries({ queryKey: ['my-partner-legal-profile'] }),
+      queryClient.invalidateQueries({ queryKey: ['my-organization-legal-profile'] }),
       queryClient.invalidateQueries({ queryKey: ['my-partner-legal-documents'] }),
       queryClient.invalidateQueries({ queryKey: ['my-partner-legal-document'] }),
       queryClient.invalidateQueries({ queryKey: ['my-partner-legal-invoices'] }),
