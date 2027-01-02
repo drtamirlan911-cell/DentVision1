@@ -284,6 +284,37 @@ test.describe('Partner operational lifecycle', () => {
     expect(labOwnerClaims.organizationType).toBe('LABORATORY');
     expect(fixtureLabOrganizationId).toBeTruthy();
 
+    // This disposable E2E organization must satisfy the same explicit
+    // verification boundary as a commercially approved medical laboratory.
+    // Production approval remains owned by the platform verification workflow.
+    const medicalLabOrg = await prisma.organization.findUnique({
+      where: { id: fixtureLabOrganizationId },
+      select: { settings: true },
+    });
+    const medicalLabSettings = medicalLabOrg?.settings && typeof medicalLabOrg.settings === 'object'
+      ? medicalLabOrg.settings as Record<string, unknown>
+      : {};
+    await prisma.organization.update({
+      where: { id: fixtureLabOrganizationId },
+      data: {
+        settings: {
+          ...medicalLabSettings,
+          lifecycle: 'ACTIVE_VERIFIED',
+          verification: 'APPROVED',
+          ecosystemVisible: true,
+        },
+      },
+    });
+    const verifiedMedicalLab = await prisma.organization.findUnique({
+      where: { id: fixtureLabOrganizationId },
+      select: { settings: true },
+    });
+    expect(verifiedMedicalLab?.settings).toMatchObject({
+      lifecycle: 'ACTIVE_VERIFIED',
+      verification: 'APPROVED',
+      ecosystemVisible: true,
+    });
+
     const createMedicalLabRole = async (label: string, roleKey: string) => {
       const user = await createTestUser({
         email: 'medical-lab-' + label + '-' + Date.now() + '@test.dentvision',
