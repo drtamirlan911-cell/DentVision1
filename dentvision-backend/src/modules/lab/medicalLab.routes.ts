@@ -2454,7 +2454,7 @@ medicalLabLifecycleRouter.post('/orders/:id/specimens/scan', async (req: AuthReq
       }
     });
     publish('medicalLabSpecimen.scanned', { orderId: order.id, specimenId: specimen.id, labId: order.labId, action, orderAdvanced, userId: req.user!.id });
-    return res.json({ ok: true, data: { specimen, order: await getOrder(order.id), orderAdvanced } } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt({ specimen, order: await getOrder(order.id), orderAdvanced }) } satisfies ApiResponse);
   } catch (error: any) {
     const message = String(error?.message || 'Не удалось обработать barcode');
     return res.status(message.includes('не найден') ? 404 : 409).json({ ok: false, error: message } satisfies ApiResponse);
