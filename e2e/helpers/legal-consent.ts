@@ -118,6 +118,7 @@ export async function acceptRequiredLegalConsents(page: Page) {
     const currentPath = currentUrl.pathname.replace(/\/+$/, "") || "/";
     const authenticatedRoute = currentPath === legalGatePath
       && !/^\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
+      && !/^\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
     if (authenticatedRoute && await authenticatedMain.isVisible().catch(() => false)) {
       const text = await authenticatedMain.innerText().catch(() => "");
       if (text.trim().length >= 20) return "workspace-ready";
