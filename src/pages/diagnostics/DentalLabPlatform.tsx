@@ -754,7 +754,7 @@ export default function DentalLabPlatform() {
                   <Card padding="md" className="space-y-3">
                     <div><h3 className="text-sm font-semibold text-txt-primary">Запрос выплаты</h3><p className="mt-1 text-xs text-txt-muted">Сумма резервируется на время рассмотрения. Проводка выполняется только после статуса «Выплачена».</p></div>
                     <label className="block space-y-1 text-xs text-txt-secondary">Сумма, ₸
-                      <input type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => { payoutRequestKey.current = null; setPayoutAmount(event.target.value); }} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+                      <input type="number" min="0.01" step="0.01" value={payoutAmount} disabled={payoutMutation.isPending} onChange={(event) => { payoutRequestKey.current = null; setPayoutAmount(event.target.value); }} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
                     </label>
                     {payoutMutation.isError && <p className="text-xs text-error">{payoutMutation.error instanceof Error ? payoutMutation.error.message : 'Не удалось создать заявку'}</p>}
                     <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor ?? '0')} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
