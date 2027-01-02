@@ -160,7 +160,7 @@ export function PartnerEconomicsAdminPanel() {
           </label>
           <label className="space-y-1 text-xs text-txt-muted">
             Направление
-            <Select block size="lg" options={VERTICAL_OPTIONS} value={vertical} onChange={(event) => setVertical(event.target.value)} />
+            <Select className="min-h-11 w-full" options={VERTICAL_OPTIONS} value={vertical} onChange={(event) => setVertical(event.target.value)} />
           </label>
         </div>
         <p className="text-[11px] text-txt-muted">Отчётный период: {periodLabel}. Закрытие месяца остаётся отдельной операцией в финансовом ledger соответствующей организации.</p>
