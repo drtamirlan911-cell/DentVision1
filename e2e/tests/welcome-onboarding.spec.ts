@@ -168,7 +168,14 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await expect(acceptanceButtons).toHaveCount(2);
     await acceptRequiredLegalConsents(page);
     await expect(legalHeading).toBeHidden();
-    await expect(page.locator('[data-onboarding="workspace-main"]')).toBeVisible({ timeout: 15000 });
+    // Legal consent is shared by all authenticated workspaces. Academy and
+    // employer pages do not use the clinic-specific onboarding anchor.
+    const workspaceMain = page.locator('main').first();
+    await expect(workspaceMain).toBeVisible({ timeout: 15000 });
+    await expect.poll(
+      () => workspaceMain.innerText().catch(() => ''),
+      { timeout: 10000, message: 'authenticated workspace did not render after consent acceptance' },
+    ).toMatch(/.{20,}/s);
   });
 
   test('WELCOME-009: clinic employees are sent to invitation acceptance, not organization registration', async ({ page }) => {
