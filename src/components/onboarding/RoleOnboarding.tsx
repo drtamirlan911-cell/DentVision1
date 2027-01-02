@@ -394,7 +394,8 @@ export function RoleOnboarding() {
                   <div className="flex items-center justify-between gap-3">
                     <span className="inline-flex min-w-0 items-center gap-2 rounded-full border border-dv-gold/20 bg-dv-gold/5 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] text-dv-gold sm:text-[11px] sm:tracking-[0.16em]">
                       <Sparkles size={14} aria-hidden="true" />
-                      {t("onboarding.brand")}
+                      <span className="sm:hidden">DENTVISION</span>
+                      <span className="hidden sm:inline">{t("onboarding.brand")}</span>
                     </span>
                     <button
                       type="button"
@@ -539,11 +540,11 @@ export function RoleOnboarding() {
                   </div>
                 </motion.div>
               </div>
-              <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-bdr-subtle bg-surface-1/95 px-5 py-4 shadow-[0_-8px_26px_rgba(2,6,23,0.10)] backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10">
-                    <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={openBusinessGuide}>
+              <div className="flex shrink-0 flex-col-reverse gap-1.5 border-t border-bdr-subtle bg-surface-1/95 px-5 py-3 shadow-[0_-8px_26px_rgba(2,6,23,0.10)] backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:gap-2.5 sm:px-8 sm:py-4 lg:px-10">
+                    <Button type="button" variant="ghost" size="sm" className="min-h-10 text-xs sm:min-h-12 sm:text-sm" onClick={openBusinessGuide}>
                       <BookOpenCheck size={16} /> {t("onboarding.guide.open", { defaultValue: "Изучить бизнес-процессы" })}
                     </Button>
-                    <Button type="button" size="lg" className="h-14 min-h-14 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:w-auto" onClick={startSetup}>
+                    <Button type="button" size="lg" className="h-12 min-h-12 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:h-14 sm:min-h-14 sm:w-auto" onClick={startSetup}>
                       {t("onboarding.welcome.start")}
                       <ArrowRight size={16} />
                     </Button>
