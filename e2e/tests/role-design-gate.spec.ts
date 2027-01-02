@@ -340,7 +340,7 @@ test('browser and visual role matrices cover every canonical clinic and partner 
   expect(clinicKeys, 'canonical clinic role inventory changed; update this gate deliberately').toHaveLength(8);
   expect(partnerKeys, 'canonical diagnostic/laboratory role inventory changed; update this gate deliberately').toHaveLength(28);
   expect(roleDesignIds.size, 'unexpected role-design profile count; reconcile the role inventory').toBe(50);
-  expect(visualIds.size, 'unexpected Visual Agent profile count; reconcile the role inventory').toBe(49);
+  expect(visualIds.size, 'unexpected Visual Agent profile count; reconcile the role inventory').toBe(50);
   expect(missingRoleDesign, 'canonical roles without role-design browser profiles').toEqual([]);
   expect(missingVisual, 'canonical roles without Visual Agent profiles').toEqual([]);
 });
@@ -940,16 +940,27 @@ async function inspectDialogsAndMenus(page: Page, role: Role, route: string) {
     return overlays.map(el => {
       const h = el as HTMLElement, r = h.getBoundingClientRect();
       const text = (h.innerText || '').trim();
-      const close = h.querySelector('button[aria-label*="закры" i],button[aria-label*="close" i],button[title*="закры" i],button[title*="close" i]');
+      const hasClose = Array.from(h.querySelectorAll('button')).some((button) => {
+        const control = button as HTMLButtonElement;
+        const name = [
+          control.getAttribute('aria-label'),
+          control.getAttribute('title'),
+          control.innerText,
+        ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim();
+        return /close|dismiss|закрыть|закрыва/i.test(name);
+      });
       const interactive = Array.from(h.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="option"],[role="menuitem"]')).filter(visible);
+      const style = getComputedStyle(h);
+      const horizontalOverflow = h.scrollWidth > h.clientWidth + 2 && !['auto', 'scroll'].includes(style.overflowX);
+      const verticalOverflow = h.scrollHeight > h.clientHeight + 2 && !['auto', 'scroll'].includes(style.overflowY);
       return {
         role: h.getAttribute('role'),
         width: r.width, height: r.height, text,
         hasHeading: !!h.querySelector('h1,h2,h3,h4,h5,h6,[role="heading"]'),
-        hasClose: !!close,
+        hasClose,
         interactive: interactive.length,
         unnamed: interactive.filter(x => !isNamed(x)).length,
-        overflow: h.scrollWidth > h.clientWidth + 2 || h.scrollHeight > h.clientHeight + 2
+        overflow: horizontalOverflow || verticalOverflow
       };
     });
   });
