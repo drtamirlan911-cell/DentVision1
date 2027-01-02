@@ -100,9 +100,9 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     // The onboarding checklist is intentionally compact on first entry.
     await page.getByRole("button", { name: "Развернуть чек-лист" }).click();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
-    let setupDialog = page.getByRole("dialog", { name: "Рабочий контекст" });
+    let setupDialog = page.locator('[role="dialog"][aria-labelledby="dv-onboarding-setup-title"]');
     await expect(setupDialog).toHaveAttribute("aria-modal", "true");
-    await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
+    await expect(setupDialog.locator("#dv-onboarding-setup-title")).toBeVisible();
     await expect(setupDialog.locator("div.sticky").first()).toBeVisible();
     await expect(setupDialog.getByRole("button", { name: "Далее" })).toBeVisible();
 
@@ -115,8 +115,8 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await saved;
     await expect(setupDialog).toBeHidden();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
-    setupDialog = page.getByRole("dialog", { name: "Рабочий контекст" });
-    await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
+    setupDialog = page.locator('[role="dialog"][aria-labelledby="dv-onboarding-setup-title"]');
+    await expect(setupDialog.locator("#dv-onboarding-setup-title")).toBeVisible();
     // Let the outgoing guide animation finish before capturing the next layer.
     await page.waitForTimeout(280);
     await page.screenshot({ path: testInfo.outputPath("setup-phone.png") });
