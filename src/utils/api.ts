@@ -284,6 +284,10 @@ export async function createMyOrganizationLegalPackage(data: {
 }): Promise<any> {
   return apiRequest('/api/organizations/me/legal', { method: 'POST', body: JSON.stringify(data) });
 }
+export async function getMyOrganizationLegalProfile(): Promise<any | null> {
+  const result = await apiRequest('/api/organizations/me/legal');
+  return result?.data ?? null;
+}
 export async function getMyPartnerLegalProfile(): Promise<any | null> {
   const result = await apiRequestOptional('/api/partner/legal/partner');
   return result?.data ?? null;
