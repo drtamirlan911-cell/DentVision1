@@ -80,6 +80,21 @@ export function useModalFocusTrap<T extends HTMLElement>(
       document.removeEventListener("keydown", onKeyDown, true);
       if (previouslyFocused?.isConnected) {
         previouslyFocused.focus({ preventScroll: true });
+        return;
+      }
+
+      // The opener can be intentionally unmounted while moving between
+      // onboarding layers. Return focus to the workspace shell in that case.
+      const fallback = document.querySelector<HTMLElement>(
+        '[data-testid="workspace-switcher-trigger"], main h1, main [role="heading"]',
+      );
+      if (fallback?.isConnected) {
+        const needsTemporaryTabStop = !fallback.matches(
+          'a[href],button,input,select,textarea,[tabindex]',
+        );
+        if (needsTemporaryTabStop) fallback.setAttribute("tabindex", "-1");
+        fallback.focus({ preventScroll: true });
+        if (needsTemporaryTabStop) fallback.removeAttribute("tabindex");
       }
     };
   }, [open]);
