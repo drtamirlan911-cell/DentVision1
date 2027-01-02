@@ -446,6 +446,56 @@ organizationsRouter.patch('/me', requireOrganizationClinicWritable, async (req: 
   }
 });
 
+organizationsRouter.get('/me/legal', async (req: AuthRequest, res) => {
+  try {
+    const requestedOrganizationId = String(
+      req.user?.organizationId ||
+      req.header('X-DentVision-Organization-Id') ||
+      req.header('X-DentVision-Workspace-Id') ||
+      '',
+    ).trim();
+    const person = await currentOrganizationPerson(req.user!.id, requestedOrganizationId);
+    if (!person?.organization) {
+      return res.status(404).json({ ok: false, error: 'У вас нет активной организации' } satisfies ApiResponse);
+    }
+
+    const organization = person.organization;
+    if (!(await hasOrganizationLegalOwnerAuthority(req.user!.id, organization.id, organization.type))) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Юридические реквизиты доступны только уполномоченному владельцу организации',
+        code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
+    // Read only the legal package bound to this exact organization. A newly
+    // registered workspace legitimately has no package yet; return null rather
+    // than falling back to a legacy profile attached to the same user.
+    const partner = await getLegalPartnerForContext(req.user!.id, organization.id);
+    if (!partner) return res.json({ ok: true, data: null } satisfies ApiResponse);
+
+    return res.json({
+      ok: true,
+      data: {
+        id: partner.id,
+        legalName: partner.legalName,
+        bin: partner.bin,
+        director: partner.director,
+        address: partner.address,
+        iban: partner.iban,
+        phone: partner.phone,
+        email: partner.email,
+        type: partner.type,
+        plan: partner.plan,
+        legalDetails: partner.legalDetails,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[organizations] me legal profile error:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось получить юридический профиль организации' } satisfies ApiResponse);
+  }
+});
+
 organizationsRouter.post('/me/legal', requireOrganizationClinicWritable, async (req: AuthRequest, res) => {
   try {
     const requestedOrganizationId = String(
