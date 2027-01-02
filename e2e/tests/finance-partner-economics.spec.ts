@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { dismissCookieNotice, acceptRequiredLegalConsents } from '../helpers/legal-consent';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -84,5 +85,32 @@ test.describe('Finance Hub — partner economics', () => {
     expect(res.status()).toBe(400);
     const body = await res.json();
     expect(body.error).toBe('Некорректная дата');
+  });
+
+  test('FIN-005: platform finance exposes partner economics and reconciliation', async ({ page }, testInfo) => {
+    await page.context().clearCookies();
+    await page.addInitScript(() => {
+      if (window.location.pathname === '/login') {
+        localStorage.clear();
+        sessionStorage.clear();
+      }
+    });
+    await page.goto(`${BASE}/login?role=superadmin`, { waitUntil: 'domcontentloaded' });
+    await dismissCookieNotice(page);
+    await page.locator('input[type="email"]').fill('superadmin@test.com');
+    await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Войти в DentVision' }).click();
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 30000 }).toMatch(/^\\/(?:admin|ai|analytics)(?:$|\\/)/i);
+    await acceptRequiredLegalConsents(page);
+
+    await page.goto(`${BASE}/platform-finance`, { waitUntil: 'domcontentloaded' });
+    const economicsTab = page.getByRole('button', { name: 'Экономика партнёров' });
+    await expect(economicsTab).toBeVisible({ timeout: 20000 });
+    await economicsTab.click();
+    await expect(page.getByRole('heading', { name: 'Экономика партнёрской сети' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Экономика по направлениям' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Целостность ledger' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Реестр начислений' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('platform-partner-economics.png'), fullPage: true });
   });
 });
