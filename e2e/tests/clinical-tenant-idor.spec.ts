@@ -135,6 +135,7 @@ test.describe('Clinical tenant isolation / IDOR', () => {
     await prisma.branchMember.deleteMany({ where: { personId: { in: [doctorScopeA.personId, doctorScopeB.personId] } } }).catch(() => {});
     await prisma.personRole.deleteMany({ where: { personId: { in: [doctorScopeA.personId, doctorScopeB.personId] } } }).catch(() => {});
     await prisma.person.deleteMany({ where: { id: { in: [doctorScopeA.personId, doctorScopeB.personId] } } }).catch(() => {});
+    await prisma.branch.deleteMany({ where: { id: { in: [doctorScopeA.branchId, doctorScopeB.branchId] } } }).catch(() => {});
     await prisma.organization.deleteMany({ where: { id: { in: [doctorScopeA.organizationId, doctorScopeB.organizationId] } } }).catch(() => {});
     await prisma.clinicMember.deleteMany({ where: { userId: { in: [doctorA.id, doctorB.id] } } }).catch(() => {});
     await prisma.user.deleteMany({ where: { id: { in: [doctorA.id, doctorB.id] } } }).catch(() => {});
