@@ -1294,6 +1294,7 @@ export default function MedicalLabWorkspace() {
                       <input
                         inputMode="decimal"
                         value={payoutAmount}
+                        disabled={payoutMutation.isPending}
                         onChange={(event) => { payoutRequestKey.current = null; setPayoutAmount(event.target.value); }}
                         placeholder="Например, 25000.00"
                         className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary"
