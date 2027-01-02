@@ -940,7 +940,7 @@ async function inspectDialogsAndMenus(page: Page, role: Role, route: string) {
     return overlays.map(el => {
       const h = el as HTMLElement, r = h.getBoundingClientRect();
       const text = (h.innerText || '').trim();
-      const hasClose = Array.from(h.querySelectorAll('button')).some((button) => {
+      const hasClose = Array.from(h.querySelectorAll('button')).filter(visible).some((button) => {
         const control = button as HTMLButtonElement;
         const name = [
           control.getAttribute('aria-label'),
