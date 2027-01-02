@@ -145,8 +145,20 @@ export async function acceptRequiredLegalConsents(page: Page) {
   }
 
   await expect(heading, "All required published legal documents should be explicitly accepted").toBeHidden({ timeout: 15000 });
-  await expect.poll(async () =>
-    (await readyWorkspace.first().isVisible().catch(() => false)) || (await readyAiHome.isVisible().catch(() => false)),
-    { timeout: 15000, message: "Workspace must render after explicit consent acceptance" },
-  ).toBe(true);
+  await expect.poll(async () => {
+    if (await readyWorkspace.first().isVisible().catch(() => false)) return true;
+    if (await readyAiHome.isVisible().catch(() => false)) return true;
+
+    // Academy, employer and standalone partner workspaces do not necessarily
+    // expose clinic-specific onboarding anchors. Once the legal gate closes,
+    // their authenticated main content is the readiness signal.
+    const currentUrl = new URL(page.url());
+    const authenticatedRoute = !/^\\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
+    if (!authenticatedRoute || !(await authenticatedMain.isVisible().catch(() => false))) return false;
+    const mainText = await authenticatedMain.innerText().catch(() => "");
+    return mainText.trim().length >= 20;
+  }, {
+    timeout: 15000,
+    message: "An authenticated role workspace must render after explicit consent acceptance",
+  }).toBe(true);
 }
