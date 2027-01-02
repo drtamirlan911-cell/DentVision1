@@ -115,8 +115,7 @@ export async function acceptRequiredLegalConsents(page: Page) {
     if (await readyWorkspace.first().isVisible().catch(() => false)) return "workspace-ready";
     if (await readyAiHome.isVisible().catch(() => false)) return "workspace-ready";
     const url = new URL(page.url());
-    const currentPath = currentUrl.pathname.replace(/\/+$/, "") || "/";
-    const authenticatedRoute = currentPath === legalGatePath
+    const authenticatedRoute = !/^\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
       && !/^\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
       && !/^\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
     if (authenticatedRoute && await authenticatedMain.isVisible().catch(() => false)) {
@@ -160,7 +159,9 @@ export async function acceptRequiredLegalConsents(page: Page) {
     // expose clinic-specific onboarding anchors. Once the legal gate closes,
     // their authenticated main content is the readiness signal.
     const currentUrl = new URL(page.url());
-    const authenticatedRoute = !/^\\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
+    const currentPath = currentUrl.pathname.replace(/\/+$/, "") || "/";
+    const authenticatedRoute = currentPath === legalGatePath
+      && !/^\/(?:login|register)(?:$|[/?#])/i.test(currentUrl.pathname);
     if (!authenticatedRoute || !(await authenticatedMain.isVisible().catch(() => false))) return false;
     const mainText = await authenticatedMain.innerText().catch(() => "");
     return mainText.trim().length >= 20;
