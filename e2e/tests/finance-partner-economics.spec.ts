@@ -101,7 +101,7 @@ test.describe('Finance Hub — partner economics', () => {
     await page.locator('input[type="email"]').fill('superadmin@test.com');
     await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
     await page.getByRole('button', { name: 'Войти в DentVision' }).click();
-    await expect.poll(() => new URL(page.url()).pathname, { timeout: 30000 }).toMatch(/^\\/(?:admin|ai|analytics)(?:$|\\/)/i);
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 30000 }).toMatch(/^[/](?:admin|ai|analytics)(?:$|[/])/i);
     await acceptRequiredLegalConsents(page);
 
     await page.goto(`${UI_BASE}/platform-finance`, { waitUntil: 'domcontentloaded' });
