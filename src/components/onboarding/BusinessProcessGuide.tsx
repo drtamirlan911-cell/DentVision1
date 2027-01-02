@@ -204,7 +204,7 @@ export function BusinessProcessGuide({
                                 <p className="mt-1 text-xs leading-5 text-txt-secondary">{item.checkpoint}</p>
                               </div>
                               {task && (
-                                <Link to={task.href} onClick={onClose} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl border border-dv-gold/25 bg-dv-gold/5 px-3 py-2 text-xs font-semibold text-dv-gold transition-colors hover:bg-dv-gold/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold">
+                                <Link to={task.href} onClick={onClose} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-dv-gold/25 bg-dv-gold/5 px-3 py-2 text-xs font-semibold text-dv-gold transition-colors hover:bg-dv-gold/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dv-gold">
                                   {task.title}
                                   <ExternalLink size={13} />
                                 </Link>
