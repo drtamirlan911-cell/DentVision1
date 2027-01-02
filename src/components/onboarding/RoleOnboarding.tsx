@@ -238,6 +238,7 @@ export function RoleOnboarding() {
 
   const currentWizardStep = Math.max(0, Math.min(2, progress.wizardStep || 0));
   const setupDialogRef = useModalFocusTrap<HTMLElement>(mode === "setup", closeForLater);
+  const welcomeDialogRef = useModalFocusTrap<HTMLElement>(mode === "welcome", skipWelcome);
   const wizardTask = taskAt(localizedScenario.tasks, currentWizardStep);
   const wizardTitle = [
     t("onboarding.setup.steps.workspace"),
@@ -377,19 +378,21 @@ export function RoleOnboarding() {
             transition={motionTransition}
           >
             <motion.section
+              ref={welcomeDialogRef}
               role="dialog"
-              aria-modal="false"
+              aria-modal="true"
               aria-labelledby="dv-onboarding-welcome-title"
-              className="pointer-events-auto my-auto max-h-[min(92dvh,860px)] w-full max-w-5xl overflow-y-auto rounded-[30px] border border-bdr bg-surface-1 text-txt-primary shadow-[0_32px_100px_rgba(2,6,23,0.32)]"
+              tabIndex={-1}
+              className="pointer-events-auto flex max-h-[min(92dvh,860px)] w-full max-w-5xl flex-col overflow-hidden rounded-[30px] border border-bdr bg-surface-1 text-txt-primary shadow-[0_32px_100px_rgba(2,6,23,0.32)]"
               initial={prefersReducedMotion ? false : { y: 22, opacity: 0, scale: 0.985 }}
               animate={{ y: 0, opacity: 1, scale: 1 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { y: 12, opacity: 0, scale: 0.99 }}
               transition={{ ...motionTransition, duration: prefersReducedMotion ? 0 : 0.34 }}
             >
-              <div className="grid lg:grid-cols-[1.08fr_0.92fr]">
+              <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[1.08fr_0.92fr]">
                 <div className="flex min-w-0 flex-col p-5 sm:p-8 lg:p-10">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-dv-gold/20 bg-dv-gold/5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-dv-gold">
+                    <span className="inline-flex min-w-0 items-center gap-2 rounded-full border border-dv-gold/20 bg-dv-gold/5 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] text-dv-gold sm:text-[11px] sm:tracking-[0.16em]">
                       <Sparkles size={14} aria-hidden="true" />
                       {t("onboarding.brand")}
                     </span>
@@ -405,13 +408,13 @@ export function RoleOnboarding() {
                     </button>
                   </div>
 
-                  <div className="mt-8 inline-flex w-fit max-w-full items-center gap-2 rounded-full border border-bdr-subtle bg-surface-2/70 px-3 py-2 text-xs">
+                  <div className="mt-8 inline-flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-bdr-subtle bg-surface-2/70 px-3 py-2 text-xs">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]" />
-                    <span className="truncate font-semibold text-txt-primary">{localizedScenario.roleLabel}</span>
+                    <span className="min-w-0 whitespace-normal break-words font-semibold text-txt-primary">{localizedScenario.roleLabel}</span>
                     {activeWorkspace?.name && (
                       <>
                         <span className="text-txt-muted">/</span>
-                        <span className="truncate text-txt-muted">{activeWorkspace.name}</span>
+                        <span className="min-w-0 whitespace-normal break-words text-txt-muted">{activeWorkspace.name}</span>
                       </>
                     )}
                   </div>
@@ -440,15 +443,7 @@ export function RoleOnboarding() {
                     ))}
                   </div>
 
-                  <div className="sticky bottom-0 z-20 -mx-5 -mb-5 mt-6 flex flex-col-reverse gap-2.5 border-t border-bdr-subtle bg-surface-1/95 px-5 py-4 shadow-[0_-8px_26px_rgba(2,6,23,0.12)] backdrop-blur-xl sm:-mx-8 sm:-mb-8 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:static lg:mx-0 lg:mb-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:pt-8 lg:shadow-none lg:backdrop-blur-none">
-                    <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={openBusinessGuide}>
-                      <BookOpenCheck size={16} /> {t("onboarding.guide.open", { defaultValue: "Изучить бизнес-процессы" })}
-                    </Button>
-                    <Button type="button" size="lg" className="h-14 min-h-14 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:w-auto" onClick={startSetup}>
-                      {t("onboarding.welcome.start")}
-                      <ArrowRight size={16} />
-                    </Button>
-                  </div>
+                  
                 </div>
 
                 <motion.div
@@ -544,6 +539,15 @@ export function RoleOnboarding() {
                   </div>
                 </motion.div>
               </div>
+              <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-bdr-subtle bg-surface-1/95 px-5 py-4 shadow-[0_-8px_26px_rgba(2,6,23,0.10)] backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-10">
+                    <Button type="button" variant="ghost" size="lg" className="min-h-12" onClick={openBusinessGuide}>
+                      <BookOpenCheck size={16} /> {t("onboarding.guide.open", { defaultValue: "Изучить бизнес-процессы" })}
+                    </Button>
+                    <Button type="button" size="lg" className="h-14 min-h-14 w-full shrink-0 shadow-[0_10px_26px_rgba(190,145,55,0.18)] sm:w-auto" onClick={startSetup}>
+                      {t("onboarding.welcome.start")}
+                      <ArrowRight size={16} />
+                    </Button>
+                  </div>
             </motion.section>
           </motion.div>
         )}
