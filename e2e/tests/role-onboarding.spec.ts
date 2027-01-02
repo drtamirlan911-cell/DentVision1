@@ -130,6 +130,10 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await saved;
 
     await page.reload();
+    await expect(page.getByLabel("Персональный чек-лист DentVision")).toBeVisible({ timeout: 20000 });
+    // Checklist progress is intentionally compact after reload. Expand it before
+    // asserting a task-level state; the collapsed summary is not a lost task.
+    await page.getByRole("button", { name: "Развернуть чек-лист" }).click();
     await expect(page.getByRole("button", { name: "Вы подтвердили: Проверьте профиль клиники" }))
       .toBeVisible({ timeout: 20000 });
   });
