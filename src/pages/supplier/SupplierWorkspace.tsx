@@ -157,6 +157,7 @@ export default function SupplierWorkspace() {
 
   const requestGenerationRef = useRef(0)
   const payoutIdempotencyKeyRef = useRef<string | null>(null)
+  const [payoutSubmitting, setPayoutSubmitting] = useState(false)
   const activeTokenRef = useRef('')
   const loadAllGenerationRef = useRef(0)
 
@@ -164,6 +165,7 @@ export default function SupplierWorkspace() {
     activeTokenRef.current = ''
     loadAllGenerationRef.current += 1
     payoutIdempotencyKeyRef.current = null
+    setPayoutSubmitting(false)
     setToken(null)
     setMe(null)
     setDash(null)
@@ -761,10 +763,11 @@ export default function SupplierWorkspace() {
   }
 
   const handlePayout = async () => {
-    if (!token) return
+    if (!token || payoutSubmitting) return
     const balanceMinor = String(kpis.balanceMinor ?? '0')
     if (!isPositiveMinor(balanceMinor)) { toast.error('Нет доступных средств для вывода'); return }
     try {
+      setPayoutSubmitting(true)
       const idempotencyKey = payoutIdempotencyKeyRef.current ?? (payoutIdempotencyKeyRef.current = crypto.randomUUID())
       await api.supplierWs.requestPayout(token, { amountMinor: balanceMinor }, idempotencyKey)
       if (!isSupplierTokenCurrent(token)) return
@@ -772,7 +775,9 @@ export default function SupplierWorkspace() {
       toast.success('Заявка на выплату создана')
       await loadAll(token)
     } catch (e: any) {
-      toast.error(e?.message || 'Ошибка при запросе выплаты')
+      if (isSupplierTokenCurrent(token)) toast.error(e?.message || 'Ошибка при запросе выплаты')
+    } finally {
+      if (isSupplierTokenCurrent(token)) setPayoutSubmitting(false)
     }
   }
 
@@ -1372,7 +1377,7 @@ export default function SupplierWorkspace() {
                       <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.balanceMinor)}</p>
                     </div>
                     {canRequestPayout && (
-                      <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={!isPositiveMinor(kpis.balanceMinor)} onClick={handlePayout}>
+                      <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={payoutSubmitting || !isPositiveMinor(kpis.balanceMinor)} loading={payoutSubmitting} onClick={handlePayout}>
                         Запросить выплату ({fmtMoney(kpis.balanceMinor)})
                       </Button>
                     )}
