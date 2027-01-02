@@ -188,6 +188,18 @@ async function auditLayout(page: Page, route: string, device: string) {
           height: Math.ceil(r.height),
         };
       });
+    // Shared DS buttons opt into the 44px touch contract. Assert the rendered
+    // hit box, not just the utility class, on touch emulation and mobile Safari.
+    const touchTargets = Array.from(document.querySelectorAll('.dv-touch-target'))
+      .filter(visible)
+      .map((el) => {
+        const r = (el as HTMLElement).getBoundingClientRect();
+        return {
+          name: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+          width: Math.ceil(r.width),
+          height: Math.ceil(r.height),
+        };
+      });
 
     const clipped = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,button,a,[role="button"]'))
       .filter(visible)
@@ -228,6 +240,7 @@ async function auditLayout(page: Page, route: string, device: string) {
       visibleContent: Array.from(document.querySelectorAll('body *')).some(visible),
       mobileDrawerHidden,
       interactive,
+      touchTargets,
       clipped,
       aiComposerLayout,
     };
@@ -258,6 +271,8 @@ async function auditLayout(page: Page, route: string, device: string) {
 
   const undersized = result.interactive.filter((x) => x.width < 36 || x.height < 36);
   expect(undersized, `${device} ${route}: interactive target(s) below 36px: ${JSON.stringify(undersized)}`).toEqual([]);
+  const undersizedTouchTargets = result.touchTargets.filter((x) => x.width < 44 || x.height < 44);
+  expect(undersizedTouchTargets, `${device} ${route}: shared touch target(s) below 44px: ${JSON.stringify(undersizedTouchTargets)}`).toEqual([]);
   expect(result.clipped, `${device} ${route}: visible text/control clipping: ${JSON.stringify(result.clipped)}`).toEqual([]);
   if (route === '/ai' && result.aiComposerLayout) {
     expect(result.aiComposerLayout.hasComposer, `${device}: AI composer is missing from compact workspace`).toBeTruthy();
