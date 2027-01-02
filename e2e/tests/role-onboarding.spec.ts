@@ -86,9 +86,9 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     let saved = waitForProgressSave(page);
     await page.getByRole("button", { name: /изучить бизнес-процессы/i }).click();
     await saved;
-    const businessGuide = page.getByRole("dialog", { name: "Бизнес-процессы DentVision" });
+    const businessGuide = page.locator('[role="dialog"][aria-labelledby="dv-business-guide-title"]');
     await expect(businessGuide).toHaveAttribute("aria-modal", "true");
-    await expect(businessGuide.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeVisible();
+    await expect(businessGuide.locator("#dv-business-guide-title")).toBeVisible();
     await expect(businessGuide.getByRole("heading", { name: "От первого обращения до повторного визита" })).toBeVisible();
     await expect(businessGuide.getByText(/Созданная запись не равна состоявшемуся приёму/)).toBeVisible();
     saved = waitForProgressSave(page);
@@ -96,7 +96,7 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await saved;
     await expect(businessGuide.getByRole("heading", { name: "Мощность клиники: прайс, команда и расписание" })).toBeVisible();
     await businessGuide.getByRole("button", { name: "Вернуться в кабинет" }).click();
-    await expect(page.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeHidden();
+    await expect(page.locator("#dv-business-guide-title")).toBeHidden();
     // The onboarding checklist is intentionally compact on first entry.
     await page.getByRole("button", { name: "Развернуть чек-лист" }).click();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
