@@ -718,7 +718,7 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
 
     publish('medicalLabOrder.created', { orderId: outcome.orderId, clinicId: null, patientId: null, treatmentCaseId: null, labId, userId: req.user!.id });
     publish('medicalLabDirectIntake.statusChanged', { intakeId, labId, status: 'converted', userId: req.user!.id });
-    return res.status(201).json({ ok: true, data: await getOrder(outcome.orderId) } satisfies ApiResponse);
+    return res.status(201).json({ ok: true, data: serializeBigInt(await getOrder(outcome.orderId)) } satisfies ApiResponse);
   } catch (error) {
     console.error('[medical-lab] direct intake conversion failed', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось оформить прямой заказ. Обновите очередь и проверьте статус.' } satisfies ApiResponse);
@@ -2703,7 +2703,7 @@ medicalLabLifecycleRouter.post('/orders/:id/status', async (req: AuthRequest, re
     for (const assignment of revokedValidatorAssignments) {
       publish('medicalLabOrder.assignment_revoked', { orderId: order.id, labId: order.labId, assignmentId: assignment.id, userId: req.user!.id });
     }
-    return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(await getOrder(order.id)) } satisfies ApiResponse);
   } catch (e: any) {
     if (e instanceof MedicalLabPendingPaymentCancellationError) {
       return res.status(409).json({
@@ -2780,7 +2780,7 @@ medicalLabLifecycleRouter.post('/orders/:id/results', async (req: AuthRequest, r
       );
     });
     publish('medicalLabResult.ready', { orderId: order.id, clinicId: order.clinicId || undefined, patientId: order.patientId, treatmentCaseId: order.treatmentCaseId, userId: req.user!.id });
-    return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(await getOrder(order.id)) } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось сохранить результаты' } satisfies ApiResponse); }
 });
 
@@ -2870,7 +2870,7 @@ medicalLabLifecycleRouter.post('/orders/:id/quality-control', async (req: AuthRe
       } satisfies ApiResponse);
     }
     publish('medicalLabQuality.completed', { orderId: order.id, clinicId: order.clinicId || undefined, patientId: order.patientId, decision, userId: req.user!.id });
-    return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(await getOrder(order.id)) } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось выполнить контроль качества' } satisfies ApiResponse); }
 });
 
@@ -2973,7 +2973,7 @@ medicalLabLifecycleRouter.post('/orders/:id/verify', async (req: AuthRequest, re
       if (completed !== 1) throw new Error('Активное назначение валидатора изменилось во время выпуска результата');
     });
     publish('medicalLabResult.verified', { orderId: order.id, clinicId: order.clinicId || undefined, patientId: order.patientId, treatmentCaseId: order.treatmentCaseId, userId: req.user!.id });
-    return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(await getOrder(order.id)) } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось подтвердить результат' } satisfies ApiResponse); }
 });
 
@@ -3031,6 +3031,6 @@ medicalLabLifecycleRouter.post('/orders/:id/interpretation', async (req: AuthReq
       if (completed !== 1) throw new Error('Активное назначение врача изменилось во время сохранения интерпретации');
     });
     publish('medicalLabResult.interpreted', { orderId: order.id, clinicId: order.clinicId || undefined, patientId: order.patientId, treatmentCaseId: order.treatmentCaseId, userId: req.user!.id, source: 'human' });
-    return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(await getOrder(order.id)) } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось сохранить интерпретацию' } satisfies ApiResponse); }
 });
