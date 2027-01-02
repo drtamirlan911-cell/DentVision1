@@ -46,6 +46,6 @@ describe('medical laboratory order response serialization', () => {
     for (const route of routes) {
       expect(route).toContain('data: serializeBigInt(await getOrder(');
     }
-    expect(source).not.toMatch(/data:\\s*await getOrder\\(/);
+    expect(source).not.toContain('data: await getOrder(');
   });
 });
