@@ -8,6 +8,7 @@ import {
   createTestDiagnosticCenter,
 } from '../helpers/factories';
 import { prisma } from '../helpers/db';
+import { acceptRequiredPlatformConsents } from '../helpers/legal-consent';
 
 const PASSWORD = 'Test1234!';
 
@@ -115,6 +116,14 @@ test.describe('Clinical tenant isolation / IDOR', () => {
     });
     const tokenA = await login(request, doctorA.email);
     const tokenB = await login(request, doctorB.email);
+
+    // Complete the same published platform click-wrap as a real clinic user.
+    // Otherwise CONSENT_REQUIRED masks the clinic authorization being tested.
+    const apiBaseUrl = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
+    await Promise.all([
+      acceptRequiredPlatformConsents(request, apiBaseUrl, tokenA),
+      acceptRequiredPlatformConsents(request, apiBaseUrl, tokenB),
+    ]);
 
     const patientRead = await request.get(`/api/patients/${patientA.id}`, { headers: auth(tokenB) });
     expect([403, 404]).toContain(patientRead.status());
