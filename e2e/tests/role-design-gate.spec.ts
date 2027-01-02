@@ -947,7 +947,7 @@ async function inspectDialogsAndMenus(page: Page, role: Role, route: string) {
           control.getAttribute('title'),
           control.innerText,
         ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim();
-        return /close|dismiss|закрыть|закрыва/i.test(name);
+        return /close|dismiss|cancel|later|skip|finish|закрыть|закрыва|отмена|позже|отложить|пропустить|завершить/i.test(name);
       });
       const interactive = Array.from(h.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="option"],[role="menuitem"]')).filter(visible);
       const style = getComputedStyle(h);
