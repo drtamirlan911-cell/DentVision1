@@ -91,8 +91,12 @@ export default function SchoolWorkspace() {
   const [bio, setBio] = useState('');
   const [registering, setRegistering] = useState(false);
   const requestGenerationRef = useRef(0);
+  const payoutRequestKeyRef = useRef<string | null>(null);
+  const [payoutSubmitting, setPayoutSubmitting] = useState(false);
 
   const clearWorkspaceData = useCallback(() => {
+    payoutRequestKeyRef.current = null;
+    setPayoutSubmitting(false);
     setToken(null);
     setMe(null);
     setBio('');
@@ -352,20 +356,27 @@ export default function SchoolWorkspace() {
   };
 
   const handlePayout = async () => {
-    if (!token) return;
+    if (!token || payoutSubmitting) return;
     const generation = requestGenerationRef.current;
     const actionToken = token;
     const balance = Number(analytics?.balanceMinor || 0);
     if (balance <= 0) { toast.error('Нет средств для вывода'); return; }
+    const idempotencyKey = payoutRequestKeyRef.current ?? (payoutRequestKeyRef.current = crypto.randomUUID());
+    setPayoutSubmitting(true);
     try {
-      await api.lecturerWs.requestPayout(actionToken, { amountMinor: String(balance) });
+      await api.lecturerWs.requestPayout(actionToken, { amountMinor: String(balance) }, idempotencyKey);
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
+      payoutRequestKeyRef.current = null;
       toast.success('Заявка на выплату создана');
       await loadAll(actionToken, generation);
     } catch (e: any) {
+      // Keep the key after a timeout or network error. Retrying the same
+      // request must replay the original result, not reserve a second payout.
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
         toast.error(e?.message || 'Ошибка при запросе выплаты');
       }
+    } finally {
+      if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) setPayoutSubmitting(false);
     }
   };
 
@@ -594,8 +605,8 @@ export default function SchoolWorkspace() {
           <div className="rounded-xl border border-bdr-subtle bg-surface-raised p-4">
             <h2 className="text-sm font-semibold text-txt-primary">Выплаты</h2>
             <p className="mt-1 text-sm text-txt-muted">Запросите перечисление доступного остатка. Выплата подтверждается платформой.</p>
-            <Button variant="primary" className="mt-4 min-h-11" icon={<Wallet size={15} />} disabled={Number(analytics.balanceMinor) <= 0} onClick={handlePayout}>
-              Запросить выплату ({fmtMoney(analytics.balanceMinor)})
+            <Button variant="primary" className="mt-4 min-h-11" icon={<Wallet size={15} />} loading={payoutSubmitting} disabled={payoutSubmitting || Number(analytics.balanceMinor) <= 0} onClick={handlePayout}>
+              {payoutSubmitting ? 'Отправка заявки…' : `Запросить выплату (${fmtMoney(analytics.balanceMinor)})`}
             </Button>
           </div>
         </div>
