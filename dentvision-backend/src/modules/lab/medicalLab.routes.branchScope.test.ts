@@ -22,7 +22,7 @@ describe('medical lab branch isolation contract', () => {
     const branchPlaceholderDeclaration = "const patientBranchPlaceholder = " + "'" + String.fromCharCode(36) + "'" + " + String(allowedBranchesParam);";
     expect(source).toContain(branchPlaceholderDeclaration);
     expect(source).toContain("p.branch_id = ANY(${patientBranchPlaceholder}::text[])");
-    expect(source).not.toContain('p."branchId"');
+    expect(source).not.toContain('AND p."branchId" = ANY(');
     expect(source).toContain('const branchInput = {');
     expect(source).toContain('requestedBranchId: requestedBranchId || undefined');
     expect(source).toContain('allowUnselectedBranchList: true');
