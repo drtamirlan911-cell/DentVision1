@@ -128,6 +128,27 @@ test.describe('Clinical tenant isolation / IDOR', () => {
     expect([403, 404]).toContain(referralRead.status());
     const referralStatus = await request.post(`/api/diagnostics/referrals/${referralA.id}/status`, { headers: auth(tokenB), data: { status: 'ACCEPTED' } });
     expect([400, 403, 404]).toContain(referralStatus.status());
+
+    // Status codes alone are not enough: prove every denied write left the
+    // foreign tenant's persisted clinical state unchanged.
+    const patientAfterDeniedPatch = await prisma.patient.findUnique({
+      where: { id: patientA.id },
+      select: { firstName: true },
+    });
+    expect(patientAfterDeniedPatch?.firstName).toBe(patientA.firstName);
+
+    const appointmentAfterDeniedWrites = await prisma.appointment.findUnique({
+      where: { id: appointmentA.id },
+      select: { status: true },
+    });
+    expect(appointmentAfterDeniedWrites?.status).toBe(appointmentA.status);
+
+    const referralAfterDeniedWrite = await prisma.referral.findUnique({
+      where: { id: referralA.id },
+      select: { status: true },
+    });
+    expect(referralAfterDeniedWrite?.status).toBe('DRAFT');
+
     const ownPatient = await request.get(`/api/patients/${patientB.id}`, { headers: auth(tokenB) });
     expect(ownPatient.status(), await ownPatient.text()).toBe(200);
 
