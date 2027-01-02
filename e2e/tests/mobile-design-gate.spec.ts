@@ -313,6 +313,16 @@ test.describe('DentVision responsive design release gate', () => {
     // transition and the test exercises the ordinary collapsed navigation.
     await gotoStable(page, `${BASE_URL}/crm/schedule`);
     await expect(page.getByTestId('schedule-page')).toBeVisible({ timeout: 15000 });
+
+    // A first-login welcome dialog intentionally blocks all underlying shell
+    // clicks. Dismiss it through its real accessible close control before
+    // validating the ordinary desktop sidebar interaction.
+    const welcomeClose = page.getByTestId('onboarding-welcome-close');
+    if (await welcomeClose.isVisible().catch(() => false)) {
+      await welcomeClose.click();
+      await expect(page.locator('[role="dialog"][aria-labelledby="dv-onboarding-welcome-title"]')).toBeHidden();
+    }
+
     const moreTrigger = page.getByTestId('sidebar-more-trigger');
     await expect(moreTrigger).toBeVisible({ timeout: 10000 });
 
