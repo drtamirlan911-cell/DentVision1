@@ -40,7 +40,7 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
   test("ONBOARDING-001: role welcome, setup and checklist fit supported viewports and survive reload", async ({ page }, testInfo) => {
     await loginAsClinicOwner(page);
 
-    const welcome = page.getByRole("dialog");
+    const welcome = page.locator('[role="dialog"][aria-labelledby="dv-onboarding-welcome-title"]');
     await expect(page.getByRole("heading", { name: /управляйте клиникой как единым бизнесом/i }))
       .toBeVisible({ timeout: 20000 });
 
@@ -86,7 +86,7 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     let saved = waitForProgressSave(page);
     await page.getByRole("button", { name: /изучить бизнес-процессы/i }).click();
     await saved;
-    const businessGuide = page.getByRole("dialog");
+    const businessGuide = page.getByRole("dialog", { name: "Бизнес-процессы DentVision" });
     await expect(businessGuide).toHaveAttribute("aria-modal", "true");
     await expect(businessGuide.getByRole("heading", { name: "Бизнес-процессы DentVision" })).toBeVisible();
     await expect(businessGuide.getByRole("heading", { name: "От первого обращения до повторного визита" })).toBeVisible();
@@ -100,7 +100,7 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     // The onboarding checklist is intentionally compact on first entry.
     await page.getByRole("button", { name: "Развернуть чек-лист" }).click();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
-    let setupDialog = page.getByRole("dialog");
+    let setupDialog = page.getByRole("dialog", { name: "Рабочий контекст" });
     await expect(setupDialog).toHaveAttribute("aria-modal", "true");
     await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
     await expect(setupDialog.locator("div.sticky").first()).toBeVisible();
@@ -115,7 +115,7 @@ test.describe("Role-aware onboarding persistence and responsive UX", () => {
     await saved;
     await expect(setupDialog).toBeHidden();
     await page.getByRole("button", { name: "Продолжить настройку" }).click();
-    setupDialog = page.getByRole("dialog");
+    setupDialog = page.getByRole("dialog", { name: "Рабочий контекст" });
     await expect(setupDialog.getByRole("heading", { name: "Рабочий контекст" })).toBeVisible();
     // Let the outgoing guide animation finish before capturing the next layer.
     await page.waitForTimeout(280);
