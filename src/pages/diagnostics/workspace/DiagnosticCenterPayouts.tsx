@@ -89,7 +89,7 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
               <h3 className="mt-1 text-sm font-semibold text-txt-primary">Запросить выплату</h3>
             </div>
             <label className="block space-y-1 text-xs text-txt-muted">Сумма, ₸
-              <input type="text" inputMode="decimal" value={amount} onChange={(event) => { payoutRequestKey.current = null; setAmount(event.target.value); }} placeholder="Например, 50000.00" className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40" />
+              <input type="text" inputMode="decimal" value={amount} disabled={mutation.isPending} onChange={(event) => { payoutRequestKey.current = null; setAmount(event.target.value); }} placeholder="Например, 50000.00" className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40" />
             </label>
             {mutation.isError && <p className="text-xs text-error">{mutation.error instanceof Error ? mutation.error.message : 'Не удалось создать заявку'}</p>}
             <Button className="w-full" size="sm" loading={mutation.isPending} disabled={mutation.isPending || amountMinor === null || amountMinor <= 0n || amountMinor > BigInt(data.availableBalanceMinor)} onClick={() => mutation.mutate()}>Создать заявку</Button>
