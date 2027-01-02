@@ -170,8 +170,8 @@ test.describe('Partner operational lifecycle', () => {
       data: {
         settings: {
           ...centerSettings,
-          lifecycle: 'ACTIVE',
-          verification: 'VERIFIED',
+          lifecycle: 'ACTIVE_VERIFIED',
+          verification: 'APPROVED',
           ecosystemVisible: true,
           legal: {
             ...((centerSettings.legal && typeof centerSettings.legal === 'object') ? centerSettings.legal as Record<string, unknown> : {}),
@@ -3014,7 +3014,20 @@ test.describe('Partner operational lifecycle', () => {
     medicalLabOriginalEcosystemVisible = originalSettings.ecosystemVisible === true;
     await prisma.organization.update({
       where: { id: fixtureLabOrganizationId },
-      data: { settings: { ...originalSettings, ecosystemVisible: true } },
+      data: {
+        settings: {
+          ...originalSettings,
+          lifecycle: 'ACTIVE_VERIFIED',
+          verification: 'APPROVED',
+          ecosystemVisible: true,
+          legal: {
+            ...((originalSettings.legal && typeof originalSettings.legal === 'object')
+              ? originalSettings.legal as Record<string, unknown>
+              : {}),
+            status: 'READY',
+          },
+        },
+      },
     });
 
     const branch = await prisma.branch.findFirst({
