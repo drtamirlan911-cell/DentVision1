@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isExpectedOptionalReadNavigationCancellation, isNonBlockingOptionalAiRead } from '../helpers/expected-navigation-cancellation';
 import { acceptRequiredLegalConsents, dismissCookieNotice } from '../helpers/legal-consent';
+import { prisma } from '../helpers/db';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -495,6 +496,29 @@ async function login(page: Page, email: string) {
   await waitForRouteActivity(page, email, 'post-login');
   page.off('request', captureGuestSession);
   expect(guestSessionRequests, email + ': guest session must not race authenticated login').toEqual([]);
+}
+
+async function captureFreshRoleWelcome(page: Page, role: Role, viewportName: string) {
+  const close = page.getByTestId('onboarding-welcome-close');
+  await close.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+  if (!(await close.isVisible().catch(() => false))) return false;
+
+  await page.screenshot({
+    path: `${VISUAL_EVIDENCE_ROOT}/roles/${role.id}/${viewportName}-onboarding-welcome.png`,
+    fullPage: true,
+  });
+  await close.click();
+  await expect(close).toBeHidden({ timeout: 10000 });
+  return true;
+}
+
+async function resetE2EOnboardingProgress(email: string) {
+  const account = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  if (!account?.id) throw new Error(`Missing seeded role account for clean onboarding evidence: ${email}`);
+  await prisma.onboardingProgress.deleteMany({ where: { userId: account.id } });
 }
 
 async function activateSeededClinicWorkspace(page: Page) {
@@ -1346,8 +1370,21 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
         'Canonical role/route acceptance runs on desktop 1280, tablet 820 and mobile 390; Visual Agent and Mobile Design cover the additional desktop, mobile and WebKit viewports.',
       );
       const problems=collectors(page);
+      // The seeded E2E account may have completed onboarding in a previous
+      // suite. Clear only this isolated test user's progress before taking the
+      // first-login screenshot; never touch another user's workspace state.
+      await resetE2EOnboardingProgress(role.email);
       await login(page,role.email);
+      const hasPartnerWorkspace = ['academy', 'supplier', 'employer', 'diagnostic', 'medical-lab', 'dental-lab'].includes(role.family);
+      if (hasPartnerWorkspace) {
+        // The base Student/legacy context can have its own welcome layer. Close
+        // that layer before selecting the real organization-scoped workspace.
+        await captureFreshRoleWelcome(page, role, info.project.name + '-base-context');
+      }
       await activatePartnerWorkspace(page, role);
+      if (role.id !== 'patient') {
+        await captureFreshRoleWelcome(page, role, info.project.name);
+      }
       if (role.id === 'patient') await acceptPatientPortalConsents(page);
       await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
         timeout: 10000,
